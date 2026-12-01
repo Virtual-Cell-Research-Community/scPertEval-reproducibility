@@ -6,11 +6,18 @@ import numpy as np
 import pytest
 from scperteval.blocks import spaces
 from scperteval.protocols import metrics
+from scperteval.types import PerturbationDEResult
 
 from analyses.ranking_sensitivity.atlas_runtime import (
     PROFILE_METRICS,
     build_protocols,
     cosine,
+    de_f1,
+    de_jaccard,
+    de_overlap,
+    de_overlap_at_truth_size,
+    de_precision,
+    de_recall,
     load_eligible_families,
     pearson,
     spearman,
@@ -160,3 +167,59 @@ def test_constant_prediction_scores_zero_while_constant_truth_remains_nan():
     sub_gt = np.array([1.0, 2.0, 4.0])
     sub_pred = np.array([1.0, 2.0, 4.0])
     assert weighted_pearson(sub_gt, sub_pred, sub_ctx) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("rank_by", ["absolute_effect", "significance"])
+def test_zero_and_constant_de_predictions_score_zero_independent_of_gene_order(rank_by: str):
+    gt = PerturbationDEResult(
+        np.array([6.0, -5.0, 0.1, -0.2, 0.05, 0.0]),
+        np.array([1e-4, 2e-4, 0.8, 0.7, 0.9, 1.0]),
+        np.array([1e-3, 2e-3, 0.9, 0.9, 0.95, 1.0]),
+    )
+    zero_pred = PerturbationDEResult(np.zeros(6), np.ones(6), np.ones(6))
+    const_pred = PerturbationDEResult(np.full(6, 2.0), np.full(6, 0.2), np.full(6, 0.2))
+
+    for pred in (zero_pred, const_pred):
+        assert de_overlap(gt, pred, None, k=2, rank_by=rank_by) == 0.0
+        assert de_overlap_at_truth_size(gt, pred, None, rank_by=rank_by) == 0.0
+        assert de_precision(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
+        assert de_recall(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
+        assert de_f1(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
+        assert de_jaccard(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
+
+    # When 0 < n_pos < top_k, precision@k divides by k (not n_pos).
+    one_pos_pred = PerturbationDEResult(
+        np.array([4.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        np.array([0.01, 1.0, 1.0, 1.0, 1.0, 1.0]),
+        np.array([0.01, 1.0, 1.0, 1.0, 1.0, 1.0]),
+    )
+    assert de_precision(gt, one_pos_pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("rank_by", ["absolute_effect", "significance"])
+def test_de_topk_boundary_ties_are_permutation_invariant_and_mathematically_consistent(rank_by: str):
+    gt = PerturbationDEResult(
+        np.array([5.0, -4.0, 0.1, 0.0]),
+        np.array([0.001, 0.005, 0.9, 1.0]),
+        np.array([0.001, 0.005, 0.9, 1.0]),
+    )
+    pred = PerturbationDEResult(
+        np.array([5.0, -3.0, 3.0, 0.0]),
+        np.array([0.001, 0.01, 0.01, 1.0]),
+        np.array([0.001, 0.01, 0.01, 1.0]),
+    )
+    assert de_overlap(gt, pred, None, k=2, rank_by=rank_by) == pytest.approx(0.75)
+    assert de_overlap_at_truth_size(gt, pred, None, rank_by=rank_by) == pytest.approx(0.75)
+    assert de_precision(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.75)
+    assert de_recall(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.75)
+    assert de_f1(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.75)
+    assert de_jaccard(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(2.0 / 3.0)
+
+    rng = np.random.default_rng(12)
+    for _ in range(8):
+        perm = rng.permutation(4)
+        gt_p = PerturbationDEResult(gt.statistic[perm], gt.pvalue[perm], gt.pvalue_adj[perm])
+        pred_p = PerturbationDEResult(pred.statistic[perm], pred.pvalue[perm], pred.pvalue_adj[perm])
+        assert de_overlap(gt_p, pred_p, None, k=2, rank_by=rank_by) == pytest.approx(0.75)
+        assert de_f1(gt_p, pred_p, None, top_k=2, rank_by=rank_by) == pytest.approx(0.75)
+        assert de_jaccard(gt_p, pred_p, None, top_k=2, rank_by=rank_by) == pytest.approx(2.0 / 3.0)

@@ -29,12 +29,15 @@ from analyses.ranking_sensitivity.cross_perturbation import (
 from analyses.ranking_sensitivity.retrieval import retrieval_rank
 
 
-def _centroids(seed: int = 0, n: int = 9, genes: int = 7) -> tuple[list[np.ndarray], list[np.ndarray]]:
+def _centroids(
+    seed: int = 0, n: int = 9, genes: int = 7, *, with_ties: bool = False
+) -> tuple[list[np.ndarray], list[np.ndarray]]:
     rng = np.random.default_rng(seed)
     G = rng.normal(size=(n, genes))
     P = G + rng.normal(scale=0.8, size=(n, genes))
-    P[3] = P[4]  # exact ties among candidates exercise the shared tie-breaking noise
-    G[6] = G[7]
+    if with_ties:
+        P[3] = P[4]
+        G[6] = G[7]
     return list(G), list(P)
 
 
@@ -71,10 +74,41 @@ def _brute_force(G, P, distance, *, transpose, excluded=None):
 @pytest.mark.parametrize("transpose", [False, True])
 def test_squared_euclidean_variant_matches_scperteval_rank_retrieval_exactly(transpose):
     for seed in range(5):
-        G, P = _centroids(seed)
+        G, P = _centroids(seed, with_ties=False)
         expected = metrics.rank_retrieval(G, P, None, transpose=transpose)
         observed = _values(retrieval_rank(G, P, None, distance="squared_euclidean", transpose=transpose))
         np.testing.assert_array_equal(observed, expected)
+
+
+@pytest.mark.parametrize("distance", ["squared_euclidean", "cityblock", "cosine"])
+@pytest.mark.parametrize("transpose", [False, True])
+def test_retrieval_rank_uses_permutation_invariant_analytical_mid_rank_for_ties(distance, transpose):
+    rng = np.random.default_rng(7)
+    G_arr = rng.normal(size=(33, 6))
+    constant = np.repeat(rng.normal(size=(1, 6)), 33, axis=0)
+    if transpose and distance != "cosine":
+        # In transposed Euclidean/MAE, each constant prediction queries distinct G_j; test G ties instead.
+        tied_G, tied_P = _centroids(2, with_ties=True)
+    else:
+        constant_pred = np.zeros_like(G_arr) if distance == "cosine" else constant
+        const_scores = _values(
+            retrieval_rank(list(G_arr), list(constant_pred), None, distance=distance, transpose=transpose)
+        )
+        np.testing.assert_allclose(const_scores, np.full(33, 0.5), atol=0)
+        tied_G, tied_P = _centroids(2, with_ties=True)
+
+    scores = _values(retrieval_rank(tied_G, tied_P, None, distance=distance, transpose=transpose))
+    perm = rng.permutation(len(tied_G))
+    perm_scores = _values(
+        retrieval_rank(
+            [tied_G[i] for i in perm],
+            [tied_P[i] for i in perm],
+            None,
+            distance=distance,
+            transpose=transpose,
+        )
+    )
+    np.testing.assert_allclose(perm_scores, scores[perm], atol=1e-15)
 
 
 @pytest.mark.parametrize("distance", ["squared_euclidean", "cityblock", "cosine"])
@@ -96,12 +130,45 @@ def test_transpose_follows_rank_retrieval_orientation():
     assert _values(retrieval_rank(G, P, None, transpose=False))[0] == 0.0
 
 
-def test_zero_prediction_has_no_direction_and_ties_with_every_candidate():
+def test_zero_prediction_has_no_direction_and_scores_chance_mid_rank():
     G = [np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([-1.0, 0.0])]
-    P = [np.zeros(2), np.array([0.0, 1.0]), np.array([-1.0, 0.0])]
-    observed = retrieval_rank(G, P, None, distance="cosine", transpose=True)
-    assert np.isfinite(_values(observed)).all()
-    assert all(outcome.undefined_reason is None for outcome in observed)
+    # Even when all other predictions are anti-correlated with G[0] (cosine distance > 1.0),
+    # a zero-norm prediction P[0] = 0 cannot spuriously outrank them to beat chance (0.5),
+    # nor can an anti-correlated prediction P[1] = -G[1] spuriously outrank zero distractors.
+    P = [np.zeros(2), np.array([-1.0, 0.0]), np.array([-1.0, -0.2])]
+    for transpose in (False, True):
+        observed = retrieval_rank(G, P, None, distance="cosine", transpose=transpose)
+        assert np.isfinite(_values(observed)).all()
+        assert all(outcome.undefined_reason is None for outcome in observed)
+        assert observed[0].value == pytest.approx(0.5)
+
+    anti_vs_zeros = [np.zeros(2), np.array([0.0, -1.0]), np.zeros(2)]
+    observed_anti = retrieval_rank(G, anti_vs_zeros, None, distance="cosine", transpose=False)
+    assert observed_anti[0].value == pytest.approx(0.5)
+    assert observed_anti[1].value == pytest.approx(1.0)
+    assert observed_anti[2].value == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("transpose", [False, True])
+def test_cosine_checks_constant_truth_after_excluding_query_target(transpose):
+    names = ["g0", "g1", "g2"]
+    perturbations = ["g0", "g1", "g2"]
+    # Perturbation g0 is non-zero ONLY on its own target gene g0, so masking g0 leaves a zero vector.
+    G = [np.array([5.0, 0.0, 0.0]), np.array([0.0, 2.0, 1.0]), np.array([1.0, 0.0, 3.0])]
+    P = [np.array([5.0, 1.0, 0.0]), np.array([0.0, 2.0, 1.0]), np.array([1.0, 0.0, 3.0])]
+    positions = {name: index for index, name in enumerate(names)}
+    ctx = SimpleNamespace(
+        perturbations=perturbations,
+        ds=SimpleNamespace(
+            var_names=names,
+            target_gene_indices=lambda pert: np.array([positions[pert]], dtype=int),
+        ),
+    )
+    outcomes = retrieval_rank(G, P, ctx, distance="cosine", transpose=transpose, exclude_query_target=True)
+    assert outcomes[0].undefined_reason == "constant_truth"
+    assert np.isnan(outcomes[0].value)
+    assert outcomes[1].undefined_reason is None and np.isfinite(outcomes[1].value)
+    assert outcomes[2].undefined_reason is None and np.isfinite(outcomes[2].value)
 
 
 @pytest.mark.parametrize("transpose", [False, True])

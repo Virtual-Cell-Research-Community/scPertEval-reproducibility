@@ -15,7 +15,7 @@ import pandas as pd
 import scipy.sparse as sp
 from scipy.stats import kendalltau, spearmanr, wilcoxon
 
-from workflows.predictions import expected_test_conditions
+from workflows.predictions import EVALUATION_TRANSFORMS, expected_test_conditions
 
 
 def _dense_mean(matrix) -> np.ndarray:
@@ -37,8 +37,10 @@ def apply_prediction_evaluation_transform(prediction: ad.AnnData, transform: str
                 0,
             ).astype(np.float32)
         return apply_prediction_evaluation_transform(result, "normalize-total-10000-log1p")
-    if transform != "normalize-total-10000-log1p":
-        raise ValueError(f"evaluation transform {transform!r} is not implemented")
+    if transform not in EVALUATION_TRANSFORMS or transform != "normalize-total-10000-log1p":
+        raise ValueError(
+            f"evaluation transform {transform!r} is not implemented; expected {list(EVALUATION_TRANSFORMS)}"
+        )
 
     result = prediction.copy()
     if sp.issparse(result.X):
@@ -54,6 +56,19 @@ def apply_prediction_evaluation_transform(prediction: ad.AnnData, transform: str
             raise ValueError("prediction rows must have positive totals before normalization")
         result.X = np.log1p(values * (10_000.0 / totals)).astype(np.float32)
     return result
+
+
+def align_prediction_genes(prediction: ad.AnnData, truth: ad.AnnData) -> ad.AnnData:
+    """Validate unique gene identifiers and align prediction columns to ``truth.var_names``."""
+    if not prediction.var_names.is_unique or not truth.var_names.is_unique:
+        raise ValueError("truth and prediction H5ADs require unique gene identifiers")
+    pred_genes = list(map(str, prediction.var_names))
+    truth_genes = list(map(str, truth.var_names))
+    if set(pred_genes) != set(truth_genes):
+        raise ValueError("prediction and truth H5ADs do not contain the same unique gene set")
+    if pred_genes == truth_genes:
+        return prediction
+    return prediction[:, truth_genes].copy()
 
 
 def _load_prediction_for_evaluation(prediction_path: Path) -> ad.AnnData:
@@ -153,7 +168,7 @@ def _load_fold(
         source.file.close()
     if "test_context" in fold_spec:
         truth.obs["perturbation"] = truth.obs["evaluation_condition"].astype(str).to_numpy()
-    prediction = _load_prediction_for_evaluation(prediction_path)
+    prediction = align_prediction_genes(_load_prediction_for_evaluation(prediction_path), truth)
     observed = sorted(prediction.obs["perturbation"].astype(str).unique().tolist())
     if observed != expected:
         raise ValueError("prediction conditions do not match the selected split fold")
@@ -298,7 +313,7 @@ def evaluate_bundle(
     profile_conditions = expected_test_conditions(split, fold, profile_capability)
     truth_labels = truth.obs["perturbation"].astype(str)
     if profile_prediction_path is not None and profile_prediction_path != prediction_path:
-        profile_source = _load_prediction_for_evaluation(profile_prediction_path)
+        profile_source = align_prediction_genes(_load_prediction_for_evaluation(profile_prediction_path), truth)
     else:
         profile_source = prediction
     prediction_labels = profile_source.obs["perturbation"].astype(str)

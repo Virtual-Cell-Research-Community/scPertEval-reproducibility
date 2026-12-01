@@ -103,8 +103,12 @@ def lift_prediction_population(
         raise ValueError("prediction is missing obs['perturbation']")
     if not prediction.var_names.is_unique or not truth.var_names.is_unique:
         raise ValueError("truth and prediction require unique gene identifiers")
-    if set(map(str, prediction.var_names)) != set(map(str, truth.var_names)):
+    pred_genes = list(map(str, prediction.var_names))
+    truth_genes = list(map(str, truth.var_names))
+    if set(pred_genes) != set(truth_genes):
         raise ValueError("truth and prediction do not contain the same gene set")
+    if pred_genes != truth_genes:
+        prediction = prediction[:, truth_genes].copy()
 
     fold_spec = split["folds"][fold]
     if "test_context" in fold_spec:
@@ -113,7 +117,7 @@ def lift_prediction_population(
         if missing:
             raise ValueError(f"context-transfer truth is missing obs fields: {', '.join(missing)}")
         context_mask = truth.obs["context"].astype(str) == str(fold_spec["test_context"])
-        local = _memory_copy(truth[context_mask.to_numpy(), prediction.var_names])
+        local = _memory_copy(truth[context_mask.to_numpy(), truth_genes])
         labels = local.obs["evaluation_condition"].astype(str).to_numpy()
     else:
         if "perturbation" not in truth.obs:
@@ -121,7 +125,7 @@ def lift_prediction_population(
     conditions = expected_test_conditions(split, fold, "population")
     if "test_context" not in fold_spec:
         eligible = truth.obs["perturbation"].astype(str).isin(["control", *conditions])
-        local = _memory_copy(truth[eligible.to_numpy(), prediction.var_names])
+        local = _memory_copy(truth[eligible.to_numpy(), truth_genes])
         labels = local.obs["perturbation"].astype(str).to_numpy()
 
     control_indices = np.flatnonzero(labels == "control")

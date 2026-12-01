@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import anndata as ad
 import numpy as np
+import pandas as pd
+import pytest
 from scperteval.protocols import metrics
 from scperteval.types import Protocol
 
@@ -9,6 +14,8 @@ from analyses.ranking_sensitivity.prediction_runtime import (
     evaluate_prediction,
     prepare_prediction_fold,
 )
+from workflows.evaluate import align_prediction_genes, apply_prediction_evaluation_transform
+from workflows.predictions import EVALUATION_TRANSFORMS, validate_prediction_h5ad
 
 
 def test_evaluate_prediction_scores_concrete_protocols_with_tidy_identity_columns():
@@ -179,3 +186,75 @@ def test_evaluate_prediction_routes_centroid_protocols_to_point_bundle_and_popul
     )
     assert nc_res["score"].iloc[0] == 0.0
     assert bool(nc_res["score_defined"].iloc[0]) is True
+
+
+def test_prediction_validation_enforces_gene_order_and_evaluators_align_columns(tmp_path: Path):
+    truth = ad.AnnData(
+        X=np.array([[1.0, 2.0, 3.0], [4.0, 1.0, 0.5]], dtype=np.float32),
+        obs=pd.DataFrame({"perturbation": ["control", "G1"]}, index=["c0", "c1"]),
+        var=pd.DataFrame(index=["G1", "G2", "G3"]),
+    )
+    shuffled = ad.AnnData(
+        X=np.array([[0.5, 4.0, 1.0]], dtype=np.float32),
+        obs=pd.DataFrame({"perturbation": ["G1"]}, index=["p0"]),
+        var=pd.DataFrame(index=["G3", "G1", "G2"]),
+    )
+    truth_path = tmp_path / "truth.h5ad"
+    shuffled_path = tmp_path / "shuffled.h5ad"
+    truth.write_h5ad(truth_path)
+    shuffled.write_h5ad(shuffled_path)
+    split = {"folds": [{"test": ["G1"]}]}
+
+    with pytest.raises(ValueError, match="gene order"):
+        validate_prediction_h5ad(shuffled_path, truth_path, split, 0, "point")
+
+    aligned = align_prediction_genes(shuffled, truth)
+    assert list(aligned.var_names) == ["G1", "G2", "G3"]
+    np.testing.assert_allclose(aligned.X, [[4.0, 1.0, 0.5]])
+
+    truth_multi = ad.AnnData(
+        X=np.vstack([np.tile([1.0, 2.0, 3.0], (5, 1)), np.tile([4.0, 1.0, 0.5], (5, 1))]).astype(np.float32),
+        obs=pd.DataFrame(
+            {"perturbation": ["control"] * 5 + ["G1"] * 5},
+            index=[f"cell-{i}" for i in range(10)],
+        ),
+        var=pd.DataFrame(index=["G1", "G2", "G3"]),
+    )
+    proto = Protocol("atlas-mse", metrics.mse, representation="centroid", better="lower", perfect=0.0)
+    prepared = prepare_prediction_fold(
+        truth_multi,
+        task="synthetic",
+        fold_label="fold-0",
+        protocols=[proto],
+        minimum_cells=5,
+        workers=1,
+    )
+    scored = evaluate_prediction(
+        prepared,
+        shuffled,
+        profile_prediction=shuffled,
+        task="synthetic",
+        fold_label="fold-0",
+        model="model-a",
+        training_seed=42,
+        expected_units=["G1"],
+        protocols=[proto],
+    )
+    assert scored["score"].iloc[0] == pytest.approx(0.0)
+
+
+def test_every_declared_evaluation_transform_is_implemented_and_matches_schema():
+    root = Path(__file__).resolve().parents[1]
+    schema = json.loads((root / "schemas" / "prediction-manifest.schema.json").read_text())
+    schema_enum = tuple(schema["properties"]["expression"]["properties"]["evaluation_transform"]["enum"])
+    assert schema_enum == EVALUATION_TRANSFORMS
+
+    sample = ad.AnnData(
+        X=np.array([[1.0, 3.0], [2.0, 2.0]], dtype=np.float32),
+        obs=pd.DataFrame({"perturbation": ["G1", "G2"]}, index=["p0", "p1"]),
+        var=pd.DataFrame(index=["G1", "G2"]),
+    )
+    for transform in EVALUATION_TRANSFORMS:
+        transformed = apply_prediction_evaluation_transform(sample, transform)
+        assert transformed.shape == sample.shape
+        assert np.isfinite(transformed.X).all()

@@ -155,6 +155,9 @@ def prepare_scperturb(
     adata.var["disp"] = adata.var["var"] / adata.var["mean"]
     adata.var["disp_rank"] = adata.var["disp"].rank(ascending=False)
     adata.var["log10_disp"] = np.log10(adata.var["disp"])
+    # Historical misnomer retained verbatim for exact reference-output SHA-256 compatibility
+    # (`configs/datasets/*.toml`): `adata.X` here is median-total-normalized counts (pre-`log1p`),
+    # and no downstream split, model, or evaluation workflow reads this column.
     adata.var["mean_log1p_norm_count"] = np.ravel(np.mean(adata.X, axis=0))
     if compute_vst:
         add_vst_statistics(adata)
