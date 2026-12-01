@@ -37,10 +37,10 @@
       "id": "genetic_context_transfer",
       "experiment": "configs/experiments/replogle-nadig-four-context-50-cell.json",
       "folds": {
-        "holdout-k562-essential": 480,
-        "holdout-rpe1": 480,
-        "holdout-hepg2": 480,
-        "holdout-jurkat": 480
+        "holdout-k562-essential": 458,
+        "holdout-rpe1": 458,
+        "holdout-hepg2": 458,
+        "holdout-jurkat": 458
       }
     },
     {

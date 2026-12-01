@@ -468,7 +468,7 @@ def test_cell_cycle_reference_is_pinned() -> None:
 
 def test_context_transfer_cohorts_are_frozen_and_internally_consistent() -> None:
     genetic = json.loads((ROOT / "configs" / "experiments" / "replogle-nadig-four-context-50-cell.json").read_text())
-    assert genetic["n_perturbations"] == len(genetic["perturbations"]) == 480
+    assert genetic["n_perturbations"] == len(genetic["perturbations"]) == 458
     assert genetic["perturbations"] == sorted(set(genetic["perturbations"]))
     assert genetic["n_test_populations"] == len(genetic["contexts"]) * genetic["n_perturbations"]
     assert len(genetic["folds"]) == len(genetic["contexts"]) == 4
@@ -478,9 +478,9 @@ def test_context_transfer_cohorts_are_frozen_and_internally_consistent() -> None
         "mode": "match-observed",
         "control_sampling": "with-replacement-if-needed",
     }
-    assert len(genetic["validation_conditions"]) == 48
+    assert len(genetic["validation_conditions"]) == 46
     assert set(genetic["validation_conditions"]) <= set(genetic["perturbations"])
-    assert all(len(expected_test_conditions(genetic, fold["id"], "population")) == 480 for fold in genetic["folds"])
+    assert all(len(expected_test_conditions(genetic, fold["id"], "population")) == 458 for fold in genetic["folds"])
 
     chemical = json.loads((ROOT / "configs" / "experiments" / "sciplex3-nine-drug-context-transfer.json").read_text())
     assert chemical["n_drugs"] == len(chemical["drugs"]) == 9

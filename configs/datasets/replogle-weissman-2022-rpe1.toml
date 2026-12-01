@@ -23,8 +23,9 @@ x = "raw_counts"
 required_obs = ["perturbation", "is_control", "guide_target", "n_guides"]
 
 [reference_output]
-n_obs = 247432
+n_obs = 231777
 n_vars = 8749
-size_bytes = 6967837567
-sha256 = "1535b8a5068700855850bc6d7a325356779458a3800baf232eaccfa3b21a6313"
+size_bytes = 6493272142
+sha256 = "39c7eba1c8b2d038bca6c99dd9be0e8ca8727adbb9df7702cb61e9da58dc5bf6"
+semantic_sha256 = "df86066437818d262f3264e50a94418ea3bb810ec4b4788a9031aab80a56f07b"
 

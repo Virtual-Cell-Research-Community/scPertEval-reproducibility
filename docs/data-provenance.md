@@ -47,8 +47,9 @@ a data license, so users must evaluate their intended reuse independently.
 ## Frozen context-transfer cohorts
 
 The genetic cohort is the strict intersection of perturbations with at least
-50 treated cells in each of K562, RPE1, HepG2, and Jurkat. It contains 480
-targets and 1,920 held-out context–target evaluation populations.
+50 treated cells in each of K562, RPE1, HepG2, and Jurkat after uniform
+`< 0.5` CRISPRi residual-expression filtering across all four cell lines. It
+contains 458 targets and 1,832 held-out context–target evaluation populations.
 
 The chemical cohort follows the scPerturBench sci-Plex3 task definition: nine
 drugs, four doses, and three cell lines. All 36 drug–dose conditions are valid
