@@ -1,14 +1,20 @@
 """Smoke test: fine-tune the pretrained scGPT `whole-human` checkpoint for perturbation
 prediction and write a scPertEval-compatible predictions.h5ad.
 
-Adapted from bowang-lab/scGPT's tutorials/Tutorial_Perturbation.ipynb, which is stale in two
-ways this script fixes:
+Adapted from bowang-lab/scGPT's tutorials/Tutorial_Perturbation.ipynb, which has three issues
+this script fixes:
   - It imports `torchtext.vocab.Vocab` / `torchtext._torchtext.VocabPybind` directly, which
     hits the same compiled-extension ABI mismatch (modern torch vs. old torchtext) that this
     repo's own `scgpt.tokenizer.vocab_compat` was written to work around. We only ever load a
     pretrained vocab, so we use `GeneVocab.from_file` (goes through the compat layer) and skip
     the torchtext imports entirely.
   - `eval_perturb` casts to the removed `np.float` alias; replaced with `np.float64`.
+  - When `n_genes > max_seq_len` (8,563 > 1,536 on K562), the tutorial's unconditional
+    `torch.randperm(n_genes)[:max_seq_len]` drops a single-gene perturbation's `pert_flags == 1`
+    token in 82.06% of training cells, feeding an all-zero perturbation flag while supervising on
+    perturbed expression. `sequence_sampling.slice_training_sequences` retains every cell's
+    `pert_flags > 0` target token(s) and samples the remaining `max_seq_len - n_pert` genes
+    uniformly without replacement per cell.
 
 Otherwise the logic (data via GEARS' PertData, partial-prefix loading of the pretrained
 encoder, the `TransformerGenerator` fine-tuning loop, per-epoch validation with
@@ -45,6 +51,7 @@ import patch as _patch
 from anndata_compat import register_null_encoding_reader
 from gears import PertData
 from gears.utils import create_cell_graph_dataset_for_prediction
+from sequence_sampling import slice_training_sequences
 from torch_geometric.loader import DataLoader
 
 _patch.apply()
@@ -222,13 +229,13 @@ def main() -> None:
             pert_flags = x[:, 1].long().view(bs, n_genes)
             target_values = batch_data.y
 
-            input_gene_ids = torch.arange(n_genes, device=device, dtype=torch.long)
-            if len(input_gene_ids) > max_seq_len:
-                input_gene_ids = torch.randperm(len(input_gene_ids), device=device)[:max_seq_len]
-            input_values = ori_gene_values[:, input_gene_ids]
-            input_pert_flags = pert_flags[:, input_gene_ids]
-            target_values = target_values[:, input_gene_ids]
-            mapped_input_gene_ids = map_raw_id_to_vocab_id(input_gene_ids, gene_ids).repeat(bs, 1)
+            input_gene_ids, input_values, input_pert_flags, target_values = slice_training_sequences(
+                ori_gene_values,
+                pert_flags,
+                target_values,
+                max_seq_len,
+            )
+            mapped_input_gene_ids = map_raw_id_to_vocab_id(input_gene_ids.reshape(-1), gene_ids).view_as(input_gene_ids)
             src_key_padding_mask = torch.zeros_like(input_values, dtype=torch.bool, device=device)
 
             with torch.cuda.amp.autocast(enabled=amp):

@@ -28,6 +28,8 @@ seeds = [42]
 max_epochs = 15
 early_stop_patience = 10
 batch_size = 64
+max_seq_len = 1536
+gene_subsampling = "per-cell uniform sampling without replacement retaining all pert_flags == 1 target tokens"
 
 [resources]
 gpus = 1
