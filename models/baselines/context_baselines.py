@@ -16,6 +16,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from workflows.population_lift import _rng
 from workflows.predictions import build_prediction_manifest, expected_test_conditions
 from workflows.run_contract import begin_run, complete_run, repository_revision
 
@@ -118,23 +119,9 @@ def predict_context_baselines(
             population_sizes = {condition: population_size for condition in model_conditions}
         if any(size <= 0 for size in population_sizes.values()):
             raise ValueError(f"held-out treated populations are empty: {population_sizes}")
-        maximum_population_size = max(population_sizes.values())
         control_indices = np.flatnonzero(test_control_mask)
         if not len(control_indices):
             raise ValueError(f"held-out context {test_context!r} has no controls")
-        rng = np.random.default_rng(seed)
-        replace = len(control_indices) < maximum_population_size
-        selected_controls = rng.choice(
-            control_indices,
-            maximum_population_size,
-            replace=replace,
-        )
-        if not replace:
-            selected_controls = np.sort(selected_controls)
-        control_population = data.X[selected_controls]
-        control_population_dense = (
-            control_population.toarray() if sp.issparse(control_population) else np.asarray(control_population)
-        )
     for condition in model_conditions:
         deltas = []
         for context in train_contexts:
@@ -146,8 +133,23 @@ def predict_context_baselines(
         mean_delta = np.mean(deltas, axis=0)
         if capability == "population":
             size = population_sizes[condition]
-            no_change_rows.append(control_population[:size])
-            transfer_rows.append(control_population_dense[:size] + mean_delta)
+            replace = len(control_indices) < size
+            no_change_selected = _rng(seed, "no-change", test_context, condition).choice(
+                control_indices,
+                size,
+                replace=replace,
+            )
+            transfer_selected = _rng(seed, "fold-mean", test_context, condition).choice(
+                control_indices,
+                size,
+                replace=replace,
+            )
+            no_change_rows.append(data.X[no_change_selected])
+            transfer_controls = data.X[transfer_selected]
+            transfer_dense = (
+                transfer_controls.toarray() if sp.issparse(transfer_controls) else np.asarray(transfer_controls)
+            )
+            transfer_rows.append(np.maximum(transfer_dense + mean_delta, 0.0))
         elif capability == "point":
             no_change_rows.append(test_control)
             transfer_rows.append(test_control + mean_delta)
