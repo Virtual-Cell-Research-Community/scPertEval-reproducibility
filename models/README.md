@@ -259,9 +259,11 @@ uv run python -m models.data.prepare_context \
   --counts-output models/data/replogle-nadig-four-context-50-cell/counts.h5ad
 ```
 
-Materialize sci-Plex3. This command applies the declared global union of 8,192
-HVGs and the top 100 DE genes per drug-dose comparison; it does not alter the
-canonical raw-count object:
+Materialize sci-Plex3. This command restricts observations to the 24-hour
+exposure timepoint and selects the declared unsupervised, control-only global
+panel of the top 8,811 HVGs (Seurat flavor, expressed in at least 3 control
+cells across A549, K562, and MCF7); it does not alter the canonical raw-count
+object:
 
 ```bash
 uv run python -m models.data.prepare_context \
@@ -274,8 +276,7 @@ uv run python -m models.data.prepare_context \
 
 Each command writes aligned normalized/log1p `raw.h5ad` and raw-count
 `counts.h5ad` model views, plus `raw.manifest.json`, exact
-`raw.cell-counts.tsv`, and—where applicable—`raw.gene-panel.tsv` plus the
-per-condition ranked `raw.gene-panel-de.tsv`. Both H5ADs contain the same cells
+`raw.cell-counts.tsv`, and—where applicable—`raw.gene-panel.tsv`. Both H5ADs contain the same cells
 and genes in the same order; only their expression representation differs.
 Validated SHA-256 values are reused from PerturbationData's registry while input
 paths, sizes, and modification metadata are checked before and after the atomic

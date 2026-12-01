@@ -254,16 +254,13 @@ constructor so the declared seed is reproducible.
 
 ### sci-Plex3
 
-Reduce the approximately 27,000 measured genes to an approximately 9,000-gene
-shared output panel: the global union of the top 8,192 HVGs and the top 100 DE
-genes for every retained drug–dose combination across all contexts. Compound
-target genes are not added. This intentionally uses outcome information from
-all contexts for a fixed measurement panel; it is disclosed as a simplification
-for an evaluation-sensitivity study, not a claim of deployment-time feature
-selection.
-
-If the union is materially larger than 9,000 genes, its exact size is reported
-rather than silently truncating the panel.
+Restrict observations to the 24-hour exposure timepoint (`time == 24`) and
+reduce the approximately 27,000 measured genes to an unsupervised, outcome-free
+shared output panel of the top 8,811 highly variable genes (`flavor = "seurat"`)
+fitted strictly on unperturbed vehicle control cells across A549, K562, and MCF7
+(requiring expression in at least 3 control cells with positive variance).
+Compound target genes and treated-cell differential-expression features are not
+used, so no held-out perturbation outcomes influence gene-panel selection.
 
 ### Perturbation target genes
 
@@ -489,8 +486,11 @@ view. These are engineering gates, not benchmark scores.
 | TxPert-public | one-epoch training in 122 seconds; 295 seconds end to end | 1.75 GPU-hours for 50 epochs | ready |
 | CellFlow | 200 iterations plus all 271 populations in 1,475 seconds | at most 1.25 GPU-hours for 200,000 iterations | ready on Beauty's 98 GB GPU |
 
-TxPert-public and CellFlow each archived 36,972 genuine cell predictions,
-exactly matching the 51–475 observed treated cells for every test perturbation.
+CellFlow archived 36,972 genuine flow-matching cell predictions, exactly
+matching the 51–475 observed treated cells for every test perturbation, whereas
+TxPert-public predicts from batch-averaged controls and therefore archives one
+control-batch-weighted centroid per held-out test perturbation (`271 × 8,563` on
+fold 0; lifted via the shared control-residual lift for distributional metrics).
 CellFlow used the complete published 4,096-wide architecture and peaked at
 73,994 MiB of GPU memory, so it is assigned to Beauty rather than the 48 GB
 Beast GPUs. Its measured model checkpoint, PCA reference, and prediction total
