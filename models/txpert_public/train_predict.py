@@ -21,13 +21,12 @@ from pathlib import Path
 import anndata as ad
 import numpy as np
 import pandas as pd
-import scipy.sparse as sp
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from workflows.model_runs import add_point_run_arguments, begin_population_model_run
+from workflows.model_runs import add_point_run_arguments, begin_point_model_run
 
 IMPLEMENTATION_REVISION = "valence-labs/TxPert@08d82eea86746b044cf7531f4ec8c5f60e1cb73f"
 ENVIRONMENT = "models/pixi.toml#txpert-public"
@@ -89,16 +88,6 @@ GRAPH_ARGS = {
 }
 
 
-def to_txpert_log1p_4000(matrix):
-    """Map the shared 10k-log1p model view to TxPert's native 4k-log1p view."""
-    if sp.issparse(matrix):
-        result = matrix.astype(np.float32, copy=True)
-        result.data = np.log1p(np.expm1(result.data) * 0.4).astype(np.float32)
-        return result
-    values = np.asarray(matrix, dtype=np.float32)
-    return np.log1p(np.expm1(values) * 0.4).astype(np.float32)
-
-
 def txpert_annotations(data: ad.AnnData) -> None:
     """Add exactly the metadata fields used by the official TxPert dataset class."""
     labels = data.obs["perturbation"].astype(str)
@@ -112,13 +101,14 @@ def txpert_annotations(data: ad.AnnData) -> None:
 
 
 def _split_data(data: ad.AnnData, fold: dict) -> tuple[ad.AnnData, ad.AnnData, ad.AnnData, ad.AnnData]:
+    """Split development cells without touching held-out test treated cells."""
     labels = data.obs["perturbation"].astype(str)
     controls = data.obs["is_control"].astype(bool)
-    control = data[controls].copy()
+    control = data[controls.to_numpy()].copy()
     train = data[(~controls & labels.isin(fold["train"])).to_numpy()].copy()
     validation = data[(~controls & labels.isin(fold["val"])).to_numpy()].copy()
-    test = data[(~controls & labels.isin(fold["test"])).to_numpy()].copy()
-    return train, validation, test, control
+    development = data[(controls | labels.isin(fold["train"]) | labels.isin(fold["val"])).to_numpy()].copy()
+    return train, validation, control, development
 
 
 def _condition_ids(data: ad.AnnData, pert2id: dict[str, int]) -> pd.Series:
@@ -151,6 +141,48 @@ def cache_matched_average_controls(dataset) -> None:
 
     dataset._get_control_data = types.MethodType(cached_control, dataset)
     dataset._matched_average_control_cache = cache
+
+
+def build_control_batch_queries(
+    controls: ad.AnnData,
+) -> tuple[np.ndarray, np.ndarray, list[str], list[str]]:
+    """Compute per-(cell_line, batch) control means and empirical control weights."""
+    if controls.n_obs == 0:
+        raise ValueError("TxPert prediction requires at least one control cell")
+    if "is_control" in controls.obs and not controls.obs["is_control"].astype(bool).all():
+        raise ValueError("TxPert control queries must contain control cells only")
+    cell_lines = controls.obs["cell_line"].astype(str).to_numpy()
+    batches = controls.obs["batch"].astype(str).to_numpy()
+    pairs = sorted({(str(cell_line), str(batch)) for cell_line, batch in zip(cell_lines, batches, strict=True)})
+
+    means: list[np.ndarray] = []
+    counts: list[int] = []
+    out_cell_lines: list[str] = []
+    out_batches: list[str] = []
+    for cell_line, batch in pairs:
+        mask = (cell_lines == cell_line) & (batches == batch)
+        subset = controls.X[mask]
+        mean = np.asarray(subset.mean(axis=0)).ravel().astype(np.float32)
+        means.append(mean)
+        counts.append(int(mask.sum()))
+        out_cell_lines.append(cell_line)
+        out_batches.append(batch)
+
+    weights = np.asarray(counts, dtype=np.float64) / float(controls.n_obs)
+    return np.vstack(means).astype(np.float32), weights, out_cell_lines, out_batches
+
+
+def checkpoint_callback_kwargs(checkpoint_dir: Path) -> dict[str, object]:
+    """Return Lightning ModelCheckpoint settings aligned with per-epoch validation monitoring."""
+    return {
+        "dirpath": checkpoint_dir,
+        "filename": "best-{epoch:02d}-{val_pearson_delta:.4f}",
+        "monitor": "val_pearson_delta",
+        "mode": "max",
+        "save_top_k": 1,
+        "save_last": True,
+        "every_n_epochs": 1,
+    }
 
 
 def _make_dataset(data, controls, pert2id, *, device, include_controls):
@@ -187,18 +219,17 @@ def _build_datamodule(data: ad.AnnData, fold: dict, pert2id: dict[str, int], bat
     from gspp.data.data_utils import collate_fn
     from torch.utils.data import DataLoader
 
-    train, validation, test, controls = _split_data(data, fold)
+    train, validation, controls, development = _split_data(data, fold)
 
     class FrozenTxPertDataModule(light.LightningDataModule):
         def __init__(self):
             super().__init__()
-            self.adata = data
+            self.adata = development
             self.control_data = controls
             self.id2pert = {value: key for key, value in pert2id.items()}
             self.subgroup = {"test_subgroup": {}}
             self.train_data = _make_dataset(train, controls, pert2id, device=device, include_controls=True)
             self.val_data = _make_dataset(validation, controls, pert2id, device=device, include_controls=False)
-            self.test_data = _make_dataset(test, controls, pert2id, device=device, include_controls=False)
 
         def train_dataloader(self):
             return DataLoader(
@@ -212,35 +243,59 @@ def _build_datamodule(data: ad.AnnData, fold: dict, pert2id: dict[str, int], bat
         def val_dataloader(self):
             return DataLoader(self.val_data, batch_size=batch_size, collate_fn=collate_fn)
 
-        def test_dataloader(self):
-            return DataLoader(self.test_data, batch_size=batch_size, collate_fn=collate_fn)
-
-        def predict_dataloader(self):
-            return self.test_dataloader()
-
     return FrozenTxPertDataModule()
 
 
-def _predict(model, loader, id2pert, genes: pd.Index, device: str) -> ad.AnnData:
+def predict_test_centroids(
+    model,
+    controls: ad.AnnData,
+    test_targets: list[str],
+    pert2id: dict[str, int],
+    *,
+    device: str,
+    batch_size: int = 64,
+) -> ad.AnnData:
+    """Predict one control-batch-weighted centroid per held-out test perturbation."""
     import torch
 
-    outputs = []
-    labels = []
-    batches = []
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    ordered_targets = sorted({str(target) for target in test_targets})
+    if not ordered_targets:
+        raise ValueError("test_targets must not be empty")
+    control_means, weights, cell_lines, _ = build_control_batch_queries(controls)
+    n_groups = len(weights)
+
     model.eval()
     model.to(device)
-    for batch in loader:
-        with torch.inference_mode():
-            prediction = model.sample_inference(batch.control, batch.pert_idxs, batch.p, batch.cell_types)
-        outputs.append(prediction.cpu().numpy().astype(np.float32))
-        labels.extend(id2pert[int(indices[0])] for indices in batch.pert_idxs)
-        batches.extend(map(str, batch.experimental_batches))
-    values = np.concatenate(outputs)
+    centroids: list[np.ndarray] = []
+    for target in ordered_targets:
+        if target not in pert2id:
+            raise ValueError(f"held-out perturbation {target!r} is absent from pert2id")
+        pert_id = int(pert2id[target])
+        group_outputs: list[np.ndarray] = []
+        for start in range(0, n_groups, batch_size):
+            stop = min(start + batch_size, n_groups)
+            size = stop - start
+            cntr_tensor = torch.as_tensor(control_means[start:stop], dtype=torch.float32, device=device)
+            p_tensor = torch.zeros((size, 2), dtype=torch.float32, device=device)
+            pert_idxs = [[pert_id] for _ in range(size)]
+            batch_cell_types = cell_lines[start:stop]
+            with torch.inference_mode():
+                prediction = model.sample_inference(cntr_tensor, pert_idxs, p_tensor, batch_cell_types)
+            group_outputs.append(prediction.detach().cpu().numpy().astype(np.float64, copy=False))
+        stacked = np.concatenate(group_outputs, axis=0)
+        centroids.append((weights @ stacked).astype(np.float32))
+
     obs = pd.DataFrame(
-        {"perturbation": labels, "batch": batches},
-        index=[f"txpert-{index}" for index in range(len(labels))],
+        {"perturbation": ordered_targets},
+        index=[f"txpert-{target}" for target in ordered_targets],
     )
-    return ad.AnnData(X=values, obs=obs, var=pd.DataFrame(index=genes.copy()))
+    return ad.AnnData(
+        X=np.vstack(centroids).astype(np.float32, copy=False),
+        obs=obs,
+        var=pd.DataFrame(index=controls.var_names.copy()),
+    )
 
 
 def main() -> None:
@@ -281,11 +336,13 @@ def main() -> None:
             "type": "cosine",
             "total_epochs": args.max_epochs,
         },
-        "native_input": "normalize_total_4000_log1p",
+        "native_input": "normalize_total_10000_log1p",
         "training_entry_point": "reconstructed from released checkpoint metadata",
         "matched_average_controls": "exact-per-cell-type-batch-cache",
+        "checkpoint_every_n_epochs": 1,
+        "test_prediction": "control-batch-weighted-centroids",
     }
-    run = begin_population_model_run(
+    run = begin_point_model_run(
         args,
         repository_root=REPOSITORY_ROOT,
         model_id="txpert-public",
@@ -303,8 +360,12 @@ def main() -> None:
     light.seed_everything(args.seed, workers=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
+    from gspp import metrics as gspp_metrics
+
+    gspp_metrics.CELL_TYPE_MEAN_CONTROL.clear()
+    gspp_metrics.PERT_MEANS.clear()
+
     data = ad.read_h5ad(run.raw_path)
-    data.X = to_txpert_log1p_4000(data.X)
     txpert_annotations(data)
     split = json.loads(run.split_manifest_path.read_text())
     fold = split["folds"][args.fold]
@@ -339,15 +400,7 @@ def main() -> None:
         return {**init_args, "model_args": copy.deepcopy(MODEL_ARGS)}
 
     run.checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    checkpoint = ModelCheckpoint(
-        dirpath=run.checkpoint_dir,
-        filename="best-{epoch:02d}-{val_pearson_delta:.4f}",
-        monitor="val_pearson_delta",
-        mode="max",
-        save_top_k=1,
-        save_last=True,
-        every_n_epochs=min(10, args.max_epochs),
-    )
+    checkpoint = ModelCheckpoint(**checkpoint_callback_kwargs(run.checkpoint_dir))
     trainer = light.Trainer(
         accelerator="gpu" if device == "cuda" else "cpu",
         devices=1,
@@ -367,12 +420,13 @@ def main() -> None:
     trainer.fit(model, datamodule=datamodule)
     selected_path = Path(checkpoint.best_model_path or checkpoint.last_model_path)
     selected = ValidationOnlyPredictor.load_from_checkpoint(selected_path, **predictor_args())
-    prediction = _predict(
+    prediction = predict_test_centroids(
         selected,
-        datamodule.predict_dataloader(),
-        datamodule.id2pert,
-        data.var_names,
-        device,
+        datamodule.control_data,
+        list(map(str, fold["test"])),
+        pert2id,
+        device=device,
+        batch_size=args.batch_size,
     )
     run.prediction_path.parent.mkdir(parents=True, exist_ok=True)
     prediction.write_h5ad(run.prediction_path)
@@ -385,14 +439,14 @@ def main() -> None:
                 "epochs_completed": int(trainer.current_epoch),
                 "training_cells": len(datamodule.train_data),
                 "validation_cells": len(datamodule.val_data),
-                "test_queries": len(datamodule.test_data),
+                "test_perturbations": prediction.n_obs,
             }
         ]
     ).to_csv(run.metrics_path, index=False)
     run.complete(
         implementation_revision=IMPLEMENTATION_REVISION,
         checkpoints=[selected_path],
-        evaluation_transform="renormalize-log1p-to-10000",
+        evaluation_transform="identity",
     )
     print(f"completed {run.handle.directory}")
 

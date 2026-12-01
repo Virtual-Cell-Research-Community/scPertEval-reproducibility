@@ -26,6 +26,19 @@ def apply_prediction_evaluation_transform(prediction: ad.AnnData, transform: str
     """Map a declared native prediction space into the shared evaluation view."""
     if transform == "identity":
         return prediction
+    if transform == "log1p":
+        result = prediction.copy()
+        if sp.issparse(result.X):
+            if np.any(result.X.data < 0):
+                raise ValueError("prediction values must be non-negative before log1p")
+            result.X = result.X.astype(np.float32, copy=True)
+            result.X.data = np.log1p(result.X.data).astype(np.float32)
+        else:
+            values = np.asarray(result.X, dtype=np.float32)
+            if np.any(values < 0):
+                raise ValueError("prediction values must be non-negative before log1p")
+            result.X = np.log1p(values).astype(np.float32)
+        return result
     if transform == "renormalize-log1p-to-10000":
         result = prediction.copy()
         if sp.issparse(result.X):

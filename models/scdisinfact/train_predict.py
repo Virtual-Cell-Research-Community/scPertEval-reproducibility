@@ -19,6 +19,9 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from models.scdisinfact.context_config import (
     build_prediction_adata,
+    convert_native_prediction_adata_to_panel_log1p,
+    heldout_control_panel_totals,
+    scale_predictions_to_panel_log1p,
     select_heldout_controls,
     select_scdisinfact_training_data,
 )
@@ -134,14 +137,36 @@ def _predict_native_counts(
     return predictions
 
 
+def _load_heldout_panel_totals(
+    truth_path: Path,
+    controls: ad.AnnData,
+    *,
+    perturbation_key: str,
+    context_key: str,
+) -> np.ndarray:
+    """Read held-out control rows only from raw.h5ad to get exact panel library totals."""
+    truth_backed = ad.read_h5ad(truth_path, backed="r")
+    try:
+        return heldout_control_panel_totals(
+            truth_backed,
+            controls,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+        )
+    finally:
+        truth_backed.file.close()
+
+
 def _postprocess_existing(
     args: argparse.Namespace,
     *,
+    split: dict,
     fold_id: str,
     counts_path: Path,
-    counts_manifest: Path,
+    truth_path: Path,
+    truth_manifest: Path,
 ) -> None:
-    """Validate and finalize saved native-count predictions without retraining."""
+    """Validate, panel-scale if needed, and finalize saved predictions without retraining."""
     handle = resume_incomplete_run(
         args.runs_root,
         experiment=args.dataset,
@@ -152,11 +177,32 @@ def _postprocess_existing(
     checkpoint_path = handle.directory / "checkpoints" / "model.pt"
     metrics_path = handle.directory / "checkpoints" / "training-losses.npz"
     prediction_path = handle.directory / "predictions" / "predictions.h5ad"
+    existing = ad.read_h5ad(prediction_path)
+    if "panel_target_sum" not in existing.obs:
+        full_counts = ad.read_h5ad(counts_path)
+        controls = select_heldout_controls(
+            full_counts,
+            split,
+            args.fold,
+            perturbation_key=args.perturbation_key,
+            context_key=args.context_key,
+            population_size=args.prediction_population_size,
+            seed=args.seed,
+        )
+        panel_totals = _load_heldout_panel_totals(
+            truth_path,
+            controls,
+            perturbation_key=args.perturbation_key,
+            context_key=args.context_key,
+        )
+        converted = convert_native_prediction_adata_to_panel_log1p(existing, controls, panel_totals)
+        converted.write_h5ad(prediction_path, compression="gzip")
+
     resolved = json.loads((handle.directory / "resolved-run.json").read_text())
     prediction_manifest = build_prediction_manifest(
         prediction_path=prediction_path,
-        truth_path=counts_path,
-        dataset_manifest_path=counts_manifest,
+        truth_path=truth_path,
+        dataset_manifest_path=truth_manifest,
         split_manifest_path=args.split_manifest,
         capability="population",
         model_id="scdisinfact",
@@ -167,8 +213,8 @@ def _postprocess_existing(
         environment="models/pixi.lock#scdisinfact",
         command=" ".join(resolved["command"]),
         minimum_cells_per_condition=50,
-        expression_space="raw_counts",
-        evaluation_transform="normalize-total-10000-log1p",
+        expression_space="log1p_expression",
+        evaluation_transform="identity",
     )
     prediction_manifest_path = prediction_path.with_suffix(".manifest.json")
     prediction_manifest_path.write_text(json.dumps(prediction_manifest, indent=2) + "\n")
@@ -242,9 +288,11 @@ def main() -> None:
     if args.postprocess_existing:
         _postprocess_existing(
             args,
+            split=split,
             fold_id=fold_id,
             counts_path=counts_path,
-            counts_manifest=counts_manifest,
+            truth_path=truth_path,
+            truth_manifest=truth_manifest,
         )
         return
 
@@ -257,6 +305,7 @@ def main() -> None:
         "context_key": args.context_key,
         "fit_scope": "one-joint-model-across-all-perturbations-per-fold",
         "batch_condition_grouping": args.context_key,
+        "output_scaling": "heldout-control-panel-library-fraction-log1p",
     }
     handle = begin_run(
         args.runs_root,
@@ -360,19 +409,28 @@ def main() -> None:
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
     )
+    panel_totals = _load_heldout_panel_totals(
+        truth_path,
+        controls,
+        perturbation_key=args.perturbation_key,
+        context_key=args.context_key,
+    )
+    scaled_predictions = scale_predictions_to_panel_log1p(native_predictions, panel_totals)
     predictions = build_prediction_adata(
-        native_predictions,
+        scaled_predictions,
         full_counts.var,
         test_context=test_context,
         population_size=args.prediction_population_size,
         population_sizes=population_sizes,
+        controls=controls,
+        panel_target_sums=panel_totals,
     )
     prediction_path = handle.directory / "predictions" / "predictions.h5ad"
     predictions.write_h5ad(prediction_path, compression="gzip")
     prediction_manifest = build_prediction_manifest(
         prediction_path=prediction_path,
-        truth_path=counts_path,
-        dataset_manifest_path=counts_manifest,
+        truth_path=truth_path,
+        dataset_manifest_path=truth_manifest,
         split_manifest_path=args.split_manifest,
         capability="population",
         model_id="scdisinfact",
@@ -383,8 +441,8 @@ def main() -> None:
         environment="models/pixi.lock#scdisinfact",
         command=" ".join([sys.executable, *sys.argv]),
         minimum_cells_per_condition=50,
-        expression_space="raw_counts",
-        evaluation_transform="normalize-total-10000-log1p",
+        expression_space="log1p_expression",
+        evaluation_transform="identity",
     )
     prediction_manifest_path = prediction_path.with_suffix(".manifest.json")
     prediction_manifest_path.write_text(json.dumps(prediction_manifest, indent=2) + "\n")

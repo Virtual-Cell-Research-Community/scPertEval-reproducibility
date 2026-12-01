@@ -1,7 +1,7 @@
 schema_version = 1
 id = "txpert-public"
 title = "TxPert (public STRING+GO variant)"
-capability = "population"
+capability = "point"
 modalities = ["genetic"]
 tasks = ["unseen-perturbation"]
 implementation_status = "representative-full-fold-scaling-gate-passed"
@@ -19,13 +19,13 @@ environment = "models/pixi.toml#txpert-public"
 lockfile = "models/pixi.lock"
 
 [input]
-space = "reference-workflow"
+space = "normalize_total_10000_log1p"
 perturbation_conditioning = "transferable public STRING and GO graph features"
 
 [output]
-space = "normalize_total_4000_log1p"
-evaluation_transform = "inverse-log-clip-nonnegative-renormalize-total-10000-log1p"
-prediction = "per-cell predictions transformed from held-out controls"
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "control-batch-weighted centroid per held-out perturbation from batch-averaged controls"
 
 [training]
 seeds = [42]
@@ -36,6 +36,7 @@ warmup_epochs = 5
 scheduler = "cosine"
 early_stop_monitor = "validation Pearson correlation of control-centered mean response"
 early_stop_patience = 40
+checkpoint_every_n_epochs = 1
 training_entry_point = "reconstructed from optimization logic and released public checkpoint metadata because upstream main.py exposes only inference/predict"
 hyperparameter_policy = "official public K562-essential configuration; no dataset-specific tuning"
 
@@ -47,6 +48,6 @@ conservative_full_budget_projection_gpu_hours = 1.75
 prediction_shape = [36972, 8563]
 checkpoint_size_bytes = 118017522
 prediction_size_bytes = 1268626780
-population_policy = "exact observed treated-cell count for every test perturbation"
-completion_contract = "condition and gene order, exact population sizes, finite values, checksums, and completion record validated"
+prediction_policy = "one control-batch-weighted centroid per test perturbation; lifted via shared control-residual lift for population metrics"
+completion_contract = "condition and gene order, finite values, checksums, and completion record validated"
 

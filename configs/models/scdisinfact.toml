@@ -25,8 +25,9 @@ context_conditioning = "batch factor with held-out controls available"
 joint_mmd_reference_policy = "use the requested reference when represented; otherwise use the first represented context; zero when fewer than two contexts are represented"
 
 [output]
-space = "count_scale_mean"
-evaluation_transform = "normalize-total-10000-log1p"
+space = "log1p_expression"
+evaluation_transform = "identity"
+panel_scaling = "each predicted cell is scaled to its sampled held-out control cell's exact panel UMI total on raw.h5ad's 10,000 full-transcriptome scale before log1p"
 
 [training]
 seeds = [42]
