@@ -6,6 +6,7 @@ import argparse
 import json
 import random
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import anndata as ad
@@ -23,6 +24,7 @@ from models.scdisinfact.context_config import (
     heldout_control_panel_totals,
     scale_predictions_to_panel_log1p,
     select_heldout_controls,
+    select_heldout_controls_by_condition,
     select_scdisinfact_training_data,
 )
 from models.scdisinfact.joint_patch import apply_joint_condition_mmd_patch
@@ -80,29 +82,24 @@ def _condition_centroids(model, *, chunk_size: int = 2048) -> torch.Tensor:
     return sums / counts[:, None]
 
 
-def _predict_native_counts(
+def _prepare_control_inputs(
     model,
     controls: ad.AnnData,
-    conditions: list[str],
     *,
     perturbation_key: str,
     context_key: str,
-) -> dict[str, np.ndarray]:
-    """Vectorize upstream predict_counts while caching its training latent centroids."""
+) -> tuple[torch.Tensor, torch.Tensor, np.ndarray]:
     control_counts = _dense(controls.X)
     totals = np.sum(control_counts, axis=1, keepdims=True)
     if np.any(totals <= 0):
         raise ValueError("held-out controls contain an empty count row")
     size_factors = totals / 100.0
     normalized = np.log1p(control_counts / size_factors)
-    normalized = torch.as_tensor(
+    normalized_tensor = torch.as_tensor(
         model.data_dict["scaler"].transform(normalized),
         dtype=torch.float32,
         device=model.device,
     )
-
-    condition_names = np.asarray(model.data_dict["matching_dict"]["cond_names"][0]).astype(str)
-    condition_ids = {name: index for index, name in enumerate(condition_names)}
     batch_names = np.asarray(model.data_dict["matching_dict"]["batch_name"]).astype(str)
     contexts = controls.obs[context_key].astype(str).unique()
     if len(contexts) != 1:
@@ -119,15 +116,50 @@ def _predict_native_counts(
     control_labels = controls.obs[perturbation_key].astype(str).unique()
     if control_labels.tolist() != ["control"]:
         raise ValueError(f"prediction source must contain controls only, got {control_labels.tolist()}")
-    control_id = condition_ids["control"]
+    return normalized_tensor, batch_ids, size_factors
 
+
+def _predict_native_counts(
+    model,
+    controls: ad.AnnData | Mapping[str, ad.AnnData],
+    conditions: list[str],
+    *,
+    perturbation_key: str,
+    context_key: str,
+) -> dict[str, np.ndarray]:
+    """Vectorize upstream predict_counts while caching its training latent centroids."""
+    condition_names = np.asarray(model.data_dict["matching_dict"]["cond_names"][0]).astype(str)
+    condition_ids = {name: index for index, name in enumerate(condition_names)}
+    control_id = condition_ids["control"]
     centroids = _condition_centroids(model)
     model.eval()
+    predictions: dict[str, np.ndarray] = {}
     with torch.no_grad():
+        if isinstance(controls, Mapping):
+            for condition in conditions:
+                if condition not in condition_ids:
+                    raise ValueError(f"condition {condition!r} is absent from scDisInFact training labels")
+                normalized, batch_ids, size_factors = _prepare_control_inputs(
+                    model,
+                    controls[condition],
+                    perturbation_key=perturbation_key,
+                    context_key=context_key,
+                )
+                inferred = model.inference(counts=normalized, batch_ids=batch_ids)
+                specific = inferred["mu_d"][0] + centroids[condition_ids[condition]] - centroids[control_id]
+                generated = model.generative(z_c=inferred["mu_c"], z_d=[specific], batch_ids=batch_ids)
+                predictions[condition] = (generated["mu"].detach().cpu().numpy() * size_factors).astype(np.float32)
+            return predictions
+
+        normalized, batch_ids, size_factors = _prepare_control_inputs(
+            model,
+            controls,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+        )
         inferred = model.inference(counts=normalized, batch_ids=batch_ids)
         common = inferred["mu_c"]
         control_specific = inferred["mu_d"][0]
-        predictions = {}
         for condition in conditions:
             if condition not in condition_ids:
                 raise ValueError(f"condition {condition!r} is absent from scDisInFact training labels")
@@ -139,11 +171,11 @@ def _predict_native_counts(
 
 def _load_heldout_panel_totals(
     truth_path: Path,
-    controls: ad.AnnData,
+    controls: ad.AnnData | Mapping[str, ad.AnnData],
     *,
     perturbation_key: str,
     context_key: str,
-) -> np.ndarray:
+) -> np.ndarray | dict[str, np.ndarray]:
     """Read held-out control rows only from raw.h5ad to get exact panel library totals."""
     truth_backed = ad.read_h5ad(truth_path, backed="r")
     try:
@@ -350,13 +382,14 @@ def main() -> None:
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
     )
-    controls = select_heldout_controls(
+    controls = select_heldout_controls_by_condition(
         full_counts,
         split,
         args.fold,
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
         population_size=args.prediction_population_size,
+        population_sizes=population_sizes,
         seed=args.seed,
     )
     data_dict = scDisInFact.create_scdisinfact_dataset(

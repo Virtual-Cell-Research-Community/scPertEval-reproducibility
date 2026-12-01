@@ -19,8 +19,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from models.biolord.context_config import (
     BestValidationStateTracker,
     assign_biolord_splits,
-    relabel_biolord_predictions,
-    select_heldout_controls,
+    predict_biolord_populations,
 )
 from models.state.context_config import observed_population_sizes
 from workflows.predictions import build_prediction_manifest
@@ -226,28 +225,16 @@ def main() -> None:
         + "\n"
     )
 
-    controls = select_heldout_controls(
+    predictions = predict_biolord_populations(
+        model,
         data,
         split,
         args.fold,
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
         population_size=args.prediction_population_size,
-        seed=args.seed,
-    )
-    predictions = model.compute_prediction_adata(
-        data,
-        controls,
-        target_attributes=[args.perturbation_key],
-        add_attributes=[args.context_key],
-    )
-    predictions = relabel_biolord_predictions(
-        predictions,
-        split,
-        args.fold,
-        perturbation_key=args.perturbation_key,
-        population_size=args.prediction_population_size,
         population_sizes=population_sizes,
+        seed=args.seed,
     )
     predictions.X = np.asarray(predictions.X, dtype=np.float32)
     prediction_path = handle.directory / "predictions" / "predictions.h5ad"

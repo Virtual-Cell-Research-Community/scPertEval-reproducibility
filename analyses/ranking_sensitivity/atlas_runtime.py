@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 from scperteval.blocks import spaces
-from scperteval.blocks.spaces import FeatureSpace, SubsetSpace
+from scperteval.blocks.de import mejia_weights
+from scperteval.blocks.spaces import FeatureSpace, SubsetSpace, resolve_space
 from scperteval.protocols import metrics
 from scperteval.types import Protocol
 
@@ -23,6 +26,16 @@ RETRIEVAL_UNION_DEGS = PerUnitDEGUnion(padj=0.05, top_k=25, rank_by="absolute_ef
 """PerturBench-style union panel (``feature_set == "Other"``); mirrors the eligibility config."""
 
 
+def _scale(better: str, perfect: float):
+    """Attach scPertEval ``(representation, scope, better, perfect)`` metadata to a runtime wrapper."""
+
+    def decorate(fn):
+        fn._scperteval_metric = ("centroid", "perturbation", better, perfect)
+        return fn
+
+    return decorate
+
+
 def _has_ground_truth_variance(values) -> bool:
     """Return whether a 1-D ground-truth profile has at least 2 elements and positive variance.
 
@@ -31,7 +44,7 @@ def _has_ground_truth_variance(values) -> bool:
     and ``0.0`` (or ``1.0`` on singleton panels for explained variance) when evaluating predictions.
     Guarding here ensures variance-normalized profile metrics return ``NaN`` on constant/singleton
     ground truth, matching ``pearson``/``spearman`` and the ``never_silently_replace_na_with_zero``
-    policy even while ``pyproject.toml`` pins ``scperteval@774e600``.
+    policy.
     """
     arr = np.asarray(values, dtype=float)
     if arr.size < 2:
@@ -63,16 +76,105 @@ _guarded_r2._scperteval_metric = metrics.r2._scperteval_metric  # type: ignore[a
 _guarded_clipped_r2._scperteval_metric = metrics.clipped_r2._scperteval_metric  # type: ignore[attr-defined]
 _guarded_explained_variance._scperteval_metric = metrics.explained_variance._scperteval_metric  # type: ignore[attr-defined]
 
+
+@_scale("higher", 1.0)
+def pearson(gt, prediction, ctx) -> float:
+    """Pearson correlation returning ``nan`` on constant truth and ``0.0`` on constant prediction."""
+    gt_arr = np.asarray(gt, dtype=np.float64)
+    pred_arr = np.asarray(prediction, dtype=np.float64)
+    if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
+        return float("nan")
+    if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
+        return float("nan")
+    if np.ptp(gt_arr) == 0 or np.var(gt_arr) <= 0:
+        return float("nan")
+    if np.ptp(pred_arr) == 0 or np.var(pred_arr) <= 0:
+        return 0.0
+    return float(np.corrcoef(gt_arr, pred_arr)[0, 1])
+
+
+@_scale("higher", 1.0)
+def spearman(gt, prediction, ctx) -> float:
+    """Spearman rank correlation returning ``nan`` on constant truth and ``0.0`` on constant prediction."""
+    gt_arr = np.asarray(gt, dtype=np.float64)
+    pred_arr = np.asarray(prediction, dtype=np.float64)
+    if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
+        return float("nan")
+    if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
+        return float("nan")
+    if np.ptp(gt_arr) == 0 or np.var(gt_arr) <= 0:
+        return float("nan")
+    if np.ptp(pred_arr) == 0 or np.var(pred_arr) <= 0:
+        return 0.0
+    result: Any = spearmanr(gt_arr, pred_arr)
+    return float(result.statistic)
+
+
+@_scale("higher", 1.0)
+def cosine(gt, prediction, ctx) -> float:
+    """Cosine similarity returning ``nan`` on zero truth and ``0.0`` on zero prediction."""
+    gt_arr = np.asarray(gt, dtype=np.float64)
+    pred_arr = np.asarray(prediction, dtype=np.float64)
+    if gt_arr.size == 0 or pred_arr.shape != gt_arr.shape:
+        return float("nan")
+    if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
+        return float("nan")
+    gt_norm = float(np.linalg.norm(gt_arr))
+    if gt_norm <= 0.0:
+        return float("nan")
+    pred_norm = float(np.linalg.norm(pred_arr))
+    if pred_norm <= 0.0:
+        return 0.0
+    return float(np.dot(gt_arr, pred_arr) / (gt_norm * pred_norm))
+
+
+@_scale("higher", 1.0)
+def squared_pearson(gt, prediction, ctx) -> float:
+    """Squared Pearson correlation returning ``nan`` on constant truth and ``0.0`` on constant prediction."""
+    value = pearson(gt, prediction, ctx)
+    return value * value
+
+
+@_scale("higher", 1.0)
+def weighted_pearson(gt, prediction, ctx, exp: float = 2.0) -> float:
+    """Effect-size-weighted Pearson correlation returning ``0.0`` on constant prediction against varying truth."""
+    gt_arr = np.asarray(gt, dtype=np.float64)
+    pred_arr = np.asarray(prediction, dtype=np.float64)
+    if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
+        return float("nan")
+    if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
+        return float("nan")
+    s = ctx.de(ctx.current_pert, ctx.cfg.truth, "all_perturbed").statistic
+    space = getattr(ctx, "current_space", None)
+    if space is not None:
+        resolved = resolve_space(space)
+        if not isinstance(resolved, SubsetSpace):
+            raise TypeError(f"weighted_pearson requires a gene-subset space, got {space!r}")
+        keep = resolved.select(ctx, ctx.current_pert)
+        if not (isinstance(keep, slice) and keep == slice(None)):
+            s = s[keep]
+    w = mejia_weights(s, exp=exp)
+    if w.sum() <= 0 or not np.isfinite(w).all():
+        return float("nan")
+    d_gt, d_pred = gt_arr - np.sum(w * gt_arr), pred_arr - np.sum(w * pred_arr)
+    var_gt, var_pred = float(np.sum(w * d_gt**2)), float(np.sum(w * d_pred**2))
+    if np.ptp(gt_arr) == 0 or var_gt <= 0:
+        return float("nan")
+    if np.ptp(pred_arr) == 0 or var_pred <= 0:
+        return 0.0
+    return float(np.sum(w * d_gt * d_pred) / np.sqrt(var_gt * var_pred))
+
+
 PROFILE_METRICS = {
     "MAE": metrics.mae,
     "clipped-r2": _guarded_clipped_r2,
-    "cosine": metrics.cosine,
+    "cosine": cosine,
     "explained-variance": _guarded_explained_variance,
-    "pearson": metrics.pearson,
+    "pearson": pearson,
     "r2": _guarded_r2,
-    "spearman": metrics.spearman,
+    "spearman": spearman,
     "squared-error": metrics.mse,
-    "squared-pearson": metrics.squared_pearson,
+    "squared-pearson": squared_pearson,
 }
 POPULATION_METRICS = {
     "energy-distance": metrics.energy_distance,

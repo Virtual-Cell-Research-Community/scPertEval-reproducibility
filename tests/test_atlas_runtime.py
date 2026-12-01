@@ -10,8 +10,13 @@ from scperteval.protocols import metrics
 from analyses.ranking_sensitivity.atlas_runtime import (
     PROFILE_METRICS,
     build_protocols,
+    cosine,
     load_eligible_families,
+    pearson,
+    spearman,
+    squared_pearson,
     target_key_for_task,
+    weighted_pearson,
 )
 
 
@@ -99,3 +104,59 @@ def test_variance_normalized_profile_metrics_preserve_finite_scores_on_varying_t
     assert PROFILE_METRICS["r2"](gt, off_scale, None) == pytest.approx(-3.0)
     assert PROFILE_METRICS["clipped-r2"](gt, off_scale, None) == pytest.approx(0.0)
     assert PROFILE_METRICS["explained-variance"](gt, gt + 5.0, None) == pytest.approx(1.0)
+
+
+class _WeightCtx:
+    current_pert = "p"
+
+    class cfg:
+        truth = "truth"
+
+    def __init__(self, statistic):
+        self.statistic = np.asarray(statistic, dtype=float)
+
+    def de(self, pert, truth, ref):
+        return type("_DE", (), {"statistic": self.statistic})()
+
+
+def test_constant_prediction_scores_zero_while_constant_truth_remains_nan():
+    varying = np.array([0.0, 1.0, 2.0, -0.5, 3.0, 1.5, 0.2])
+    zeros = np.zeros_like(varying)
+    constant = np.full_like(varying, 0.1)
+
+    for metric in (pearson, spearman, squared_pearson):
+        assert metric(varying, zeros, None) == 0.0
+        assert metric(varying, constant, None) == 0.0
+        assert np.isnan(metric(zeros, varying, None))
+        assert np.isnan(metric(constant, varying, None))
+        assert np.isnan(metric(constant, constant, None))
+        assert np.isnan(metric(np.array([1.0]), np.array([2.0]), None))
+
+    assert cosine(varying, zeros, None) == 0.0
+    assert cosine(constant, constant, None) == pytest.approx(1.0)
+    assert np.isnan(cosine(zeros, varying, None))
+    assert np.isnan(cosine(zeros, zeros, None))
+    assert np.isnan(cosine(np.array([]), np.array([]), None))
+
+    ctx = _WeightCtx([5.0, 2.0, 1.0, 3.0, 0.5, 1.5, 4.0])
+    assert weighted_pearson(varying, zeros, ctx) == 0.0
+    assert weighted_pearson(varying, constant, ctx) == 0.0
+    assert np.isnan(weighted_pearson(zeros, varying, ctx))
+    assert np.isnan(weighted_pearson(constant, varying, ctx))
+    assert np.isnan(weighted_pearson(constant, constant, ctx))
+
+    # Subset-space slicing aligns full-panel DE statistics with subsetted gt/prediction profiles.
+    class _FixedSubsetSpace(spaces.SubsetSpace):
+        per_pert = False
+        cache_key = ("fixed", 0, 2, 4)
+
+        def select(self, _ctx, _pert):
+            return np.array([0, 2, 4])
+
+    class _SubsetWeightCtx(_WeightCtx):
+        current_space = _FixedSubsetSpace()
+
+    sub_ctx = _SubsetWeightCtx([5.0, 99.0, 1.0, 99.0, 0.5, 99.0, 99.0])
+    sub_gt = np.array([1.0, 2.0, 4.0])
+    sub_pred = np.array([1.0, 2.0, 4.0])
+    assert weighted_pearson(sub_gt, sub_pred, sub_ctx) == pytest.approx(1.0)

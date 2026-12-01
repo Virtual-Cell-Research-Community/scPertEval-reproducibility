@@ -14,6 +14,8 @@ import scipy.sparse as sp
 from workflows.predictions import expected_test_conditions
 from workflows.preparation_utils import file_checksum
 
+CONSTRUCTION = "waterfilling-nonnegative-control-residual-lift"
+
 
 def _dense(matrix) -> np.ndarray:
     return matrix.toarray() if sp.issparse(matrix) else np.asarray(matrix)
@@ -29,31 +31,17 @@ def _rng(seed: int, *labels: str) -> np.random.Generator:
 
 
 def _sample_indices(
-    obs: pd.DataFrame,
     control_indices: np.ndarray,
     treated_indices: np.ndarray,
     *,
     condition: str,
     seed: int,
-    batch_key: str,
+    model_id: str | None = None,
 ) -> np.ndarray:
-    """Sample controls, matching the treated batch composition when possible."""
-    if batch_key in obs and len(treated_indices):
-        control_batches = obs.iloc[control_indices][batch_key].astype(str).to_numpy()
-        treated_batches = obs.iloc[treated_indices][batch_key].astype(str)
-        if set(treated_batches.unique()) <= set(control_batches):
-            selected: list[int] = []
-            for batch, count in treated_batches.value_counts(sort=False).sort_index().items():
-                candidates = control_indices[control_batches == str(batch)]
-                chosen = _rng(seed, condition, str(batch)).choice(
-                    candidates,
-                    size=int(count),
-                    replace=len(candidates) < int(count),
-                )
-                selected.extend(map(int, chosen))
-            return np.asarray(selected, dtype=np.int64)
+    """Sample controls from the marginal control pool without leaking held-out batch counts."""
+    labels = (model_id, condition) if model_id is not None else (condition,)
     return (
-        _rng(seed, condition)
+        _rng(seed, *labels)
         .choice(
             control_indices,
             size=len(treated_indices),
@@ -64,13 +52,34 @@ def _sample_indices(
 
 
 def _nonnegative_with_target_mean(values: np.ndarray, target: np.ndarray) -> np.ndarray:
-    """Project onto nonnegative expression while retaining the point-model centroid."""
-    result = np.maximum(values, 0).astype(np.float32, copy=False)
-    observed = result.mean(axis=0, dtype=np.float64)
-    positive = (target > 0) & (observed > 0)
-    result[:, positive] *= (target[positive] / observed[positive]).astype(np.float32)
-    result[:, target <= 0] = 0
-    return result
+    """Project columns in L2 onto ``{y >= 0 : mean(y) = target}`` via exact water-filling.
+
+    Unlike multiplicative rescaling ``clip(v, 0) * (target / mean(clip(v, 0)))``, which
+    collapses sample variance as ``O(target^2)`` on strongly downregulated genes and inflates
+    two-sample Welch ``|t|`` statistics, Euclidean projection finds the unique per-gene shift
+    ``tau_g`` satisfying ``mean(max(v[:, g] - tau_g, 0)) == target[g]``. Unclipped genes retain
+    their exact control residual variance (``tau_g == 0`` when ``mean(v[:, g]) == target[g]``),
+    while downregulated genes transition smoothly to sparse count-like tails without rescaling.
+    """
+    v = np.asarray(values, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    n = v.shape[0]
+    if n == 0:
+        return np.zeros_like(v, dtype=np.float32)
+    result = np.zeros_like(v, dtype=np.float64)
+    positive = t > 0
+    if np.any(positive):
+        vp = v[:, positive]
+        tp = t[positive]
+        sorted_v = np.sort(vp, axis=0)[::-1]
+        csum = np.cumsum(sorted_v, axis=0)
+        k = np.arange(1, n + 1, dtype=np.float64)[:, None]
+        active = (k * sorted_v) > (csum - n * tp[None, :])
+        k_star = np.maximum(active.sum(axis=0), 1)
+        col_idx = np.arange(vp.shape[1])
+        tau = (csum[k_star - 1, col_idx] - n * tp) / k_star
+        result[:, positive] = np.maximum(vp - tau[None, :], 0.0)
+    return result.astype(np.float32)
 
 
 def lift_prediction_population(
@@ -81,12 +90,14 @@ def lift_prediction_population(
     *,
     seed: int = 42,
     batch_key: str = "batch",
+    model_id: str | None = None,
 ) -> ad.AnnData:
     """Broadcast each predicted mean effect over deterministically sampled controls.
 
-    The sampled control residuals are centered before adding the model prediction, so the
-    resulting population retains the original point prediction as its exact centroid. Negative
-    log-expression values are clipped and each gene is rescaled to restore that centroid.
+    The sampled control residuals are centered before adding the model prediction, and each
+    gene column is projected in L2 onto nonnegative expression with exact centroid equal to
+    the nonnegative point prediction. Passing ``model_id`` scopes control-cell sampling per
+    model so competing lifted models do not share identical Monte Carlo control draws.
     """
     if "perturbation" not in prediction.obs:
         raise ValueError("prediction is missing obs['perturbation']")
@@ -133,12 +144,11 @@ def lift_prediction_population(
             raise ValueError(f"prediction centroid for {condition!r} contains non-finite expression")
         point = np.maximum(point, 0)
         selected = _sample_indices(
-            local.obs,
             control_indices,
             treated_indices,
             condition=condition,
             seed=seed,
-            batch_key=batch_key,
+            model_id=model_id,
         )
         controls = _dense(local.X[selected]).astype(np.float32, copy=False)
         residuals = controls - controls.mean(axis=0, dtype=np.float64)
@@ -175,6 +185,7 @@ def lifted_manifest(
     source_prediction_sha256: str | None = None,
     truth_identity: str | None = None,
     split_manifest_sha256: str | None = None,
+    model_scoped_sampling: bool = True,
 ) -> dict:
     """Build the small provenance manifest consumed by the evaluation driver."""
     output = ad.read_h5ad(output_path, backed="r")
@@ -196,9 +207,10 @@ def lifted_manifest(
             "evaluation_transform": "identity",
         },
         "population": {
-            "construction": "centroid-preserving-control-residual-lift",
+            "construction": CONSTRUCTION,
             "control_sampling_seed": seed,
-            "batch_matched_when_available": True,
+            "batch_matched_when_available": False,
+            "model_scoped_control_sampling": model_scoped_sampling,
             "negative_centroid_values": "clip-to-zero-before-lift",
         },
         "source": {
@@ -222,15 +234,23 @@ def manifest_is_current(
     source_prediction_sha256: str,
     truth_identity: str,
     split_manifest_sha256: str,
+    model_id: str | None = None,
 ) -> bool:
-    """Return whether a completed lift still matches all three source artifacts."""
+    """Return whether a completed lift still matches all source artifacts and construction."""
     if not manifest_path.is_file():
         return False
     try:
         manifest = json.loads(manifest_path.read_text())
         output_path = manifest_path.parent / manifest["artifact"]["path"]
+        population = manifest["population"]
         return (
             output_path.is_file()
+            and population.get("construction") == CONSTRUCTION
+            and population.get("batch_matched_when_available") is False
+            and (
+                model_id is None
+                or (manifest["model"]["id"] == model_id and population.get("model_scoped_control_sampling") is True)
+            )
             and manifest["source"]["prediction_sha256"] == source_prediction_sha256
             and manifest["source"]["truth_identity"] == truth_identity
             and manifest["split"]["manifest_sha256"] == split_manifest_sha256

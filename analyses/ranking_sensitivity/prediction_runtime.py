@@ -50,12 +50,15 @@ def evaluate_prediction(
     expected_units: Sequence[str],
     protocols: Sequence[Protocol],
     held_out_context: str | None = None,
+    profile_prediction: ad.AnnData | None = None,
 ) -> pd.DataFrame:
     """Return one tidy score row per protocol and evaluation unit.
 
-    Prediction artifacts are already in the shared evaluation expression view. Point-model
-    profiles enter through their frozen control-residual population lift, whose centroid is
-    exactly the original point prediction. Native population models use their retained cells.
+    Prediction artifacts are already in the shared evaluation expression view. When a point model
+    supplies both its native ``point`` artifact (``profile_prediction``) and a control-residual
+    population lift (``prediction``), centroid protocols (``PBULK`` and retrieval) evaluate the
+    unclipped native point predictions directly while ``SC`` and ``DE`` protocols evaluate the
+    lifted population. Native population models use their retained cells for all representations.
     """
     labels = prediction.obs["perturbation"].astype(str)
     observed = sorted(labels.unique().tolist())
@@ -65,9 +68,21 @@ def evaluate_prediction(
         extra = sorted(set(observed) - set(expected))
         raise ValueError(f"prediction does not match frozen evaluation units: missing={missing}, extra={extra}")
 
+    centroid_source = prediction
+    if profile_prediction is not None:
+        profile_labels = profile_prediction.obs["perturbation"].astype(str)
+        centroid_source = profile_prediction[profile_labels.isin(expected)].copy()
+        observed_profile = sorted(centroid_source.obs["perturbation"].astype(str).unique().tolist())
+        if observed_profile != expected:
+            missing_profile = sorted(set(expected) - set(observed_profile))
+            raise ValueError(
+                f"profile prediction does not cover frozen evaluation units: missing={missing_profile}"
+            )
+
     frames: list[pd.DataFrame] = []
     for protocol in protocols:
-        result = spe.score(prepared, protocol, prediction, de_method="t-test")
+        candidate = centroid_source if protocol.representation == "centroid" else prediction
+        result = spe.score(prepared, protocol, candidate, de_method="t-test")
         frame = result.per_perturbation[["perturbation", "score", "undefined_reason"]].copy()
         frame["undefined_reason"] = (
             frame["undefined_reason"].fillna("").map(lambda reason: REASON_MAP.get(str(reason), str(reason)))

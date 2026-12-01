@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 import zlib
+from collections.abc import Mapping
 from pathlib import Path
 
 import anndata as ad
@@ -58,6 +59,38 @@ def observed_population_sizes(
     return {condition: int(counts[condition]) for condition in allowed}
 
 
+def control_sample_rng(
+    seed: int,
+    test_context: str,
+    condition: str | None = None,
+) -> np.random.Generator:
+    """Build a deterministic RNG keyed by ``(seed, test_context[, condition])``."""
+    entropy = [seed, zlib.crc32(str(test_context).encode())]
+    if condition is not None:
+        entropy.append(zlib.crc32(str(condition).encode()))
+    return np.random.default_rng(np.asarray(entropy, dtype=np.uint32))
+
+
+def heldout_control_pool(
+    data: ad.AnnData,
+    split: dict,
+    fold: int,
+    *,
+    perturbation_key: str = "model_perturbation",
+    context_key: str = "context",
+) -> ad.AnnData:
+    """Return every held-out control cell in the fold's test context."""
+    test_context = str(_fold(split, fold)["test_context"])
+    labels = data.obs[perturbation_key].astype(str)
+    contexts = data.obs[context_key].astype(str)
+    indices = np.flatnonzero(((contexts == test_context) & (labels == "control")).to_numpy())
+    if not len(indices):
+        raise ValueError(f"held-out context {test_context!r} has no control cells")
+    result = data[indices].copy()
+    result.obs["source_obs_name"] = result.obs_names.astype(str)
+    return result
+
+
 def sample_heldout_controls(
     data: ad.AnnData,
     split: dict,
@@ -67,8 +100,9 @@ def sample_heldout_controls(
     perturbation_key: str = "model_perturbation",
     context_key: str = "context",
     seed: int = 42,
+    condition: str | None = None,
 ) -> ad.AnnData:
-    """Sample held-out controls, with replacement only when the requested size requires it."""
+    """Sample held-out controls in random order, with replacement only when required."""
     if population_size <= 0:
         raise ValueError("population_size must be positive")
     test_context = str(_fold(split, fold)["test_context"])
@@ -77,20 +111,61 @@ def sample_heldout_controls(
     indices = np.flatnonzero(((contexts == test_context) & (labels == "control")).to_numpy())
     if not len(indices):
         raise ValueError(f"held-out context {test_context!r} has no control cells")
-    context_seed = zlib.crc32(test_context.encode())
-    rng = np.random.default_rng(np.asarray([seed, context_seed], dtype=np.uint32))
+    rng = control_sample_rng(seed, test_context, condition)
     replace = len(indices) < population_size
     selected = rng.choice(indices, population_size, replace=replace)
-    if not replace:
-        selected = np.sort(selected)
     # Replacement sampling temporarily repeats source observation names. The archival query
     # identifiers assigned immediately below are unique, so suppress AnnData's transient warning.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Observation names are not unique")
         result = data[selected].copy()
     result.obs["source_obs_name"] = result.obs_names.astype(str)
-    result.obs_names = pd.Index([f"{test_context}::control-sample-{index}" for index in range(population_size)])
+    prefix = f"{test_context}::{condition}" if condition is not None else test_context
+    result.obs_names = pd.Index([f"{prefix}::control-sample-{index}" for index in range(population_size)])
     return result
+
+
+def sample_heldout_controls_by_condition(
+    data: ad.AnnData,
+    split: dict,
+    fold: int,
+    *,
+    perturbation_key: str = "model_perturbation",
+    context_key: str = "context",
+    population_size: int | None = None,
+    population_sizes: Mapping[str, int] | None = None,
+    capability: str = "population",
+    seed: int = 42,
+) -> dict[str, ad.AnnData]:
+    """Sample independent deterministic held-out control populations for every test condition."""
+    conditions = model_conditions(split, capability=capability)
+    if population_size is not None:
+        sizes = {condition: int(population_size) for condition in conditions}
+    elif population_sizes is not None:
+        sizes = {condition: int(population_sizes[condition]) for condition in conditions}
+    else:
+        sizes = observed_population_sizes(
+            data,
+            split,
+            fold,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+        )
+    if any(size <= 0 for size in sizes.values()):
+        raise ValueError("population sizes must be positive")
+    return {
+        condition: sample_heldout_controls(
+            data,
+            split,
+            fold,
+            sizes[condition],
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+            seed=seed,
+            condition=condition,
+        )
+        for condition in conditions
+    }
 
 
 def validation_by_context(split: dict, fold: int) -> dict[str, list[str]]:
@@ -174,8 +249,6 @@ def state_steps_per_epoch(
     )
     n_sentences = int(np.sum((group_sizes + cell_set_len - 1) // cell_set_len))
     return max(1, (n_sentences + batch_size - 1) // batch_size)
-
-
 def build_context_toml(
     split: dict,
     fold: int,
