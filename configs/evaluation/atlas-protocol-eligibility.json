@@ -256,13 +256,13 @@
       "post_hoc": true,
       "rules": [
         "DE representations always compare perturbed and control populations without centroid subtraction, so DE centering normalizes to uncentered.",
+        "Direct and identity-matching retrieval PBULK protocols using translation-invariant L1/L2 distances (MAE, squared-error, transposed-retrieval-rank-MSE, transposed-retrieval-rank-MAE, retrieval-rank-rmse) satisfy (P - c) - (G - c) = P - G under fold control-mean subtraction, so control-centered normalizes to uncentered with reference_population == none.",
         "Uncentered PBULK/SC representations use no reference population, so reference_population normalizes to none.",
-        "Forcing target inclusion on the full gene universe (feature_set == All) is a set-theoretic identity on measured targets and normalizes to no_target_operation.",
-        "DEG ranking basis 'other' (Scanpy/GEARS test-statistic scores) normalizes to 'effect'.",
-        "DE set-overlap-at-truth-size with blank feature_k_bin normalizes to 'truth-set-sized'.",
+        "Fixed-k DEG panels with unspecified ('') or unknown ('other', Scanpy/GEARS test-statistic scores) ranking basis normalize to 'effect' (canonical_parameters.deg_rank_by == absolute_effect).",
+        "DE set-overlap-at-truth-size with blank feature_k_bin normalizes to 'truth-set-sized' (with blank/other ranking basis normalized to 'effect').",
         "Full-universe DE classifiers (auroc, auprc, f1, macro-f1, deg-set-precision) annotated with feature_set == DEG and blank feature_k_bin normalize to feature_set == All.",
         "Thresholded all-significant-DEG sets (feature_set == DEG with blank feature_k_bin) normalize feature_ranking_basis to 'significance'.",
-        "DE topk-overlap annotated with feature_set == All and blank feature_k_bin (Common-DEGs in URFPert, scOTM, and DELPHAI) normalizes to top-100 significance DEGs (feature_set == DEG, feature_ranking_basis == significance, feature_k_bin == 51-250)."
+        "DE topk-overlap annotated with feature_set == All and blank feature_k_bin (Common-DEGs in URFPert, scOTM, and DELPHAI) normalizes to top-100 effect-ranked DEGs (feature_set == DEG, feature_ranking_basis == effect, feature_k_bin == 51-250)."
       ]
     }
   },

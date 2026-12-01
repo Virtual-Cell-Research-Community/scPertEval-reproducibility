@@ -29,9 +29,9 @@ from analyses.ranking_sensitivity.atlas_runtime import (
 def test_every_eligible_family_resolves_to_one_concrete_protocol():
     families = load_eligible_families()
     protocols = build_protocols()
-    assert len(protocols) == 105
+    assert len(protocols) == 98
     assert [protocol.name for protocol in protocols] == families["family_id"].tolist()
-    assert len({protocol.name for protocol in protocols}) == 105
+    assert len({protocol.name for protocol in protocols}) == 98
     assert all(not protocol.parameterised for protocol in protocols)
 
 
@@ -51,7 +51,7 @@ def test_target_policy_is_part_of_the_executable_panel():
     # Retrieval families resolve target policies on the shared gene axis (tests/test_retrieval.py).
     direct = families[families["cross_perturbation_group"] == ""]
     target_rows = direct[direct["target_operation"] != "no_target_operation"]
-    assert len(target_rows) == 4
+    assert len(target_rows) == 5
     for family_id, row in target_rows.iterrows():
         protocol = protocols[family_id]
         operation = row["target_operation"]
@@ -192,8 +192,7 @@ def test_namespaced_genetic_context_uses_the_bare_model_target_column():
 
 
 def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():
-    """Only translation-invariant L1/L2 pairs differing solely in centering may score identically."""
-    families = load_eligible_families().set_index("family_id")
+    """No two protocols in the canonical universe may produce identical score vectors."""
     rng = np.random.default_rng(999)
     n_genes = 4200
     genes = [f"G{i}" for i in range(n_genes)]
@@ -253,7 +252,12 @@ def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe()
         .to_numpy(float)
         for proto in protocols
     }
-    translation_invariant = {"MAE", "squared-error", "transposed-retrieval-rank-MSE"}
+    # All + force_include_target (atlas-84ac7b118fc4) marks unmeasured targets (CHEM_*) undefined,
+    # whereas All + no_target_operation (atlas-2941cd03a59a) evaluates all 10 units.
+    assert np.isfinite(scores["atlas-2941cd03a59a"]).sum() == 10
+    assert np.isfinite(scores["atlas-84ac7b118fc4"]).sum() == 6
+
+    duplicates = []
     names = sorted(scores)
     for idx, p1 in enumerate(names):
         v1 = scores[p1]
@@ -261,7 +265,5 @@ def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe()
             v2 = scores[p2]
             m1, m2 = np.isfinite(v1), np.isfinite(v2)
             if np.array_equal(m1, m2) and m1.any() and np.allclose(v1[m1], v2[m2], rtol=1e-6, atol=1e-6):
-                r1, r2 = families.loc[p1], families.loc[p2]
-                assert r1["metric_family"] == r2["metric_family"]
-                assert r1["metric_family"] in translation_invariant
-                assert {r1["centering"], r2["centering"]} == {"control-centered", "uncentered"}
+                duplicates.append((p1, p2))
+    assert duplicates == []

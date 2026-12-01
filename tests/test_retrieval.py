@@ -175,11 +175,11 @@ def test_cross_perturbation_decomposition_pairs_retrieval_with_the_same_direct_d
     assert decompose("retrieval-rank-cosine").distance == "cosine"
 
 
-def test_universe_contains_exactly_thirteen_dataset_wide_retrieval_protocols():
+def test_universe_contains_exactly_twelve_dataset_wide_retrieval_protocols():
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    assert len(protocols) == 105
+    assert len(protocols) == 98
     retrieval = {name: protocol for name, protocol in protocols.items() if protocol.group == "atlas-retrieval"}
-    assert len(retrieval) == 13
+    assert len(retrieval) == 12
     assert all(protocol.scope == "dataset" and protocol.better == "lower" for protocol in retrieval.values())
     # Stacking every perturbation into one matrix requires one shared gene axis.
     assert all(not protocol.space.per_pert for protocol in retrieval.values())
@@ -187,7 +187,7 @@ def test_universe_contains_exactly_thirteen_dataset_wide_retrieval_protocols():
     assert set(families.loc[list(retrieval), "cross_perturbation_group"]) == {"identity_matching"}
     assert set(families.drop(index=list(retrieval))["cross_perturbation_group"]) == {""}
     exclusion = sorted(name for name, p in retrieval.items() if p.metric.keywords["exclude_query_target"])
-    assert exclusion == ["atlas-2715e9a4439c", "atlas-b94b1c70ad98", "atlas-d81fdc541750", "atlas-e1e926ba033b"]
+    assert exclusion == ["atlas-85e78e33e6ce", "atlas-c1b165112ce6", "atlas-d81fdc541750", "atlas-da1b211eda88"]
     # Panel exclusion maps the query target onto the panel; the full-axis family keeps the original path.
     for name in exclusion:
         keywords = retrieval[name].metric.keywords
@@ -237,9 +237,19 @@ def _synthetic_fold(seed: int = 5) -> tuple[ad.AnnData, ad.AnnData]:
 def test_end_to_end_mse_protocol_equals_scperteval_transpose_rank():
     truth, prediction = _synthetic_fold()
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    ours = protocols["atlas-fbb25436e8b0"]  # transposed MSE, control-centred, all genes
-    reference = Protocol(
-        "reference-transpose-rank",
+    ours = protocols["atlas-bc27e0942cc7"]  # transposed MSE, all genes (canonicalized to uncentered)
+    reference_uncentered = Protocol(
+        "reference-transpose-rank-uncentered",
+        partial(metrics.rank_retrieval, transpose=True),
+        representation="centroid",
+        scope="dataset",
+        space=spaces.full(),
+        centering=None,
+        better="lower",
+        perfect=0.0,
+    )
+    reference_centered = Protocol(
+        "reference-transpose-rank-centered",
         partial(metrics.rank_retrieval, transpose=True),
         representation="centroid",
         scope="dataset",
@@ -248,10 +258,14 @@ def test_end_to_end_mse_protocol_equals_scperteval_transpose_rank():
         better="lower",
         perfect=0.0,
     )
-    prepared = spe.prepare(truth, [ours, reference], min_cells=10, seed=42, workers=1, name="synthetic")
+    prepared = spe.prepare(
+        truth, [ours, reference_uncentered, reference_centered], min_cells=10, seed=42, workers=1, name="synthetic"
+    )
     a = spe.score(prepared, ours, prediction).per_perturbation.set_index("perturbation")["score"]
-    b = spe.score(prepared, reference, prediction).per_perturbation.set_index("perturbation")["score"]
+    b = spe.score(prepared, reference_uncentered, prediction).per_perturbation.set_index("perturbation")["score"]
+    c = spe.score(prepared, reference_centered, prediction).per_perturbation.set_index("perturbation")["score"]
     pd.testing.assert_series_equal(a, b, check_names=False)
+    pd.testing.assert_series_equal(a, c, check_names=False)
 
 
 def test_end_to_end_truth_self_retrieval_is_perfect_and_target_policies_resolve():

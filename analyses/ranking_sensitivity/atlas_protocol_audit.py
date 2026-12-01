@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .cross_perturbation import decompose
+
 CONFIG_PATH = Path("configs/evaluation/atlas-protocol-eligibility.json")
 
 
@@ -91,6 +93,17 @@ def operational_identity(row: Mapping[str, str], config: Mapping[str, Any]) -> d
 
 
 CLASSIFIER_METRICS = frozenset({"auroc", "auprc", "f1", "macro-f1", "deg-set-precision"})
+TRANSLATION_INVARIANT_DISTANCES = frozenset({"MAE", "squared-error"})
+
+
+def _is_translation_invariant_pbulk(metric_family: str, cross_perturbation_group: str) -> bool:
+    """Whether subtracting a shared fold control centroid cancels identically in ``(P - c) - (G - c)``."""
+    if cross_perturbation_group not in {"", "identity_matching"}:
+        return False
+    try:
+        return decompose(metric_family).score_function in TRANSLATION_INVARIANT_DISTANCES
+    except ValueError:
+        return False
 
 
 def canonicalize_operational_identity(identity: Mapping[str, str], config: Mapping[str, Any]) -> dict[str, str]:
@@ -98,17 +111,21 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     canonical = {field: str(identity.get(field, "")) for field in config["identity"]["fields"]}
     if canonical["population"] == "DE":
         canonical["centering"] = "uncentered"
+    elif (
+        canonical["population"] == "PBULK"
+        and canonical["centering"] == "control-centered"
+        and _is_translation_invariant_pbulk(canonical["metric_family"], canonical["cross_perturbation_group"])
+    ):
+        canonical["centering"] = "uncentered"
+        canonical["reference_population"] = "none"
     elif canonical["centering"] == "uncentered":
         canonical["reference_population"] = "none"
 
     if (
-        canonical["feature_set"] == "All"
-        and canonical["cross_perturbation_group"] == ""
-        and canonical["target_operation"] == "force_include_target"
+        canonical["feature_set"] == "DEG"
+        and canonical["feature_k_bin"] != ""
+        and canonical["feature_ranking_basis"] in {"", "other"}
     ):
-        canonical["target_operation"] = "no_target_operation"
-
-    if canonical["feature_set"] == "DEG" and canonical["feature_ranking_basis"] == "other":
         canonical["feature_ranking_basis"] = "effect"
 
     if (
@@ -118,6 +135,8 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
         and canonical["feature_k_bin"] == ""
     ):
         canonical["feature_k_bin"] = "truth-set-sized"
+        if canonical["feature_ranking_basis"] in {"", "other"}:
+            canonical["feature_ranking_basis"] = "effect"
 
     if (
         canonical["population"] == "DE"
@@ -132,7 +151,7 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     if (
         canonical["feature_set"] == "DEG"
         and canonical["feature_k_bin"] == ""
-        and canonical["feature_ranking_basis"] == "effect"
+        and canonical["feature_ranking_basis"] in {"", "other", "effect"}
     ):
         canonical["feature_ranking_basis"] = "significance"
 
@@ -143,7 +162,7 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
         and canonical["feature_k_bin"] == ""
     ):
         canonical["feature_set"] = "DEG"
-        canonical["feature_ranking_basis"] = "significance"
+        canonical["feature_ranking_basis"] = "effect"
         canonical["feature_k_bin"] = "51-250"
 
     return canonical
@@ -599,8 +618,11 @@ def build_audit(
     validate_input(rows, config)
 
     threshold = config["atlas"]["minimum_independent_works"]
-    families = [family for family in group_families(rows, config) if len(family.work_ids) >= threshold]
-    families = canonicalize_families(families, config)
+    families = [
+        family
+        for family in canonicalize_families(group_families(rows, config), config)
+        if len(family.work_ids) >= threshold
+    ]
     all_records = [family_record(family, config) for family in families]
     eligible_records = [record for record in all_records if record["scope_decision"] == "included"]
     included_family_ids = {str(record["family_id"]) for record in eligible_records}

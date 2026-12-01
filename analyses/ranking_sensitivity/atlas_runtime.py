@@ -17,7 +17,7 @@ from .cross_perturbation import decompose
 from .retrieval import PerUnitDEGUnion, retrieval_rank
 
 DEFAULT_ELIGIBILITY = Path("configs/evaluation/atlas-protocol-eligibility.csv")
-N_ELIGIBLE_FAMILIES = 105
+N_ELIGIBLE_FAMILIES = 98
 """Expected size of the frozen executable family table."""
 RETRIEVAL_HVG_K = 4000
 RETRIEVAL_UNION_DEGS = PerUnitDEGUnion(padj=0.05, top_k=25, rank_by="absolute_effect", reference="control")

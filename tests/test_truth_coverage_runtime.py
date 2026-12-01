@@ -63,9 +63,9 @@ def test_task_protocols_follow_the_task_manifest():
     from analyses.ranking_sensitivity.truth_coverage_runtime import task_protocols
 
     counts = {
-        "essential_perturbation_generalization": (105, 13),
-        "genetic_context_transfer": (105, 13),
-        "chemical_context_transfer": (95, 7),
+        "essential_perturbation_generalization": (98, 12),
+        "genetic_context_transfer": (98, 12),
+        "chemical_context_transfer": (87, 6),
     }
     for task, (total, retrieval) in counts.items():
         protocols = task_protocols(task)

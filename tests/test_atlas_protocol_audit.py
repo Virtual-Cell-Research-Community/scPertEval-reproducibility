@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from analyses.ranking_sensitivity.atlas_protocol_audit import (
+    build_audit,
     canonical_metric,
     canonicalize_families,
     de_method_audit,
@@ -172,7 +173,8 @@ def test_scope_admits_retrieval_and_keeps_other_cross_perturbation_groups_exclud
 
 
 def test_operational_canonicalization_merges_redundant_taxonomy_encodings() -> None:
-    # 1. DE centering normalizes to uncentered; 2. Common-DEGs All/topk-overlap normalizes to DEG/significance/51-250
+    # 1. DE centering -> uncentered; 2. Common-DEGs All/topk-overlap -> DEG/effect/51-250;
+    # 3. Translation-invariant PBULK L1/L2 -> uncentered/none; 4. All + force_include_target stays distinct.
     raw = group_families(
         [
             row(
@@ -213,20 +215,50 @@ def test_operational_canonicalization_merges_redundant_taxonomy_encodings() -> N
                 centering="uncentered",
                 reference_population="control",
                 feature_set="DEG",
-                feature_ranking_basis="significance",
+                feature_ranking_basis="effect",
                 feature_k_bin="51-250",
                 wide_display_family="topk-overlap",
             ),
             row(
-                protocol_id="all_r2_forced",
+                protocol_id="mae_ctrl",
                 work_id="w5",
+                centering="control-centered",
+                reference_population="control",
+                wide_display_family="MAE",
+            ),
+            row(
+                protocol_id="mae_unc",
+                work_id="w6",
+                centering="uncentered",
+                reference_population="none",
+                wide_display_family="MAE",
+            ),
+            row(
+                protocol_id="ret_mse_ctrl",
+                work_id="w7",
+                centering="control-centered",
+                reference_population="control",
+                cross_perturbation_group="identity_matching",
+                wide_display_family="transposed-retrieval-rank-MSE",
+            ),
+            row(
+                protocol_id="ret_mse_unc",
+                work_id="w8",
+                centering="uncentered",
+                reference_population="none",
+                cross_perturbation_group="identity_matching",
+                wide_display_family="transposed-retrieval-rank-MSE",
+            ),
+            row(
+                protocol_id="all_r2_forced",
+                work_id="w9",
                 feature_set="All",
                 target_gene_policy="force_include_target",
                 wide_display_family="r2",
             ),
             row(
                 protocol_id="all_r2_plain",
-                work_id="w6",
+                work_id="w10",
                 feature_set="All",
                 target_gene_policy="ordinary",
                 wide_display_family="r2",
@@ -234,10 +266,48 @@ def test_operational_canonicalization_merges_redundant_taxonomy_encodings() -> N
         ],
         CONFIG,
     )
-    assert len(raw) == 6
+    assert len(raw) == 10
     merged = canonicalize_families(raw, CONFIG)
-    assert len(merged) == 3
+    assert len(merged) == 6
     by_protos = {frozenset(f.protocol_ids): f for f in merged}
     assert by_protos[frozenset({"de_ctrl", "de_unc"})].identity["centering"] == "uncentered"
-    assert by_protos[frozenset({"common_degs_all", "common_degs_100"})].identity["feature_k_bin"] == "51-250"
-    assert by_protos[frozenset({"all_r2_forced", "all_r2_plain"})].identity["target_operation"] == "no_target_operation"
+    common = by_protos[frozenset({"common_degs_all", "common_degs_100"})]
+    assert common.identity["feature_ranking_basis"] == "effect"
+    assert common.identity["feature_k_bin"] == "51-250"
+    assert by_protos[frozenset({"mae_ctrl", "mae_unc"})].identity["centering"] == "uncentered"
+    assert by_protos[frozenset({"mae_ctrl", "mae_unc"})].identity["reference_population"] == "none"
+    assert by_protos[frozenset({"ret_mse_ctrl", "ret_mse_unc"})].identity["centering"] == "uncentered"
+    assert by_protos[frozenset({"all_r2_forced"})].identity["target_operation"] == "force_include_target"
+    assert by_protos[frozenset({"all_r2_plain"})].identity["target_operation"] == "no_target_operation"
+
+
+def test_build_audit_canonicalizes_before_minimum_independent_works_gate(tmp_path: Path, monkeypatch) -> None:
+    singletons = [
+        row(
+            protocol_id="p_ctrl",
+            work_id="w1",
+            centering="control-centered",
+            reference_population="control",
+            wide_display_family="squared-error",
+            feature_de_definition=json.dumps({"method": "t_test"}),
+        ),
+        row(
+            protocol_id="p_unc",
+            work_id="w2",
+            centering="uncentered",
+            reference_population="none",
+            wide_display_family="squared-error",
+        ),
+    ]
+    monkeypatch.setattr(
+        "analyses.ranking_sensitivity.atlas_protocol_audit.read_atlas_csv",
+        lambda atlas_repo, revision, source_path: (singletons, "deadbeef"),
+    )
+    counts = build_audit(
+        atlas_repo=tmp_path,
+        config_path=Path("configs/evaluation/atlas-protocol-eligibility.json"),
+        output_dir=tmp_path / "out",
+        summary_path=tmp_path / "summary.md",
+    )
+    assert counts["eligible"] == 1
+    assert counts["all"] == 1
