@@ -165,8 +165,9 @@ def single_choice_panel(
     """
 
     c = colors(dark)
+    valid_agreement = agreement.dropna(subset=["pair_sharing"])[["group", "axis", "pair_sharing"]]
     full = decay[decay["level"] == decay["level"].max()].assign(axis=FULL_PROTOCOL)
-    frame = with_task_columns(pd.concat([agreement[["group", "axis", "pair_sharing"]], full]))
+    frame = with_task_columns(pd.concat([valid_agreement, full], ignore_index=True))
     frame["disagreement"] = 1 - frame["pair_sharing"]
     tasks = list(frame["task"].cat.categories)
     offsets = {t: 0.25 - 0.5 * i / max(len(tasks) - 1, 1) for i, t in enumerate(tasks)}

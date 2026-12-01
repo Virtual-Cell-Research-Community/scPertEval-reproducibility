@@ -36,6 +36,8 @@ ATLAS_FILES = (
     "public/data/datasets.json",
 )
 ELIGIBILITY_CONFIG = Path(__file__).resolve().parents[2] / "configs/evaluation/atlas-protocol-eligibility.json"
+TARGET_GENE_POLICY_AXIS = AXES.index("target_gene_policy")
+TARGET_NOT_APPLICABLE = "target-not_applicable"
 
 
 def pinned_atlas_revision(config: Path = ELIGIBILITY_CONFIG) -> str:
@@ -110,6 +112,38 @@ def task_label(context: Mapping[str, str]) -> str | None:
     return f"{intervention}, {tcd}"
 
 
+def has_target_gene(group: str) -> bool:
+    """Whether ``group`` perturbs target genes (false for non-genetic tasks such as chemical or biological)."""
+
+    if group.startswith(("Chemical ", "Biological ")):
+        return False
+    if ", " in group:
+        return group.startswith("Genetic ")
+    return True
+
+
+def normalize_column_for_group(column: str, group: str) -> str:
+    """Collapse ``target_gene_policy`` to ``target-not_applicable`` on non-genetic tasks.
+
+    A single Atlas ``protocol_id`` evaluated across genetic and non-genetic contexts carries a
+    genetic or unspecified ``target_gene_policy`` (``target-ordinary``, ``target-unspecified``, etc.),
+    whereas chemical- or cytokine-only papers record ``target-not_applicable``. Non-genetic
+    interventions have no perturbed target gene, so those labels do not represent distinct protocols.
+    """
+
+    if has_target_gene(group):
+        return column
+    parts = column.split("__")
+    if len(parts) <= TARGET_GENE_POLICY_AXIS:
+        return column
+    parts[TARGET_GENE_POLICY_AXIS] = TARGET_NOT_APPLICABLE
+    return "__".join(parts)
+
+
+def _normalized_papers(group: str, papers: Mapping[str, Iterable[str]]) -> dict[str, set[str]]:
+    return {work: {normalize_column_for_group(col, group) for col in cols} for work, cols in papers.items()}
+
+
 def protocol_prefix(column: str, level: int) -> str:
     """Protocol identity using the first ``level`` axes; the last level is the full column."""
 
@@ -127,7 +161,7 @@ def papers_by_task(atlas: AtlasInputs, by_dataset: bool = False) -> dict[str, di
         if task is None:
             continue
         key = f"{task} | {context['dataset']}" if by_dataset else task
-        groups[key][context["work_id"]].add(column[context["protocol_id"]])
+        groups[key][context["work_id"]].add(normalize_column_for_group(column[context["protocol_id"]], task))
     return {k: dict(v) for k, v in groups.items()}
 
 
@@ -171,8 +205,9 @@ def pair_sharing_within(
 
     records = []
     for group, papers in groups.items():
+        normalized = _normalized_papers(group, papers)
         values: dict[str, dict[str, set[str]]] = defaultdict(dict)
-        for work, cols in papers.items():
+        for work, cols in normalized.items():
             values[attribute.get(work, "")][work] = cols
         for value, subset in sorted(values.items()):
             records.append({"group": group, name: value, "papers": len(subset), "pair_sharing": pair_sharing(subset)})
@@ -184,8 +219,9 @@ def consensus_decay(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFram
 
     records = []
     for group, papers in groups.items():
+        normalized = _normalized_papers(group, papers)
         for level in range(1, len(AXES) + 1):
-            coarse = {p: {protocol_prefix(c, level) for c in cols} for p, cols in papers.items()}
+            coarse = {p: {protocol_prefix(c, level) for c in cols} for p, cols in normalized.items()}
             records.append(
                 {
                     "group": group,
@@ -210,12 +246,16 @@ def single_axis_agreement(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.Da
     """Pair sharing when protocols are compared on one taxonomy axis at a time.
 
     Unlike :func:`consensus_decay`, this does not depend on the order in which axes are added.
+    ``target_gene_policy`` is omitted for non-genetic tasks, where interventions have no target gene.
     """
 
     records = []
     for group, papers in groups.items():
+        normalized = _normalized_papers(group, papers)
         for i, axis in enumerate(AXES):
-            values = {p: {axis_value(c, i) for c in cols} for p, cols in papers.items()}
+            if axis == "target_gene_policy" and not has_target_gene(group):
+                continue
+            values = {p: {axis_value(c, i) for c in cols} for p, cols in normalized.items()}
             records.append(
                 {
                     "group": group,
@@ -224,7 +264,7 @@ def single_axis_agreement(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.Da
                     "pair_sharing": pair_sharing(values),
                 }
             )
-    return pd.DataFrame.from_records(records)
+    return pd.DataFrame.from_records(records, columns=["group", "axis", "distinct_values", "pair_sharing"])
 
 
 def protocol_usage(papers: Mapping[str, set[str]]) -> pd.DataFrame:
@@ -244,7 +284,7 @@ def rank_frequency(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame
 
     frames = []
     for group, papers in groups.items():
-        usage = protocol_usage(papers)
+        usage = protocol_usage(_normalized_papers(group, papers))
         frames.append(usage.assign(group=group, paper_fraction=usage["papers"] / len(papers)))
     return pd.concat(frames, ignore_index=True)[["group", "rank", "protocol", "papers", "paper_fraction"]]
 
@@ -252,7 +292,7 @@ def rank_frequency(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame
 def task_summary(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
     records = []
     for group, papers in groups.items():
-        usage = protocol_usage(papers)
+        usage = protocol_usage(_normalized_papers(group, papers))
         records.append(
             {
                 "group": group,
@@ -260,7 +300,7 @@ def task_summary(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
                 "protocols": len(usage),
                 "single_paper_protocol_fraction": (usage["papers"] == 1).mean(),
                 "most_common_protocol_paper_fraction": usage["papers"].iloc[0] / len(papers),
-                "pair_sharing": pair_sharing(papers),
+                "pair_sharing": pair_sharing(_normalized_papers(group, papers)),
             }
         )
     return pd.DataFrame.from_records(records).sort_values("papers", ascending=False, ignore_index=True)

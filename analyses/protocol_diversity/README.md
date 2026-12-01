@@ -21,7 +21,10 @@ ranking-sensitivity analysis uses. `--revision <rev>` overrides it, and
 
 - **Protocol**: one Atlas matrix column (population, feature space, centering,
   feature selection, target-gene policy, weighting, metric, and any
-  cross-perturbation suffix).
+  cross-perturbation suffix). On non-genetic tasks (chemical and biological
+  interventions, which have no perturbed target gene), `target_gene_policy` is
+  collapsed to `target-not_applicable` so multi-modality protocol records with
+  `target-ordinary` or `target-unspecified` do not fabricate disagreement.
 - **Task**: intervention modality and order × target-context data, assigned per
   protocol-context pair, so a paper counts in every task it evaluates.
   Contexts pooling singletons and combinations of one kind count as
@@ -33,7 +36,8 @@ ranking-sensitivity analysis uses. `--revision <rev>` overrides it, and
   disagree (share no protocol).
 - **Single choice** (census panel a): pairs that disagree when papers are compared
   on one evaluation choice alone, plus a full-protocol row (all choices). It does
-  not depend on the order of the choices.
+  not depend on the order of the choices. Target-gene policy is reported only for
+  genetic tasks, where interventions have a perturbed target gene.
 - **Choices combined** (census panel b): pairs that disagree when protocol
   identity is specified one taxonomy axis at a time, in taxonomy order. The row
   labels ("+ Embedding", …, "= Full protocol") mark that each row adds one choice

@@ -121,6 +121,7 @@ def census_payload(census: Path) -> dict[str, Any]:
     tasks = task_order(shown["group"])
     summary = shown.set_index("group").loc[tasks]
     agreement = _read(census, "single-choice-agreement.csv")
+    agreement = agreement[agreement["pair_sharing"] != ""].copy()
     decay = _read(census, "consensus-decay.csv")
     for frame in (agreement, decay):
         frame["pair_sharing"] = frame["pair_sharing"].astype(float)
