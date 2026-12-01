@@ -169,9 +169,15 @@ The substantive panel for both context tracks is:
 - scDisInFact.
 
 The chemical track additionally includes trVAE and the simplified SAMS-VAE(S)
-variant from PerturBench. SAMS-VAE(S), rather than vanilla SAMS-VAE, is used
-because the published benchmark found the simplified variant less prone to mode
-collapse. Its joint chemical adapter must pass the same population-prediction
+variant from PerturBench (`disable_sparsity = true`, `disable_e_dist = true`,
+removing both the sparse mask and the variational global perturbation-effect
+prior of canonical SAMS-VAE). SAMS-VAE(S), rather than vanilla SAMS-VAE, is used
+because the published PerturBench study found the simplified variant less prone
+to mode collapse; its frozen hyperparameters follow PerturBench's published
+Optuna Bayesian HPO configuration tuned upstream on `sci-Plex3` (`Srivatsan20`)
+cell-line transfer without any new tuning on our 9-drug subset (disclosed
+explicitly alongside the other chemical baselines, which were not upstream-tuned
+on `sci-Plex3`). Its joint chemical adapter must pass the same population-prediction
 contract as the other models. trVAE's joint chemical smoke test
 completed readily, while the 480-perturbation genetic fold took about 70 minutes
 for one epoch before an arithmetic-preserving MMD-loop optimization and still

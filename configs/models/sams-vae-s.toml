@@ -9,8 +9,9 @@ implementation_status = "representative-full-fold-scaling-gate-passed"
 [implementation]
 repository = "https://github.com/altoslabs/perturbench"
 revision = "c84038bc1ea409aa54f3832cfa6f34f5059adf0c"
-variant = "simplified SAMS-VAE without sparse mask or global perturbation latent"
-reference = "PerturBench Srivatsan20 covariate-transfer configuration"
+variant = "simplified SAMS-VAE(S) without sparse mask (disable_sparsity = true) or variational global perturbation latent (disable_e_dist = true)"
+canonical_paper_difference = "disables both the Bernoulli sparse mechanism-shift mask and the variational global perturbation-effect prior of Bereket & Karaletsos (2023)"
+reference = "PerturBench Srivatsan20 (sci-Plex3) Optuna Bayesian HPO covariate-transfer configuration"
 
 [adapter]
 path = "models/sams_vae_s/train_predict.py"
@@ -35,12 +36,15 @@ batch_size = 256
 early_stopping_patience = 50
 checkpoint_selection = "minimum validation loss"
 disable_sparsity = true
+disable_e_dist = true
 disable_perturbation_effect_distribution = true
 generative_counterfactual = true
+softplus_output = true
 hidden_dim_x = 2560
 hidden_dim_cond = 329
 latent_dim = 32
 dropout = 0.4
+mask_prior_probability = 0.05618183575503891
 inject_covariates_encoder = true
 inject_covariates_decoder = true
 n_layers_encoder_x = 4
@@ -48,7 +52,10 @@ n_layers_encoder_e = 2
 n_layers_decoder = 3
 learning_rate = 0.000341765289234546
 weight_decay = 6.943657713062555e-08
-hyperparameter_policy = "PerturBench published best-parameter SciPlex3 configuration; no new HPO"
+upstream_hpo_tuned = true
+upstream_hpo_dataset = "SrivatsanTrapnell2020_sciplex3"
+upstream_hpo_method = "PerturBench Optuna Bayesian HPO (covariate transfer)"
+hyperparameter_policy = "PerturBench Optuna Bayesian HPO configuration tuned upstream on Srivatsan20 (sci-Plex3) cell-line transfer; no additional HPO on the 9-drug scPertEval cohort"
 
 [validation]
 synthetic_gpu_smoke = "passed with the complete published architecture and one training epoch"
