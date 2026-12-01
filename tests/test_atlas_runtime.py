@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from functools import partial
 
+import numpy as np
+import pytest
 from scperteval.blocks import spaces
 from scperteval.protocols import metrics
 
 from analyses.ranking_sensitivity.atlas_runtime import (
+    PROFILE_METRICS,
     build_protocols,
     load_eligible_families,
     target_key_for_task,
@@ -73,3 +76,26 @@ def test_namespaced_genetic_context_uses_the_bare_model_target_column():
         == "model_perturbation"
     )
     assert target_key_for_task("essential_perturbation_generalization", ["perturbation"]) is None
+
+
+@pytest.mark.parametrize("metric_name", ["r2", "clipped-r2", "explained-variance"])
+def test_variance_normalized_profile_metrics_return_nan_on_constant_or_singleton_truth(metric_name: str):
+    metric = PROFILE_METRICS[metric_name]
+    for gt in (np.zeros(50), np.full(50, 2.5)):
+        assert np.isnan(metric(gt, gt.copy(), None))
+        assert np.isnan(metric(gt, np.ones(50), None))
+        assert np.isnan(metric(gt, np.linspace(0.0, 1.0, 50), None))
+    assert np.isnan(metric(np.array([2.0]), np.array([2.0]), None))
+    assert np.isnan(metric(np.array([2.0]), np.array([0.5]), None))
+    assert np.isnan(metric(np.array([]), np.array([]), None))
+
+
+def test_variance_normalized_profile_metrics_preserve_finite_scores_on_varying_truth():
+    gt = np.array([2.0, 4.0, 6.0, 8.0])
+    mean_pred = np.full_like(gt, gt.mean())
+    off_scale = 3.0 * gt - 10.0
+    assert PROFILE_METRICS["r2"](gt, gt.copy(), None) == pytest.approx(1.0)
+    assert PROFILE_METRICS["r2"](gt, mean_pred, None) == pytest.approx(0.0)
+    assert PROFILE_METRICS["r2"](gt, off_scale, None) == pytest.approx(-3.0)
+    assert PROFILE_METRICS["clipped-r2"](gt, off_scale, None) == pytest.approx(0.0)
+    assert PROFILE_METRICS["explained-variance"](gt, gt + 5.0, None) == pytest.approx(1.0)

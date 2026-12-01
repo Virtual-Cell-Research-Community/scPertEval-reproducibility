@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from scperteval.blocks import spaces
 from scperteval.blocks.spaces import FeatureSpace, SubsetSpace
@@ -21,13 +22,54 @@ RETRIEVAL_HVG_K = 4000
 RETRIEVAL_UNION_DEGS = PerUnitDEGUnion(padj=0.05, top_k=25, rank_by="absolute_effect", reference="control")
 """PerturBench-style union panel (``feature_set == "Other"``); mirrors the eligibility config."""
 
+
+def _has_ground_truth_variance(values) -> bool:
+    """Return whether a 1-D ground-truth profile has at least 2 elements and positive variance.
+
+    ``scikit-learn``'s ``r2_score`` and ``explained_variance_score`` default to ``force_finite=True``,
+    returning ``1.0`` when ``gt == prediction`` (masking constant panels in ``truth_availability``)
+    and ``0.0`` (or ``1.0`` on singleton panels for explained variance) when evaluating predictions.
+    Guarding here ensures variance-normalized profile metrics return ``NaN`` on constant/singleton
+    ground truth, matching ``pearson``/``spearman`` and the ``never_silently_replace_na_with_zero``
+    policy even while ``pyproject.toml`` pins ``scperteval@774e600``.
+    """
+    arr = np.asarray(values, dtype=float)
+    if arr.size < 2:
+        return False
+    if not np.isfinite(arr).all():
+        return True
+    return bool(np.ptp(arr) > 0 and np.var(arr) > 0)
+
+
+def _guarded_r2(gt, prediction, ctx) -> float:
+    if not _has_ground_truth_variance(gt):
+        return float("nan")
+    return float(metrics.r2(gt, prediction, ctx))
+
+
+def _guarded_clipped_r2(gt, prediction, ctx) -> float:
+    if not _has_ground_truth_variance(gt):
+        return float("nan")
+    return float(metrics.clipped_r2(gt, prediction, ctx))
+
+
+def _guarded_explained_variance(gt, prediction, ctx) -> float:
+    if not _has_ground_truth_variance(gt):
+        return float("nan")
+    return float(metrics.explained_variance(gt, prediction, ctx))
+
+
+_guarded_r2._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
+_guarded_clipped_r2._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
+_guarded_explained_variance._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
+
 PROFILE_METRICS = {
     "MAE": metrics.mae,
-    "clipped-r2": metrics.clipped_r2,
+    "clipped-r2": _guarded_clipped_r2,
     "cosine": metrics.cosine,
-    "explained-variance": metrics.explained_variance,
+    "explained-variance": _guarded_explained_variance,
     "pearson": metrics.pearson,
-    "r2": metrics.r2,
+    "r2": _guarded_r2,
     "spearman": metrics.spearman,
     "squared-error": metrics.mse,
     "squared-pearson": metrics.squared_pearson,
