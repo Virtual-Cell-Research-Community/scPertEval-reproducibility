@@ -415,33 +415,37 @@ def test_cellflow_records_development_pool_in_resolved_configuration(
 
 def test_sams_vae_s_uses_joint_conditions_and_frozen_context_partitions() -> None:
     data = AnnData(
-        X=sp.csr_matrix(np.arange(24, dtype=np.float32).reshape(6, 4)),
+        X=sp.csr_matrix(np.arange(36, dtype=np.float32).reshape(9, 4)),
         obs={
-            "model_perturbation": ["control", "A", "B", "control", "A", "B"],
-            "context": ["train", "train", "train", "test", "test", "test"],
+            "model_perturbation": ["control", "A", "B", "control", "A", "B", "control", "A", "B"],
+            "context": ["train-a", "train-a", "train-a", "train-b", "train-b", "train-b", "test", "test", "test"],
         },
         var=pd.DataFrame(index=["g1", "g2", "g3", "g4"]),
     )
     split = {
-        "contexts": ["train", "test"],
+        "contexts": ["train-a", "train-b", "test"],
         "validation_conditions": ["B"],
-        "folds": [{"test_context": "test", "train_contexts": ["train"]}],
+        "folds": [{"test_context": "test", "train_contexts": ["train-a", "train-b"]}],
     }
     development, validation = context_split_masks(data, split, 0)
-    assert development.tolist() == [True, True, False, True, False, False]
-    assert validation.tolist() == [False, False, True, False, False, False]
+    assert development.tolist() == [True, True, False, True, True, True, True, False, False]
+    assert validation.tolist() == [False, False, True, False, False, False, False, False, False]
 
     expression, perturbations, covariates = encoded_arrays(
         data,
         development,
         conditions=["A", "B"],
-        contexts=["test", "train"],
+        contexts=["test", "train-a", "train-b"],
         perturbation_key="model_perturbation",
         context_key="context",
     )
-    assert expression.shape == (3, 4)
-    np.testing.assert_array_equal(perturbations, [[0, 0], [1, 0], [0, 0]])
-    np.testing.assert_array_equal(covariates, [[0, 1], [0, 1], [1, 0]])
+    assert expression.shape == (6, 4)
+    np.testing.assert_array_equal(perturbations, [[0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [0, 0]])
+    np.testing.assert_array_equal(
+        covariates,
+        [[0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1], [0, 0, 1], [1, 0, 0]],
+    )
+    assert (perturbations.sum(axis=0) > 0).all()
 
 
 def test_dataset_manifests_pin_sources_and_reference_outputs() -> None:
@@ -2321,13 +2325,13 @@ def test_context_preparation_reuses_validated_perturbationdata_checksum(tmp_path
 
 def test_state_context_toml_retains_heldout_controls_and_relabels_predictions(tmp_path: Path) -> None:
     split = {
-        "contexts": ["context-a", "context-b"],
+        "contexts": ["context-a", "context-b", "context-c"],
         "perturbations": ["G1", "G2"],
-        "validation_conditions": ["G1"],
+        "validation_conditions": ["G1", "G2"],
         "folds": [
             {
-                "test_context": "context-b",
-                "train_contexts": ["context-a"],
+                "test_context": "context-c",
+                "train_contexts": ["context-a", "context-b"],
             }
         ],
     }
@@ -2335,13 +2339,14 @@ def test_state_context_toml_retains_heldout_controls_and_relabels_predictions(tm
     toml = tomllib.loads(toml_path.read_text())
     assert toml["training"] == {"example": "train"}
     assert toml["fewshot"]["example.context-a"] == {"val": ["G1"], "test": []}
-    assert toml["fewshot"]["example.context-b"] == {"val": [], "test": ["G1", "G2"]}
+    assert toml["fewshot"]["example.context-b"] == {"val": ["G2"], "test": []}
+    assert toml["fewshot"]["example.context-c"] == {"val": [], "test": ["G1", "G2"]}
 
     prediction = AnnData(
         X=np.ones((7, 3), dtype=np.float32),
         obs=pd.DataFrame(
             {
-                "cell_type": ["context-a"] * 2 + ["context-b"] * 5,
+                "cell_type": ["context-a"] * 2 + ["context-c"] * 5,
                 "perturbation": ["G1", "G1", "control", "G1", "G1", "G2", "G2"],
             },
             index=[f"prediction-{index}" for index in range(7)],
@@ -2350,8 +2355,8 @@ def test_state_context_toml_retains_heldout_controls_and_relabels_predictions(tm
     relabeled = relabel_context_predictions(prediction, split, 0)
     assert relabeled.shape == (4, 3)
     assert relabeled.obs["perturbation"].value_counts().to_dict() == {
-        "context-b::G1": 2,
-        "context-b::G2": 2,
+        "context-c::G1": 2,
+        "context-c::G2": 2,
     }
 
     model_key_prediction = prediction.copy()
@@ -2363,8 +2368,8 @@ def test_state_context_toml_retains_heldout_controls_and_relabels_predictions(tm
         perturbation_key="model_perturbation",
     )
     assert relabeled_model_key.obs["perturbation"].value_counts().to_dict() == {
-        "context-b::G1": 2,
-        "context-b::G2": 2,
+        "context-c::G1": 2,
+        "context-c::G2": 2,
     }
 
 
@@ -2374,14 +2379,14 @@ def test_cpa_context_helpers_assign_joint_fold_and_build_bounded_queries() -> No
         "validation_conditions": ["G2"],
         "folds": [
             {
-                "id": "holdout-b",
-                "test_context": "context-b",
-                "train_contexts": ["context-a"],
+                "id": "holdout-c",
+                "test_context": "context-c",
+                "train_contexts": ["context-a", "context-b"],
             }
         ],
     }
     rows = []
-    for context in ["context-a", "context-b"]:
+    for context in ["context-a", "context-b", "context-c"]:
         for perturbation in ["control", "G1", "G2"]:
             for index in range(4):
                 rows.append(
@@ -2400,7 +2405,7 @@ def test_cpa_context_helpers_assign_joint_fold_and_build_bounded_queries() -> No
 
     prepared = assign_cpa_splits(data, split, 0)
     assert prepared.obs["cpa_split"].value_counts().to_dict() == {
-        "train": 12,
+        "train": 24,
         "test": 8,
         "valid": 4,
     }
@@ -2408,10 +2413,10 @@ def test_cpa_context_helpers_assign_joint_fold_and_build_bounded_queries() -> No
     queries = build_counterfactual_queries(prepared, split, 0, population_size=3, seed=7)
     assert queries.shape == (6, 3)
     assert queries.obs["perturbation"].value_counts().to_dict() == {
-        "context-b::G1": 3,
-        "context-b::G2": 3,
+        "context-c::G1": 3,
+        "context-c::G2": 3,
     }
-    assert set(queries.obs["context"].astype(str)) == {"context-b"}
+    assert set(queries.obs["context"].astype(str)) == {"context-c"}
 
 
 def test_context_population_queries_match_observed_counts_and_resample_controls() -> None:
@@ -2456,14 +2461,14 @@ def test_biolord_context_helpers_build_and_relabel_bounded_populations() -> None
         "validation_conditions": ["G2"],
         "folds": [
             {
-                "id": "holdout-b",
-                "test_context": "context-b",
-                "train_contexts": ["context-a"],
+                "id": "holdout-c",
+                "test_context": "context-c",
+                "train_contexts": ["context-a", "context-b"],
             }
         ],
     }
     rows = []
-    for context in ["context-a", "context-b"]:
+    for context in ["context-a", "context-b", "context-c"]:
         for perturbation in ["control", "G1", "G2"]:
             for index in range(4):
                 rows.append(
@@ -2482,14 +2487,14 @@ def test_biolord_context_helpers_build_and_relabel_bounded_populations() -> None
 
     prepared = assign_biolord_splits(data, split, 0)
     assert prepared.obs["biolord_split"].value_counts().to_dict() == {
-        "train": 12,
+        "train": 24,
         "test": 8,
         "valid": 4,
     }
     controls = select_heldout_controls(prepared, split, 0, population_size=3, seed=7)
     assert controls.shape == (3, 3)
     assert set(controls.obs["model_perturbation"].astype(str)) == {"control"}
-    assert set(controls.obs["context"].astype(str)) == {"context-b"}
+    assert set(controls.obs["context"].astype(str)) == {"context-c"}
 
     prediction = ad.concat(
         [
@@ -2512,8 +2517,8 @@ def test_biolord_context_helpers_build_and_relabel_bounded_populations() -> None
     )
     assert relabeled.shape == (6, 3)
     assert relabeled.obs["perturbation"].value_counts().to_dict() == {
-        "context-b::G1": 3,
-        "context-b::G2": 3,
+        "context-c::G1": 3,
+        "context-c::G2": 3,
     }
 
 

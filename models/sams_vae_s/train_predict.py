@@ -21,6 +21,7 @@ from models.state.context_config import (
     model_conditions,
     observed_population_sizes,
     sample_heldout_controls,
+    validation_context_pairs,
 )
 from models.trvae.context_config import build_prediction_adata
 from workflows.predictions import build_prediction_manifest
@@ -68,19 +69,36 @@ def context_split_masks(
         fold_spec = split["folds"][fold]
     except IndexError as error:
         raise ValueError(f"fold {fold} is outside the context split") from error
+    val_pairs = validation_context_pairs(split, fold)
     labels = data.obs[perturbation_key].astype(str)
     contexts = data.obs[context_key].astype(str)
     test_context = str(fold_spec["test_context"])
     train_contexts = set(map(str, fold_spec["train_contexts"]))
-    validation_conditions = set(map(str, split["validation_conditions"]))
-    controls = labels == "control"
-    validation = contexts.isin(train_contexts) & labels.isin(validation_conditions) & ~controls
-    development = (contexts.isin(train_contexts) & ~validation) | ((contexts == test_context) & controls)
+    controls = (labels == "control").to_numpy()
+    in_val_pairs = np.fromiter(
+        ((context, label) in val_pairs for context, label in zip(contexts, labels)),
+        dtype=bool,
+        count=data.n_obs,
+    )
+    validation = in_val_pairs & ~controls
+    development = (contexts.isin(train_contexts).to_numpy() & ~validation) | (
+        (contexts.to_numpy() == test_context) & controls
+    )
     if not development.any() or not validation.any():
         raise ValueError("SAMS-VAE(S) requires nonempty development and validation partitions")
-    if np.any(development.to_numpy() & validation.to_numpy()):
+    if np.any(development & validation):
         raise ValueError("SAMS-VAE(S) development and validation partitions overlap")
-    return development.to_numpy(), validation.to_numpy()
+    return development, validation
+
+
+def verify_positive_perturbation_counts(counts: np.ndarray, conditions: list[str]) -> np.ndarray:
+    """Verify every modeled perturbation has at least one cell in the development partition."""
+    if not (counts > 0).all():
+        zero_conditions = [condition for condition, count in zip(conditions, counts, strict=True) if count <= 0]
+        raise ValueError(
+            f"SAMS-VAE(S) development partition has zero training cells for conditions: {zero_conditions}"
+        )
+    return counts
 
 
 def _dense(matrix) -> np.ndarray:
@@ -253,6 +271,7 @@ def main() -> None:
         context_key=args.context_key,
     )
     counts = development[1].sum(axis=0, dtype=np.float64)
+    verify_positive_perturbation_counts(counts, conditions)
     context = {
         "perturbation_counts": pd.DataFrame({"count": counts}, index=conditions),
         "perturbation_uniques": set(conditions),

@@ -93,6 +93,89 @@ def sample_heldout_controls(
     return result
 
 
+def validation_by_context(split: dict, fold: int) -> dict[str, list[str]]:
+    """Assign validation conditions round-robin across training contexts for one fold.
+
+    Holding out each validation condition in only one training context ensures every
+    perturbation remains observed in at least ``len(train_contexts) - 1`` training contexts.
+    """
+    fold_spec = _fold(split, fold)
+    train_contexts = list(map(str, fold_spec["train_contexts"]))
+    validation = sorted(map(str, split.get("validation_conditions", [])))
+    if validation and len(train_contexts) < 2:
+        raise ValueError(
+            "context-transfer validation requires at least two training contexts so every "
+            "validation condition remains observed in training"
+        )
+    by_context: dict[str, list[str]] = {context: [] for context in train_contexts}
+    for index, condition in enumerate(validation):
+        by_context[train_contexts[index % len(train_contexts)]].append(condition)
+    return by_context
+
+
+def validation_context_pairs(split: dict, fold: int) -> set[tuple[str, str]]:
+    """Return ``(train_context, condition)`` pairs reserved for validation in one fold."""
+    by_context = validation_by_context(split, fold)
+    return {
+        (context, condition)
+        for context, conditions in by_context.items()
+        for condition in conditions
+    }
+
+
+def state_steps_per_epoch(
+    obs: pd.DataFrame,
+    toml_config: dict,
+    dataset_name: str,
+    *,
+    perturbation_key: str = "perturbation",
+    cell_type_key: str = "cell_type",
+    default_cell_type: str | None = None,
+    cell_set_len: int = 64,
+    batch_size: int = 64,
+) -> int:
+    """Compute the exact number of ``PerturbationBatchSampler`` training steps per epoch."""
+    if cell_set_len <= 0 or batch_size <= 0:
+        raise ValueError("cell_set_len and batch_size must be positive")
+    if perturbation_key not in obs.columns:
+        raise ValueError(f"STATE obs are missing perturbation key {perturbation_key!r}")
+    if cell_type_key in obs.columns:
+        cell_types = obs[cell_type_key].astype(str)
+    elif default_cell_type is not None:
+        cell_types = pd.Series(default_cell_type, index=obs.index, dtype="object")
+    else:
+        raise ValueError(f"STATE obs are missing cell_type key {cell_type_key!r}")
+
+    perturbations = obs[perturbation_key].astype(str)
+    fewshot = toml_config.get("fewshot", {})
+    heldout_by_context: dict[str, set[str]] = {}
+    prefix = f"{dataset_name}."
+    for key, spec in fewshot.items():
+        if key.startswith(prefix):
+            context = key[len(prefix) :]
+            heldout_by_context[context] = set(map(str, spec.get("val", []))) | set(map(str, spec.get("test", [])))
+
+    keep = np.fromiter(
+        (
+            pert == "control" or pert not in heldout_by_context.get(ct, set())
+            for ct, pert in zip(cell_types, perturbations)
+        ),
+        dtype=bool,
+        count=len(obs),
+    )
+    if not keep.any():
+        raise ValueError("STATE training split contains zero cells")
+
+    group_sizes = (
+        pd.DataFrame({"cell_type": cell_types[keep], "perturbation": perturbations[keep]})
+        .groupby(["cell_type", "perturbation"], observed=True)
+        .size()
+        .to_numpy(dtype=np.int64)
+    )
+    n_sentences = int(np.sum((group_sizes + cell_set_len - 1) // cell_set_len))
+    return max(1, (n_sentences + batch_size - 1) // batch_size)
+
+
 def build_context_toml(
     split: dict,
     fold: int,
@@ -100,11 +183,11 @@ def build_context_toml(
     dataset_name: str,
     dataset_dir: Path,
 ) -> Path:
-    """Write a few-shot split that retains held-out controls but withholds its treatments."""
+    """Write a few-shot split that retains held-out controls and round-robins validation."""
     fold_spec = _fold(split, fold)
     test_context = str(fold_spec["test_context"])
     train_contexts = list(map(str, fold_spec["train_contexts"]))
-    validation = sorted(map(str, split["validation_conditions"]))
+    val_by_context = validation_by_context(split, fold)
     test = model_conditions(split, capability="point")
 
     def values(items: list[str]) -> str:
@@ -125,7 +208,7 @@ def build_context_toml(
         lines.extend(
             [
                 f'[fewshot."{dataset_name}.{context}"]',
-                f"val = [{values(validation)}]",
+                f"val = [{values(val_by_context[context])}]",
                 "test = []",
                 "",
             ]

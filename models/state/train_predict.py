@@ -179,9 +179,9 @@ from workflows.predictions import build_prediction_manifest
 from workflows.run_contract import begin_run, complete_run, repository_revision, resume_incomplete_run
 
 try:
-    from .context_config import build_context_toml, relabel_context_predictions
+    from .context_config import build_context_toml, relabel_context_predictions, state_steps_per_epoch
 except ImportError:  # direct ``python state/train_predict.py`` execution from models/
-    from context_config import build_context_toml, relabel_context_predictions
+    from context_config import build_context_toml, relabel_context_predictions, state_steps_per_epoch
 
 ad.settings.allow_write_nullable_strings = True
 
@@ -408,16 +408,15 @@ def main() -> None:
     )
     # training.val_freq is the *actual* checkpoint-cadence knob (every_n_train_steps=
     # val_freq in state's own ModelCheckpoint callback — see --ckpt-every-n-steps below),
-    # not just a validation-logging frequency. The Colab uses the library's own default
-    # (2000) as-is; set here to 272 (one full epoch's worth of steps in the validated pilot
-    # at cell_set_len=64) so
-    # EarlyStopping's `patience` means "N epochs with no improvement" the same way it does
-    # for PRESAGE/scGPT, not an arbitrary sub-epoch step count — see module docstring.
+    # not just a validation-logging frequency. When omitted, compute the exact one-epoch step
+    # count from the training split, cell_set_len, and batch_size (272 on the validated 50-cell
+    # K562 GWPS pilot, ~5 on sci-Plex3 context transfer) so EarlyStopping's `patience` means
+    # "N epochs with no improvement" across both large and small datasets.
     parser.add_argument(
         "--val-freq",
         type=int,
-        default=272,
-        help="training.val_freq (default: 272, the validated pilot's one-epoch cadence; see module docstring)",
+        default=None,
+        help="training.val_freq (default: exact one-epoch step count for the dataset/fold; see module docstring)",
     )
     parser.add_argument(
         "--early-stop-patience",
@@ -550,6 +549,27 @@ def main() -> None:
             fold_dataset_dir,
         )
 
+    if args.val_freq is None:
+        import tomllib
+
+        raw_backed = ad.read_h5ad(raw, backed="r")
+        try:
+            val_freq = state_steps_per_epoch(
+                raw_backed.obs,
+                tomllib.loads(toml_path.read_text()),
+                args.dataset,
+                perturbation_key=args.perturbation_key,
+                default_cell_type=args.cell_type,
+                cell_set_len=args.cell_set_len,
+                batch_size=args.batch_size,
+            )
+        finally:
+            raw_backed.file.close()
+    else:
+        val_freq = args.val_freq
+    if val_freq <= 0:
+        raise ValueError(f"--val-freq must be positive, got {val_freq}")
+
     data_manifest = args.data_manifest or raw.with_suffix(".manifest.json")
     if not data_manifest.is_file():
         data_manifest = split_manifest_path
@@ -571,7 +591,7 @@ def main() -> None:
             configuration={
                 "num_hvgs": args.num_hvgs,
                 "max_steps": args.max_steps,
-                "val_freq": args.val_freq,
+                "val_freq": val_freq,
                 "early_stop_patience": args.early_stop_patience,
                 "batch_size": args.batch_size,
                 "lr": args.lr,
@@ -599,7 +619,7 @@ def main() -> None:
         # module inherits it without a separate override.
         f"data.kwargs.num_workers={args.num_workers}",
         f"training.max_steps={args.max_steps}",
-        f"training.val_freq={args.val_freq}",
+        f"training.val_freq={val_freq}",
         f"training.batch_size={args.batch_size}",
         f"training.lr={args.lr}",
         f"training.train_seed={args.seed}",

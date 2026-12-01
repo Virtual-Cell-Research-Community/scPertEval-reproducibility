@@ -31,6 +31,8 @@ max_epochs = 500
 early_stop_patience = 20
 check_val_every_n_epoch = 10
 batch_size = 512
+enable_checkpointing = true
+checkpoint_selection = "maximum val_biolord_metric"
 hyperparameter_policy = "published official tutorial configuration; no dataset-specific tuning"
 
 [resources]

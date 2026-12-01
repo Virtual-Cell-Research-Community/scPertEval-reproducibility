@@ -10,6 +10,7 @@ from models.state.context_config import (
     model_conditions,
     observed_population_sizes,
     sample_heldout_controls,
+    validation_context_pairs,
 )
 
 
@@ -36,15 +37,18 @@ def assign_cpa_splits(
 
     fold_spec = _fold(split, fold)
     test_context = str(fold_spec["test_context"])
-    train_contexts = set(map(str, fold_spec["train_contexts"]))
+    val_pairs = validation_context_pairs(split, fold)
     labels = data.obs[perturbation_key].astype(str)
     contexts = data.obs[context_key].astype(str)
-    controls = labels == "control"
+    controls = (labels == "control").to_numpy()
+    in_val_pairs = np.fromiter(
+        ((context, label) in val_pairs for context, label in zip(contexts, labels)),
+        dtype=bool,
+        count=data.n_obs,
+    )
     assignments = np.full(data.n_obs, "train", dtype=object)
-    assignments[(contexts == test_context) & ~controls] = "test"
-    assignments[
-        contexts.isin(train_contexts) & labels.isin(set(map(str, split["validation_conditions"]))) & ~controls
-    ] = "valid"
+    assignments[(contexts.to_numpy() == test_context) & ~controls] = "test"
+    assignments[in_val_pairs & ~controls] = "valid"
 
     result = data.copy()
     result.obs["cpa_split"] = pd.Categorical(
