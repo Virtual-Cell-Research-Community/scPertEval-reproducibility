@@ -31,18 +31,29 @@ SCIPLEX_NAME_CORRECTIONS = {
 
 def merge_disambiguated_gene_names(source: AnnData) -> AnnData:
     """Merge scPerturb columns that encode duplicate symbols with Ensembl suffixes."""
-    names = pd.Index(source.var_names)
-    bases = names.str.replace(r"_ENSG\d+$", "", regex=True)
-    merged_names = np.where(bases.duplicated(keep=False), bases, names)
-    if not pd.Index(merged_names).duplicated().any():
+    names = pd.Index(source.var_names.astype(str))
+    merged_names = names.str.replace(r"_ENSG\d+(?:\.\d+)?$", "", regex=True)
+    has_duplicates = merged_names.duplicated().any()
+    if not has_duplicates and merged_names.equals(names):
         return source
 
     codes, unique_names = pd.factorize(merged_names, sort=False)
+    if not has_duplicates:
+        var = source.var.copy()
+        var.index = pd.Index(unique_names)
+        var["n_merged"] = np.ones(len(unique_names), dtype=int)
+        return AnnData(X=source.X.copy(), obs=source.obs.copy(), var=var)
+
+    acc_dtype = (
+        np.result_type(source.X.dtype, np.int64)
+        if np.issubdtype(source.X.dtype, np.integer)
+        else np.result_type(source.X.dtype, np.float32)
+    )
     gather = sp.csr_matrix(
-        (np.ones(source.n_vars, dtype=np.int8), (np.arange(source.n_vars), codes)),
+        (np.ones(source.n_vars, dtype=acc_dtype), (np.arange(source.n_vars), codes)),
         shape=(source.n_vars, len(unique_names)),
     )
-    merged_x = (source.X @ gather).tocsr()
+    merged_x = (source.X @ gather).tocsr() if sp.issparse(source.X) else np.asarray(source.X @ gather)
     var = source.var.copy()
     var.index = pd.Index(merged_names)
     var = var.groupby(level=0, sort=False).first().reindex(unique_names)

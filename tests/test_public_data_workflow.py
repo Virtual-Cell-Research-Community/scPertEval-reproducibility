@@ -71,6 +71,8 @@ from models.state.context_config import (
     relabel_context_predictions,
     sample_heldout_controls,
 )
+from models.state.train_predict import prepare_context_dataset as prepare_state_context_dataset
+from models.state.train_predict import prepare_dataset as prepare_state_dataset
 from models.tabicl.prediction_only import fit_prediction_only
 from models.tabicl.split_compat import initialize_with_nonempty_validation
 from models.trvae.context_config import build_prediction_adata as build_trvae_prediction_adata
@@ -107,7 +109,12 @@ from workflows.predictions import (
     validate_prediction_h5ad,
 )
 from workflows.preparation import harmonize_scperturb, merge_disambiguated_gene_names
-from workflows.preparation_utils import CELL_CYCLE_SHA256, assert_raw_counts, file_checksum
+from workflows.preparation_utils import (
+    CELL_CYCLE_SHA256,
+    add_crispri_residual_expression,
+    assert_raw_counts,
+    file_checksum,
+)
 from workflows.run_contract import (
     begin_run,
     complete_run,
@@ -446,6 +453,8 @@ def test_dataset_manifests_pin_sources_and_reference_outputs() -> None:
         assert len(manifest["reference_output"]["sha256"]) == 64
         assert manifest["reference_output"]["n_obs"] > 0
         assert manifest["reference_output"]["n_vars"] > 0
+        if manifest["preparation"]["adapter"] == "scperturb-crispri":
+            assert manifest["preparation"]["filter_residual_expression"] is True
         for artifact in source_artifacts(manifest):
             assert artifact["url"].startswith("https://")
             assert artifact["size_bytes"] > 0
@@ -475,6 +484,9 @@ def test_context_transfer_cohorts_are_frozen_and_internally_consistent() -> None
 
     chemical = json.loads((ROOT / "configs" / "experiments" / "sciplex3-nine-drug-context-transfer.json").read_text())
     assert chemical["n_drugs"] == len(chemical["drugs"]) == 9
+    assert chemical["time_hours"] == 24
+    assert chemical["gene_panel"]["outcome_informed"] is False
+    assert chemical["gene_panel"]["control_only"] is True
     assert chemical["n_point_conditions"] == len(chemical["drugs"]) * len(chemical["doses"]) == 36
     assert chemical["n_population_conditions"] == 33
     assert chemical["population_minimum_cells_per_context"] == 50
@@ -1009,6 +1021,41 @@ def test_merge_disambiguated_gene_names_sums_duplicate_symbol_columns() -> None:
     assert result.var_names.tolist() == ["G1", "G2"]
     assert result.X.toarray().tolist() == [[3.0, 4.0]]
     assert result.var["n_merged"].tolist() == [2, 1]
+
+    singleton = AnnData(
+        X=sp.csr_matrix(np.array([[100, 100, 5]], dtype=np.int8)),
+        obs=pd.DataFrame(index=["cell"]),
+        var=pd.DataFrame(index=["G1_ENSG000001.4", "G1_ENSG000002.1", "G2_ENSG000003"]),
+    )
+    merged_singleton = merge_disambiguated_gene_names(singleton)
+    assert merged_singleton.var_names.tolist() == ["G1", "G2"]
+    assert merged_singleton.X.toarray().tolist() == [[200, 5]]
+    assert merged_singleton.var["n_merged"].tolist() == [2, 1]
+
+
+def test_add_crispri_residual_expression_guards_zero_control_mean() -> None:
+    adata = AnnData(
+        X=sp.csr_matrix(
+            np.array(
+                [
+                    [0.0, 4.0],
+                    [0.0, 6.0],
+                    [0.0, 2.0],
+                    [3.0, 2.0],
+                    [1.0, 1.0],
+                ],
+                dtype=np.float32,
+            )
+        ),
+        obs=pd.DataFrame(
+            {"target_gene": ["non-targeting", "non-targeting", "ZERO_CTRL", "ZERO_CTRL", "POS_CTRL"]},
+            index=[f"cell-{index}" for index in range(5)],
+        ),
+        var=pd.DataFrame(index=["ZERO_CTRL", "POS_CTRL"]),
+    )
+    add_crispri_residual_expression(adata)
+    assert np.isnan(adata.obs.loc[["cell-2", "cell-3"], "residual_expression"]).all()
+    np.testing.assert_allclose(adata.obs.loc["cell-4", "residual_expression"], 0.2, rtol=1e-5)
 
 
 def test_smoke_subsample_can_retain_every_perturbation_with_bounded_cells() -> None:
@@ -2130,22 +2177,35 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
     rows = []
     matrices = []
     for context in ["A", "B"]:
-        for perturbation, dose, is_control in [
-            ("DMSO", 0.0, True),
-            ("drug-a", 10.0, False),
-            ("drug-b", 10.0, False),
+        for perturbation, dose, is_control, time in [
+            ("DMSO", 0.0, True, 24),
+            ("DMSO", 0.0, True, 72),
+            ("drug-a", 10.0, False, 24),
+            ("drug-a", 10.0, False, 72),
+            ("drug-b", 10.0, False, 24),
         ]:
             matrix = rng.poisson(5, size=(6, len(genes))).astype(np.float32)
-            if perturbation == "drug-a":
-                matrix[:, :4] += 15
+            # Zero-variance gene in controls must never be chosen even if treated cells spike it.
+            if is_control and time == 24:
+                matrix[:, 0] = 0.0
+                if context == "A":
+                    matrix[:, 1:5] += 25.0
+                else:
+                    matrix[:, 5:9] += 25.0
+            elif time == 72:
+                matrix[:, 10:18] += 500.0
+            elif perturbation == "drug-a":
+                matrix[:, 0] = 200.0
+                matrix[:, 20:24] += 15.0
             elif perturbation == "drug-b":
-                matrix[:, 4:8] += 15
+                matrix[:, 24:28] += 15.0
             matrices.append(matrix)
             rows.extend(
                 {
                     "cell_line": context,
                     "perturbation": perturbation,
                     "dose": dose,
+                    "time": time,
                     "is_control": is_control,
                 }
                 for _ in range(len(matrix))
@@ -2162,6 +2222,7 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
         "id": "chemical-test",
         "dataset": "chemical-test",
         "contexts": ["A", "B"],
+        "time_hours": 24,
         "drugs": [
             {"label": "drug-a", "canonical_label": "drug-a"},
             {"label": "drug-b", "canonical_label": "drug-b"},
@@ -2172,8 +2233,9 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
         "gene_panel": {
             "n_hvgs": 8,
             "hvg_flavor": "seurat",
-            "n_de_genes_per_condition": 4,
-            "de_method": "t-test",
+            "min_control_cells": 3,
+            "control_only": True,
+            "outcome_informed": False,
         },
     }
 
@@ -2186,11 +2248,34 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
         seed=42,
     )
 
-    assert 8 <= result.n_vars <= 16
+    assert result.n_vars == 8
+    assert "gene-0" not in set(result.var_names)
+    assert set(pd.to_numeric(result.obs["time"].astype(str)).unique()) == {24}
     assert result.var["gene_panel_selected"].all()
     assert result.var["gene_panel_hvg"].sum() == 8
-    assert result.uns["gene_panel"]["differential_expression"]["n_conditions"] == 2
+    assert result.uns["gene_panel"]["outcome_informed"] is False
+    assert result.uns["gene_panel"]["control_only"] is True
     assert file_checksum(source) == source_sha256
+
+    # Mutating all treated-cell expression profiles must leave the selected gene panel identical.
+    perturbed_canonical = canonical.copy()
+    dense_x = perturbed_canonical.X.toarray()
+    treated_24h = (~perturbed_canonical.obs["is_control"].to_numpy()) & (
+        perturbed_canonical.obs["time"].to_numpy() == 24
+    )
+    dense_x[treated_24h, 50:58] += 1000.0
+    perturbed_canonical.X = sp.csr_matrix(dense_x)
+    perturbed_source = tmp_path / "sciplex_perturbed.h5ad"
+    perturbed_canonical.write_h5ad(perturbed_source)
+    perturbed_result = prepare_context_view(
+        config,
+        {"chemical-test": perturbed_source},
+        minimum_cells=2,
+        max_cells=6,
+        max_controls=6,
+        seed=42,
+    )
+    assert perturbed_result.var_names.tolist() == result.var_names.tolist()
 
 
 def test_context_view_can_preserve_aligned_native_counts(tmp_path: Path) -> None:
@@ -2603,3 +2688,147 @@ def test_trvae_mmd_discards_only_groups_that_cannot_contribute() -> None:
     assert [len(group) for group in eligible] == [2, 3]
     np.testing.assert_array_equal(eligible[0], groups[2])
     np.testing.assert_array_equal(eligible[1], groups[3])
+
+
+def test_state_prepare_context_dataset_excludes_heldout_treated_cells_per_fold(tmp_path: Path) -> None:
+    rng = np.random.default_rng(101)
+    genes = [f"gene-{index}" for index in range(200)]
+    base_means = np.linspace(0.5, 2.5, len(genes), dtype=np.float32)
+    ctx_a_targets = [20, 60, 100]
+    ctx_b_targets = [40, 80, 120]
+    obs_rows = []
+    matrices = []
+    for context in ["ctx-a", "ctx-b"]:
+        for pert in ["control", "P1", "P2"]:
+            block = base_means[None, :] + rng.uniform(-0.02, 0.02, size=(8, len(genes))).astype(np.float32)
+            if context == "ctx-a" and pert != "control":
+                for idx in ctx_a_targets:
+                    block[:4, idx] = base_means[idx] + 0.8
+                    block[4:, idx] = max(0.05, float(base_means[idx] - 0.8))
+            elif context == "ctx-b" and pert != "control":
+                for idx in ctx_b_targets:
+                    block[:4, idx] = base_means[idx] + 0.8
+                    block[4:, idx] = max(0.05, float(base_means[idx] - 0.8))
+            matrices.append(block)
+            obs_rows.extend({"cell_type": context, "model_perturbation": pert} for _ in range(len(block)))
+    raw_adata = AnnData(
+        X=sp.csr_matrix(np.vstack(matrices)),
+        obs=pd.DataFrame(obs_rows, index=[f"c-{i}" for i in range(len(obs_rows))]),
+        var=pd.DataFrame(index=genes),
+    )
+    raw_path = tmp_path / "raw.h5ad"
+    raw_adata.write_h5ad(raw_path)
+
+    split = {
+        "id": "state-context-leakage-test",
+        "contexts": ["ctx-a", "ctx-b"],
+        "folds": [
+            {"id": "holdout-b", "test_context": "ctx-b", "train_contexts": ["ctx-a"]},
+            {"id": "holdout-a", "test_context": "ctx-a", "train_contexts": ["ctx-b"]},
+        ],
+    }
+    base_dir = tmp_path / "pert_data"
+    fold0_paths = prepare_state_context_dataset(
+        raw_path, base_dir, split, 0, num_hvgs=3, perturbation_key="model_perturbation"
+    )
+    fold1_paths = prepare_state_context_dataset(
+        raw_path, base_dir, split, 1, num_hvgs=3, perturbation_key="model_perturbation"
+    )
+    assert fold0_paths[0].parent == base_dir / "holdout-b"
+    assert fold1_paths[0].parent == base_dir / "holdout-a"
+
+    fold0_loaded = ad.read_h5ad(fold0_paths[1])
+    fold1_loaded = ad.read_h5ad(fold1_paths[0])
+    fold0_hvgs = fold0_loaded.var_names[fold0_loaded.var["highly_variable"]].tolist()
+    fold1_hvgs = fold1_loaded.var_names[fold1_loaded.var["highly_variable"]].tolist()
+    assert fold0_hvgs == [f"gene-{i}" for i in ctx_a_targets]
+    assert fold1_hvgs == [f"gene-{i}" for i in ctx_b_targets]
+
+    # Corrupting held-out ctx-b treated cells must leave fold 0's HVG mask completely unchanged.
+    mutated = raw_adata.copy()
+    dense = mutated.X.toarray()
+    heldout_treated = (mutated.obs["cell_type"] == "ctx-b") & (mutated.obs["model_perturbation"] != "control")
+    dense[heldout_treated.to_numpy(), 140:150] += 50.0
+    mutated.X = sp.csr_matrix(dense)
+    mutated_path = tmp_path / "raw_mutated.h5ad"
+    mutated.write_h5ad(mutated_path)
+    mutated_paths = prepare_state_context_dataset(
+        mutated_path, tmp_path / "pert_data_mutated", split, 0, num_hvgs=3, perturbation_key="model_perturbation"
+    )
+    mutated_loaded = ad.read_h5ad(mutated_paths[0])
+    assert mutated_loaded.var_names[mutated_loaded.var["highly_variable"]].tolist() == fold0_hvgs
+    np.testing.assert_allclose(
+        ad.read_h5ad(fold0_paths[0]).obsm["X_hvg"],
+        mutated_loaded.obsm["X_hvg"],
+    )
+
+
+def test_state_prepare_dataset_excludes_test_perturbations_per_fold(tmp_path: Path) -> None:
+    rng = np.random.default_rng(202)
+    genes = [f"gene-{index}" for index in range(200)]
+    base_means = np.linspace(0.5, 2.5, len(genes), dtype=np.float32)
+    train_targets = [30, 90]
+    test_targets = [50, 110]
+    obs_rows = []
+    matrices = []
+    for pert in ["control", "G_TRAIN", "G_VAL", "G_TEST"]:
+        block = base_means[None, :] + rng.uniform(-0.02, 0.02, size=(8, len(genes))).astype(np.float32)
+        if pert == "G_TRAIN":
+            for idx in train_targets:
+                block[:4, idx] = base_means[idx] + 0.8
+                block[4:, idx] = max(0.05, float(base_means[idx] - 0.8))
+        elif pert == "G_TEST":
+            for idx in test_targets:
+                block[:4, idx] = base_means[idx] + 0.8
+                block[4:, idx] = max(0.05, float(base_means[idx] - 0.8))
+        matrices.append(block)
+        obs_rows.extend({"perturbation": pert} for _ in range(len(block)))
+    raw_adata = AnnData(
+        X=sp.csr_matrix(np.vstack(matrices)),
+        obs=pd.DataFrame(obs_rows, index=[f"k-{i}" for i in range(len(obs_rows))]),
+        var=pd.DataFrame(index=genes),
+    )
+    raw_path = tmp_path / "k562_raw.h5ad"
+    raw_adata.write_h5ad(raw_path)
+
+    fold0 = {"train": ["G_TRAIN"], "val": ["G_VAL"], "test": ["G_TEST"]}
+    fold1 = {"train": ["G_TEST"], "val": ["G_VAL"], "test": ["G_TRAIN"]}
+    base_dir = tmp_path / "state_k562"
+    out0 = prepare_state_dataset(raw_path, base_dir, "K562", 2, fold0, fold_id="fold-0")
+    out1 = prepare_state_dataset(raw_path, base_dir, "K562", 2, fold1, fold_id="fold-1")
+    assert out0.parent == base_dir / "fold-0"
+    assert out1.parent == base_dir / "fold-1"
+
+    adata0 = ad.read_h5ad(out0)
+    adata1 = ad.read_h5ad(out1)
+    assert adata0.var_names[adata0.var["highly_variable"]].tolist() == [f"gene-{i}" for i in train_targets]
+    assert adata1.var_names[adata1.var["highly_variable"]].tolist() == [f"gene-{i}" for i in test_targets]
+
+    mutated = raw_adata.copy()
+    dense = mutated.X.toarray()
+    dense[(mutated.obs["perturbation"] == "G_TEST").to_numpy(), 140:150] += 50.0
+    mutated.X = sp.csr_matrix(dense)
+    mutated_path = tmp_path / "k562_mutated.h5ad"
+    mutated.write_h5ad(mutated_path)
+    out0_mutated = prepare_state_dataset(mutated_path, tmp_path / "state_k562_mut", "K562", 2, fold0, fold_id="fold-0")
+    adata0_mut = ad.read_h5ad(out0_mutated)
+    assert adata0_mut.var_names[adata0_mut.var["highly_variable"]].tolist() == [f"gene-{i}" for i in train_targets]
+
+
+def test_kfold_gene_splits_rotates_disjoint_validation_sets_with_unchanged_test_folds() -> None:
+    experiment = json.loads(
+        (
+            ROOT / "configs" / "experiments" / "replogle-weissman-2022-k562-essential-perturbation-generalization.json"
+        ).read_text()
+    )
+    folds = kfold_gene_splits(experiment["perturbations"], n_folds=5, seed=42)
+    val_sets = [set(fold["val"]) for fold in folds]
+    test_sets = [set(fold["test"]) for fold in folds]
+    for i in range(5):
+        assert val_sets[i].isdisjoint(test_sets[i])
+        assert set(folds[i]["train"]).isdisjoint(val_sets[i] | test_sets[i])
+        for j in range(i + 1, 5):
+            assert val_sets[i].isdisjoint(val_sets[j])
+            assert test_sets[i].isdisjoint(test_sets[j])
+    assert len(set.union(*val_sets)) == sum(len(v) for v in val_sets) == 675
+    assert sorted(set.union(*test_sets)) == experiment["perturbations"]

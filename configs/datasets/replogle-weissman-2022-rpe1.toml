@@ -16,7 +16,7 @@ checksum = "cc7f1ec50aeb3a3e1b4a6cfa713d80fa"
 [preparation]
 adapter = "scperturb-crispri"
 merge_disambiguated = false
-filter_residual_expression = false
+filter_residual_expression = true
 
 [contract]
 x = "raw_counts"

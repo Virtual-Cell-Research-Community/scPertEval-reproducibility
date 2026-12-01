@@ -15,23 +15,27 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import scanpy as sc
+import scipy.sparse as sp
 
 from models.data.prepare_data import prepare_canonical_raw
-from workflows.preparation_utils import file_checksum
+from workflows.preparation_utils import column_variance, file_checksum
 
 SEED = 42
 
 
 def _sciplex_gene_panel(data: ad.AnnData, config: dict) -> tuple[ad.AnnData, dict]:
-    """Apply the frozen global HVG + per-condition DE panel to a sci-Plex view."""
+    """Select an unsupervised control-only global HVG panel for sci-Plex context transfer."""
     panel = config.get("gene_panel")
     if panel is None:
         return data, {}
+    if panel.get("outcome_informed", False):
+        raise ValueError("outcome-informed sci-Plex gene panels are not permitted; use control-only HVGs")
 
     n_hvgs = int(panel["n_hvgs"])
-    n_de_genes = int(panel["n_de_genes_per_condition"])
+    if n_hvgs <= 0:
+        raise ValueError(f"gene_panel.n_hvgs must be positive, got {n_hvgs}")
     hvg_flavor = str(panel["hvg_flavor"])
-    de_method = str(panel["de_method"])
+    min_control_cells = int(panel.get("min_control_cells", 3))
     conditions = sorted(set(data.obs["model_perturbation"].astype(str)) - {"control"})
     expected_conditions = int(config["n_point_conditions"])
     if len(conditions) != expected_conditions:
@@ -39,64 +43,57 @@ def _sciplex_gene_panel(data: ad.AnnData, config: dict) -> tuple[ad.AnnData, dic
             f"sci-Plex gene selection found {len(conditions)} treated conditions; expected {expected_conditions}"
         )
 
+    if "is_control" not in data.obs:
+        raise ValueError("sci-Plex context data are missing obs['is_control']")
+    is_control = data.obs["is_control"].astype(bool).to_numpy()
+    if not np.any(is_control):
+        raise ValueError("sci-Plex gene selection found no control cells")
+
+    # Fit the global feature panel strictly on unperturbed vehicle controls across contexts
+    # so zero treated cells in any context ever influence gene selection.
+    controls = data[is_control]
+    if sp.issparse(controls.X):
+        control_nnz = np.asarray((controls.X > 0).sum(axis=0)).ravel()
+        control_var = column_variance(controls.X)
+    else:
+        dense_controls = np.asarray(controls.X)
+        control_nnz = np.sum(dense_controls > 0, axis=0)
+        control_var = np.var(dense_controls, axis=0, dtype=np.float64)
+
+    candidate_mask = (control_nnz >= min_control_cells) & (control_var > 0)
+    if not np.any(candidate_mask):
+        raise ValueError("sci-Plex control cells have no positive-variance genes meeting min_control_cells")
+
+    control_candidates = controls[:, candidate_mask].copy()
     sc.pp.highly_variable_genes(
-        data,
-        n_top_genes=min(n_hvgs, data.n_vars),
+        control_candidates,
+        n_top_genes=min(n_hvgs, control_candidates.n_vars),
         flavor=hvg_flavor,
         inplace=True,
     )
-    hvg_genes = set(data.var_names[data.var["highly_variable"].astype(bool)])
+    selected_mask = np.zeros(data.n_vars, dtype=bool)
+    selected_mask[np.flatnonzero(candidate_mask)] = control_candidates.var["highly_variable"].to_numpy(dtype=bool)
+    if not np.any(selected_mask):
+        raise ValueError("sci-Plex control-only HVG selection produced an empty panel")
 
-    # Pool the three contexts for each drug-dose comparison, exactly as declared in the
-    # experiment config. The data are already normalized/log1p at this point; controls from
-    # every context form the common reference group.
-    data.obs["_gene_panel_group"] = pd.Categorical(
-        data.obs["model_perturbation"].astype(str),
-        categories=["control", *conditions],
-    )
-    key = "_gene_panel_de"
-    sc.tl.rank_genes_groups(
-        data,
-        groupby="_gene_panel_group",
-        groups=conditions,
-        reference="control",
-        method=de_method,
-        n_genes=min(n_de_genes, data.n_vars),
-        key_added=key,
-        use_raw=False,
-    )
-    de_by_condition = {
-        condition: list(map(str, data.uns[key]["names"][condition][:n_de_genes])) for condition in conditions
-    }
-    de_genes = {gene for genes in de_by_condition.values() for gene in genes}
-    selected = hvg_genes | de_genes
-    if not selected:
-        raise ValueError("sci-Plex gene panel selection produced an empty panel")
-
-    data.var["gene_panel_hvg"] = data.var_names.isin(hvg_genes)
-    data.var["gene_panel_de"] = data.var_names.isin(de_genes)
-    data.var["gene_panel_selected"] = data.var_names.isin(selected)
-    del data.obs["_gene_panel_group"]
-    del data.uns[key]
-    result = data[:, data.var["gene_panel_selected"].to_numpy()].copy()
+    data.var["gene_panel_hvg"] = selected_mask
+    data.var["gene_panel_selected"] = selected_mask
+    result = data[:, selected_mask].copy()
     metadata = {
-        "scope": "global-across-all-contexts",
+        "scope": "controls-only-across-all-contexts",
+        "control_only": True,
+        "outcome_informed": False,
+        "n_control_cells": int(controls.n_obs),
+        "min_control_cells": min_control_cells,
+        "n_candidate_genes": int(candidate_mask.sum()),
         "hvg": {
             "flavor": hvg_flavor,
             "requested": n_hvgs,
-            "selected": len(hvg_genes),
+            "selected": int(result.n_vars),
         },
-        "differential_expression": {
-            "method": de_method,
-            "reference": "pooled-controls-across-all-contexts",
-            "genes_per_condition": n_de_genes,
-            "n_conditions": len(conditions),
-            "unique_genes": len(de_genes),
-        },
-        "union_genes": result.n_vars,
+        "selected_genes": int(result.n_vars),
     }
     result.uns["gene_panel"] = metadata
-    result.uns["gene_panel_de_by_condition"] = de_by_condition
     return result, metadata
 
 
@@ -210,17 +207,30 @@ def _prepare_chemical_contexts(
     retain_counts_layer: bool,
 ) -> list[ad.AnnData]:
     drug_labels = {item["canonical_label"] for item in config["drugs"]}
+    expected_time = float(config.get("time_hours", 24))
     source = ad.read_h5ad(path, backed="r")
     try:
+        if "time" not in source.obs.columns:
+            raise ValueError("chemical context source is missing obs['time']")
+        source_time = pd.to_numeric(source.obs["time"].astype(str), errors="coerce")
+        if source_time.isna().any():
+            raise ValueError("chemical context source obs['time'] contains non-numeric values")
         source_context = source.obs["cell_line"].astype(str)
         source_perturbation = source.obs["perturbation"].astype(str)
         source_control = source.obs["is_control"].astype(bool)
         mask = (
-            source_context.isin(config["contexts"]) & (source_control | source_perturbation.isin(drug_labels))
+            source_context.isin(config["contexts"])
+            & (source_time == expected_time)
+            & (source_control | source_perturbation.isin(drug_labels))
         ).to_numpy()
     finally:
         source.file.close()
     selected = _load_rows(path, mask)
+    if selected.n_obs == 0:
+        raise ValueError(f"no chemical observations matched time == {expected_time:g}h")
+    selected_time = pd.to_numeric(selected.obs["time"].astype(str), errors="raise").to_numpy()
+    if not np.all(selected_time == expected_time):
+        raise ValueError(f"chemical context view retained observations with time != {expected_time:g}h")
     prepared = []
     for context in config["contexts"]:
         data = selected[selected.obs["cell_line"].astype(str) == context].copy()
@@ -265,9 +275,11 @@ def _prepare_chemical_contexts(
         data = data[indices].copy()
         original_model_labels = data.obs["model_perturbation"].astype(str).to_numpy()
         data.obs["perturbation"] = original_model_labels
+        # Defer gene-level filtering to control-only panel selection so treated cells in any
+        # context never affect which genes survive into the candidate pool.
         data = prepare_canonical_raw(
             data,
-            min_cells=1,
+            min_cells=0,
             retain_counts_layer=retain_counts_layer,
         )
         data.obs["model_perturbation"] = data.obs["perturbation"].astype(str)
@@ -324,10 +336,13 @@ def prepare_context_view(
             retain_counts_layer=retain_counts_layer,
         )
     combined = ad.concat(datasets, join="inner", merge="same", index_unique=None)
-    sc.pp.filter_genes(combined, min_cells=3)
-    combined.var["gene_name"] = combined.var_names
     if "drugs" in config:
+        combined.var["gene_name"] = combined.var_names
         combined, _ = _sciplex_gene_panel(combined, config)
+        combined.var["gene_name"] = combined.var_names
+    else:
+        sc.pp.filter_genes(combined, min_cells=3)
+        combined.var["gene_name"] = combined.var_names
     return combined
 
 
@@ -352,28 +367,29 @@ def _write_context_metadata(output: Path, result: ad.AnnData) -> dict:
 
 
 def _write_gene_panel_metadata(output: Path, result: ad.AnnData, config: dict) -> dict | None:
-    if "drugs" not in config:
+    if "drugs" not in config or "gene_panel" not in result.uns:
         return None
     panel_path = output.with_name(f"{output.stem}.gene-panel.tsv")
-    columns = ["gene_panel_hvg", "gene_panel_de", "gene_panel_selected"]
+    columns = [col for col in ["gene_panel_hvg", "gene_panel_de", "gene_panel_selected"] if col in result.var.columns]
     panel = result.var[columns].copy()
     panel.index.name = "gene"
     panel.to_csv(panel_path, sep="\t")
     metadata = dict(result.uns["gene_panel"])
-    assignments_path = output.with_name(f"{output.stem}.gene-panel-de.tsv")
-    assignments = pd.DataFrame(
-        [
-            {"condition": condition, "rank": rank, "gene": gene}
-            for condition, genes in sorted(result.uns["gene_panel_de_by_condition"].items())
-            for rank, gene in enumerate(genes, start=1)
-        ]
-    )
-    assignments.to_csv(assignments_path, sep="\t", index=False)
-    metadata["differential_expression"]["assignments"] = {
-        "path": assignments_path.name,
-        "sha256": file_checksum(assignments_path),
-        "n_rows": len(assignments),
-    }
+    if "gene_panel_de_by_condition" in result.uns and "differential_expression" in metadata:
+        assignments_path = output.with_name(f"{output.stem}.gene-panel-de.tsv")
+        assignments = pd.DataFrame(
+            [
+                {"condition": condition, "rank": rank, "gene": gene}
+                for condition, genes in sorted(result.uns["gene_panel_de_by_condition"].items())
+                for rank, gene in enumerate(genes, start=1)
+            ]
+        )
+        assignments.to_csv(assignments_path, sep="\t", index=False)
+        metadata["differential_expression"]["assignments"] = {
+            "path": assignments_path.name,
+            "sha256": file_checksum(assignments_path),
+            "n_rows": len(assignments),
+        }
     return {
         **metadata,
         "path": panel_path.name,

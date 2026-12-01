@@ -82,9 +82,13 @@ def kfold_gene_splits(genes: list[str], n_folds: int = N_FOLDS, seed: int = SEED
     fold_bounds = np.array_split(np.arange(len(shuffled)), n_folds)
 
     folds = []
-    for test_idx in fold_bounds:
+    for fold_index, test_idx in enumerate(fold_bounds):
         test = shuffled[test_idx]
-        remainder = np.delete(shuffled, test_idx)
+        if len(test_idx):
+            start = int(test_idx[-1]) + 1
+            remainder = np.concatenate([shuffled[start:], shuffled[: int(test_idx[0])]])
+        else:
+            remainder = np.roll(shuffled, -fold_index)
         n_val = round(len(remainder) * VAL_FRAC_OF_REMAINDER)
         val, train = remainder[:n_val], remainder[n_val:]
         folds.append({"train": sorted(train.tolist()), "val": sorted(val.tolist()), "test": sorted(test.tolist())})

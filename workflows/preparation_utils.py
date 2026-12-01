@@ -52,6 +52,8 @@ def add_crispri_residual_expression(
         if target not in var_index:
             continue
         column = var_index.get_loc(target)
+        if control_mean[column] <= 0:
+            continue
         rows = targets == target
         values = adata.X[rows, column]
         values = values.toarray().ravel() if sp.issparse(values) else np.asarray(values).ravel()

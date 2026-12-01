@@ -15,6 +15,7 @@
   "contexts": ["A549", "K562", "MCF7"],
   "dose_unit": "nM",
   "doses": [10.0, 100.0, 1000.0, 10000.0],
+  "time_hours": 24,
   "n_drugs": 9,
   "n_point_conditions": 36,
   "n_population_conditions": 33,
@@ -51,16 +52,15 @@
   ],
   "population_minimum_cells_per_context": 50,
   "gene_panel": {
-    "scope": "global-across-all-contexts",
-    "components": ["top-8192-hvgs", "top-100-de-genes-per-retained-drug-dose"],
-    "n_hvgs": 8192,
+    "scope": "controls-only-across-all-contexts",
+    "components": ["top-8811-control-hvgs"],
+    "n_hvgs": 8811,
     "hvg_flavor": "seurat",
-    "n_de_genes_per_condition": 100,
-    "de_method": "t-test",
-    "de_reference": "pooled-controls-across-all-contexts",
+    "min_control_cells": 3,
+    "control_only": true,
     "compound_target_genes": false,
-    "outcome_informed": true,
-    "target_size_approximate": 9000
+    "outcome_informed": false,
+    "target_size_approximate": 8811
   },
   "drugs": [
     {"label": "Alvespimycin", "canonical_label": "Alvespimycin (17-DMAG) HCl"},
