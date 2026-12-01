@@ -5,44 +5,140 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from scperteval.blocks import spaces
 from scperteval.blocks.spaces import FeatureSpace, SubsetSpace
 from scperteval.protocols import metrics
-from scperteval.types import Protocol
+from scperteval.protocols.metrics import _de_check_finite, _de_positives, _de_pred_positives
+from scperteval.types import MetricOutcome, Protocol
 
 from .cross_perturbation import decompose
 from .retrieval import PerUnitDEGUnion, retrieval_rank
 
 DEFAULT_ELIGIBILITY = Path("configs/evaluation/atlas-protocol-eligibility.csv")
-N_ELIGIBLE_FAMILIES = 115
+N_ELIGIBLE_FAMILIES = 105
 """Expected size of the frozen executable family table."""
 RETRIEVAL_HVG_K = 4000
 RETRIEVAL_UNION_DEGS = PerUnitDEGUnion(padj=0.05, top_k=25, rank_by="absolute_effect", reference="control")
 """PerturBench-style union panel (``feature_set == "Other"``); mirrors the eligibility config."""
 
+
+def _pearson(gt: np.ndarray, prediction: np.ndarray, ctx) -> float:
+    """Pearson correlation obeying constant_truth -> NaN and constant_prediction -> 0.0."""
+    if gt.size < 2 or np.ptp(gt) == 0.0:
+        return float("nan")
+    if np.ptp(prediction) == 0.0:
+        return 0.0
+    return float(metrics.pearson(gt, prediction, ctx))
+
+
+def _squared_pearson(gt: np.ndarray, prediction: np.ndarray, ctx) -> float:
+    """Squared Pearson correlation obeying constant_truth -> NaN and constant_prediction -> 0.0."""
+    value = _pearson(gt, prediction, ctx)
+    return float(value * value) if np.isfinite(value) else float("nan")
+
+
+def _r2(gt: np.ndarray, prediction: np.ndarray, ctx) -> float:
+    """R² returning NaN on constant ground truth rather than sklearn's force_finite fallback."""
+    if gt.size < 2 or np.ptp(gt) == 0.0:
+        return float("nan")
+    return float(metrics.r2(gt, prediction, ctx))
+
+
+def _clipped_r2(gt: np.ndarray, prediction: np.ndarray, ctx) -> float:
+    """Zero-clipped R² returning NaN on constant ground truth."""
+    if gt.size < 2 or np.ptp(gt) == 0.0:
+        return float("nan")
+    return float(metrics.clipped_r2(gt, prediction, ctx))
+
+
+def _explained_variance(gt: np.ndarray, prediction: np.ndarray, ctx) -> float:
+    """Explained variance returning NaN on constant ground truth."""
+    if gt.size < 2 or np.ptp(gt) == 0.0:
+        return float("nan")
+    return float(metrics.explained_variance(gt, prediction, ctx))
+
+
+def _de_jaccard(
+    gt,
+    prediction,
+    ctx,
+    *,
+    padj: float | None = 0.05,
+    top_k: int | None = None,
+    rank_by: str = "significance",
+):
+    """DEG Jaccard similarity returning undefined when ground truth has no positive DEGs."""
+    invalid = _de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = _de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    pred_pos = _de_pred_positives(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    union = int(np.logical_or(truth_pos, pred_pos).sum())
+    return 0.0 if union == 0 else float(np.logical_and(truth_pos, pred_pos).sum() / union)
+
+
+def _de_signed_macro_f1(
+    gt,
+    prediction,
+    ctx,
+    *,
+    padj: float | None = 0.05,
+    top_k: int | None = None,
+    rank_by: str = "significance",
+):
+    """Three-class signed DEG Macro-F1 across {-1 (down), 0 (non-DEG), +1 (up)} (Eqs. 67–69)."""
+    invalid = _de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = _de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    t_stat = np.asarray(gt.statistic, dtype=float)
+    p_stat = np.asarray(prediction.statistic, dtype=float)
+    y_true = np.where(truth_pos, np.sign(t_stat).astype(int), 0)
+    if np.all(y_true == y_true[0]):
+        return MetricOutcome(float("nan"), "single_ground_truth_class")
+    pred_pos = _de_pred_positives(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    y_pred = np.where(pred_pos, np.sign(p_stat).astype(int), 0)
+    f1_values: list[float] = []
+    for cls in (-1, 0, 1):
+        t_c = y_true == cls
+        if not t_c.any():
+            continue
+        p_c = y_pred == cls
+        tp = int(np.logical_and(t_c, p_c).sum())
+        fp = int(np.logical_and(~t_c, p_c).sum())
+        fn = int(np.logical_and(t_c, ~p_c).sum())
+        denom = 2 * tp + fp + fn
+        f1_values.append(0.0 if denom == 0 else (2 * tp) / denom)
+    return float(np.mean(f1_values))
+
+
 PROFILE_METRICS = {
     "MAE": metrics.mae,
-    "clipped-r2": metrics.clipped_r2,
+    "clipped-r2": _clipped_r2,
     "cosine": metrics.cosine,
-    "explained-variance": metrics.explained_variance,
-    "pearson": metrics.pearson,
-    "r2": metrics.r2,
+    "explained-variance": _explained_variance,
+    "pearson": _pearson,
+    "r2": _r2,
     "spearman": metrics.spearman,
     "squared-error": metrics.mse,
-    "squared-pearson": metrics.squared_pearson,
+    "squared-pearson": _squared_pearson,
 }
 POPULATION_METRICS = {
     "energy-distance": metrics.energy_distance,
     "mmd-rbf": metrics.unbiased_mmd_median,
     "sinkhorn-divergence": metrics.sinkhorn_w2,
 }
-# Atlas DEG ranking basis -> scPertEval ``rank_by``. An unspecified ("") or unknown ("other") basis
-# takes the canonical ranking (``canonical_parameters.deg_rank_by`` in the eligibility config).
+# Atlas DEG ranking basis -> scPertEval ``rank_by``. Blank ranking basis is only allowed when
+# ``feature_set != "DEG"``; unknown ("other") takes ``absolute_effect`` per eligibility config.
 DEG_RANK_BY = {
     "significance": "significance",
     "effect": "absolute_effect",
-    "": "absolute_effect",
     "other": "absolute_effect",
 }
 
@@ -62,8 +158,8 @@ DE_METRICS = {
     "deg-set-intersection": metrics.de_recall,
     "direction-concordance": metrics.de_direction_concordance,
     "f1": metrics.de_f1,
-    "jaccard": metrics.de_jaccard,
-    "macro-f1": metrics.de_macro_f1,
+    "jaccard": _de_jaccard,
+    "macro-f1": _de_signed_macro_f1,
     "set-overlap-at-truth-size": metrics.de_overlap_at_truth_size,
     "spearman": metrics.de_spearman,
 }
@@ -96,17 +192,24 @@ def _target_operation(space: SubsetSpace, operation: str) -> SubsetSpace:
     return space
 
 
+def _deg_rank_by(family_id: str, rank: str) -> str:
+    if rank not in DEG_RANK_BY:
+        raise ValueError(f"{family_id}: unsupported DEG ranking basis {rank!r}")
+    return DEG_RANK_BY[rank]
+
+
 def gene_space(row: pd.Series) -> SubsetSpace:
     """Resolve one row's truth-derived gene universe and target policy."""
+    family_id = str(row["family_id"])
     feature_set = str(row["feature_set"]).lower()
     if feature_set not in {"all", "deg", "hvg", "heg"}:
-        raise ValueError(f"{row['family_id']}: unsupported feature set {row['feature_set']!r}")
+        raise ValueError(f"{family_id}: unsupported feature set {row['feature_set']!r}")
     rank = str(row["feature_ranking_basis"])
-    rank_by = DEG_RANK_BY[rank]
     top_k = _canonical_k(row)
     if feature_set == "all":
         base = spaces.full()
     elif feature_set == "deg":
+        rank_by = _deg_rank_by(family_id, rank)
         base = spaces.degs(padj=0.05, top_k=top_k, rank_by=rank_by, reference="control")
     elif feature_set == "hvg":
         base = spaces.hvg(top_k or 2000)
@@ -134,18 +237,29 @@ def _de_metric(row: pd.Series):
     """
     family_id = str(row["family_id"])
     family = str(row["metric_family"])
+    feature_set = str(row["feature_set"]).lower()
     top_k = _canonical_k(row)
     rank = str(row["feature_ranking_basis"])
-    rank_by = DEG_RANK_BY[rank]
     if family in {"set-overlap-at-n", "topk-overlap"}:
-        return partial(metrics.de_overlap, k=top_k or 50, rank_by=rank_by)
+        if top_k is None:
+            raise ValueError(f"{family_id}: {family} requires a finite integer canonical_feature_k")
+        rank_by = _deg_rank_by(family_id, rank)
+        return partial(metrics.de_overlap, k=top_k, rank_by=rank_by)
     metric = DE_METRICS.get(family)
     if metric is None:
         raise ValueError(f"{family_id}: unsupported DE metric {family!r}")
-    kwargs: dict[str, object] = {"padj": 0.05, "top_k": top_k, "rank_by": rank_by}
+    if feature_set == "deg":
+        rank_by = _deg_rank_by(family_id, rank)
+    elif rank == "":
+        rank_by = "significance"
+    else:
+        rank_by = _deg_rank_by(family_id, rank)
+    if family == "direction-concordance" and feature_set != "deg":
+        return partial(metric, padj=None, top_k=None, rank_by=rank_by)
     if family == "spearman":
-        kwargs["degs_only"] = str(row["feature_set"]).lower() == "deg"
-    return partial(metric, **kwargs)
+        degs_only = feature_set == "deg"
+        return partial(metric, degs_only=degs_only, padj=0.05, top_k=top_k if degs_only else None, rank_by=rank_by)
+    return partial(metric, padj=0.05, top_k=top_k if feature_set == "deg" else None, rank_by=rank_by)
 
 
 def _de_space(row: pd.Series) -> SubsetSpace:
@@ -213,10 +327,31 @@ def _retrieval_protocol(row: pd.Series) -> Protocol:
     )
 
 
+def _weighted_profile_metric(row: pd.Series):
+    """Resolve continuous feature-weighted profile metrics declared in the Atlas."""
+    family_id = str(row["family_id"])
+    if (
+        str(row["population"]) != "PBULK"
+        or str(row["metric_family"]) != "squared-error"
+        or str(row.get("weight_source", "")) != "DE_statistic"
+        or str(row.get("weight_reference", "")) != "pert-rest"
+        or str(row.get("weight_transform", "")) != "abs-minmax-square-sum-normalize"
+        or str(row["feature_set"]).lower() != "all"
+        or str(row["target_operation"]) != "no_target_operation"
+    ):
+        raise ValueError(f"{family_id}: unsupported continuous weighting specification")
+    return partial(metrics.weighted_mse, exp=2.0, reference="all_perturbed")
+
+
 def build_protocol(row: pd.Series) -> Protocol:
     """Build one fully concrete protocol from its frozen semantic row."""
     family_id = str(row["family_id"])
+    weighting = str(row.get("weighting", "uniform") or "uniform")
+    if weighting not in {"uniform", "continuous"}:
+        raise ValueError(f"{family_id}: unsupported feature weighting {weighting!r}")
     if str(row.get("cross_perturbation_group", "")) == "identity_matching":
+        if weighting != "uniform":
+            raise ValueError(f"{family_id}: weighted retrieval is not supported")
         if str(row["population"]) != "PBULK":
             raise ValueError(f"{family_id}: retrieval requires pseudobulk profiles")
         return _retrieval_protocol(row)
@@ -226,9 +361,12 @@ def build_protocol(row: pd.Series) -> Protocol:
     centering = "control_mean" if str(row["centering"]) == "control-centered" else None
 
     if population == "PBULK":
-        metric = PROFILE_METRICS.get(metric_family)
-        if metric is None:
-            raise ValueError(f"{family_id}: unsupported profile metric {metric_family!r}")
+        if weighting == "continuous":
+            metric = _weighted_profile_metric(row)
+        else:
+            metric = PROFILE_METRICS.get(metric_family)
+            if metric is None:
+                raise ValueError(f"{family_id}: unsupported profile metric {metric_family!r}")
         lower = metric_family in {"MAE", "squared-error"}
         return Protocol(
             family_id,
@@ -240,6 +378,8 @@ def build_protocol(row: pd.Series) -> Protocol:
             perfect=0.0 if lower else 1.0,
             group="atlas-profile",
         )
+    if weighting != "uniform":
+        raise ValueError(f"{family_id}: continuous weighting is only supported on PBULK profiles")
     if population == "SC":
         metric = POPULATION_METRICS.get(metric_family)
         if metric is None:

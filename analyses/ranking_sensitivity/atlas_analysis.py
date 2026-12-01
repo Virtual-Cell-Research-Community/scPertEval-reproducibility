@@ -217,21 +217,36 @@ def validate_availability(availability: pd.DataFrame, task_manifest: pd.DataFram
     return result.sort_values(keys, kind="stable").reset_index(drop=True)
 
 
+CLASSIFIER_METRICS = frozenset({"auroc", "auprc", "f1", "macro-f1", "deg-set-precision"})
+
+
 def rank_models(scores: dict[str, float], better: str) -> ProtocolRanking:
-    """Rank models with average ranks and fractional winner ties."""
+    """Rank models with average ranks and fractional winner ties using a consistent tolerance."""
 
     if better not in {"higher", "lower"}:
         raise ValueError(f"unknown optimization direction: {better}")
     series = pd.Series(scores, dtype=float)
     if series.empty or not np.isfinite(series).all():
         raise ValueError("model scores must be non-empty and finite")
-    ranks = series.rank(method="average", ascending=better == "lower")
-    best = float(series.max() if better == "higher" else series.min())
-    winner_mask = np.isclose(series.to_numpy(float), best, rtol=1e-9, atol=1e-12)
-    winners = tuple(sorted(series.index[winner_mask].astype(str)))
+    raw = series.to_numpy(float)
+    order = np.argsort(raw if better == "lower" else -raw, kind="mergesort")
+    sorted_vals = raw[order]
+    ranks_ordered = np.empty(len(sorted_vals), dtype=float)
+    start = 0
+    while start < len(sorted_vals):
+        end = start + 1
+        while end < len(sorted_vals) and np.isclose(sorted_vals[end], sorted_vals[start], rtol=1e-9, atol=1e-12):
+            end += 1
+        ranks_ordered[start:end] = (start + 1 + end) / 2.0
+        start = end
+    rank_by_pos = np.empty(len(sorted_vals), dtype=float)
+    rank_by_pos[order] = ranks_ordered
+    ranks = {str(key): float(rank) for key, rank in zip(series.index, rank_by_pos, strict=True)}
+    best_rank = float(ranks_ordered[0])
+    winners = tuple(sorted(str(key) for key, rank in ranks.items() if rank == best_rank))
     return ProtocolRanking(
         scores={str(key): float(value) for key, value in series.items()},
-        ranks={str(key): float(value) for key, value in ranks.items()},
+        ranks=ranks,
         winners=winners,
     )
 
@@ -289,11 +304,12 @@ def _factor_level(row: pd.Series, factor: str) -> str:
 def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str] | None:
     """Classify an interpretable matched evaluation contrast.
 
-    Evaluation-family changes may necessarily bring a compatible score function or expression
-    space with them. Score-function and expression-space contrasts remain strictly one-factor.
-    A cross-perturbation contrast changes only the strategy (direct comparison, or retrieval with
-    predictions or observations as queries) while keeping the distance and every other choice; it is
-    never combined with another change, and evaluation-family contrasts compare direct protocols only.
+    Evaluation-family changes may necessarily bring a compatible score function while holding
+    expression space and all other choices fixed. Score-function and expression-space contrasts
+    remain strictly one-factor. A cross-perturbation contrast changes only the strategy (direct
+    comparison, or retrieval with predictions or observations as queries) while keeping the distance
+    and every other choice; it is never combined with another change, and evaluation-family contrasts
+    compare direct protocols only.
     """
 
     changed = []
@@ -309,11 +325,27 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
         if len(changed) != 1 or any(metric_changes.values()):
             return None
         factor = changed[0]
+        if factor == "feature_panel":
+            if (
+                str(first["feature_set"]) == "DEG"
+                and str(second["feature_set"]) == "DEG"
+                and str(first["feature_ranking_basis"]) != str(second["feature_ranking_basis"])
+                and str(first["canonical_feature_k"]) != str(second["canonical_feature_k"])
+            ):
+                return None
+            if (
+                str(first["population"]) == "DE"
+                and str(first["metric_family"]) in CLASSIFIER_METRICS
+                and {str(first["feature_set"]), str(second["feature_set"])} in ({"DEG", "HVG"}, {"DEG", "HEG"})
+            ):
+                return None
     elif strategy_changed:
         if metric_changes["population"] or metric_changes["space"] or score_changed:
             return None
         factor = "cross_perturbation"
     elif metric_changes["population"]:
+        if metric_changes["space"] or spec_a.is_retrieval or spec_b.is_retrieval:
+            return None
         factor = "evaluation_family"
     elif metric_changes["space"] and not score_changed:
         factor = "expression_space"
@@ -635,6 +667,13 @@ def aggregation_comparisons(rankings: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     return pd.DataFrame(rows), pd.DataFrame(rank_rows)
 
 
+def _concat_nonempty(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
+    nonempty = [frame for frame in frames if not frame.empty]
+    if not nonempty:
+        return frames[0].copy()
+    return pd.concat(nonempty, ignore_index=True, sort=False)
+
+
 def summarize_comparisons(
     pairs: pd.DataFrame,
     aggregation_pairs: pd.DataFrame,
@@ -656,7 +695,7 @@ def summarize_comparisons(
     )
     task_summary["task_label"] = task_summary["task"].map(TASK_LABELS)
 
-    factor_rows = pd.concat([eligible[eligible["factor"].ne("")], aggregation_pairs], ignore_index=True, sort=False)
+    factor_rows = _concat_nonempty([eligible[eligible["factor"].ne("")], aggregation_pairs])
     factor_summary = (
         factor_rows.groupby(["task", "factor"], sort=True)
         .agg(
@@ -704,11 +743,25 @@ def select_bump_examples(
     )
     rationale: dict[str, str] = {}
     if selected_examples is not None:
-        selected = [str(item["comparison_id"]) for item in selected_examples]
-        rationale = {str(item["comparison_id"]): str(item["rationale"]) for item in selected_examples}
-        missing = sorted(set(selected) - set(candidates["comparison_id"]))
-        if missing:
-            raise ValueError(f"frozen bump examples are not eligible winner-changing contrasts: {missing}")
+        available = set(candidates["comparison_id"])
+        selected = []
+        for item in selected_examples:
+            comp_id = str(item["comparison_id"])
+            reason = str(item["rationale"])
+            if comp_id in available and comp_id not in selected:
+                selected.append(comp_id)
+                rationale[comp_id] = reason
+                continue
+            parts = comp_id.split("|")
+            replacement = pd.DataFrame()
+            if len(parts) == 3 and parts[1] == "aggregation":
+                pool = candidates[(candidates["task"] == parts[0]) & (candidates["factor"] == "aggregation")]
+                replacement = pool[~pool["comparison_id"].isin(selected)]
+            if replacement.empty:
+                raise ValueError(f"frozen bump examples are not eligible winner-changing contrasts: {[comp_id]}")
+            chosen_id = str(replacement.iloc[0]["comparison_id"])
+            selected.append(chosen_id)
+            rationale[chosen_id] = f"{reason} (deterministic replacement for {comp_id} after coverage gate)"
     else:
         selected = []
         for task in TASK_LABELS:
@@ -780,10 +833,8 @@ def analyse(
     )
     aggregation_pairs, aggregation_ranks = aggregation_comparisons(rankings)
     task_summary, factor_summary, concrete_summary = summarize_comparisons(pairs, aggregation_pairs)
-    factor_pairs = pd.concat(
-        [pairs[pairs["factor"].fillna("").ne("")], aggregation_pairs], ignore_index=True, sort=False
-    )
-    all_pair_ranks = pd.concat([pair_ranks, aggregation_ranks], ignore_index=True, sort=False)
+    factor_pairs = _concat_nonempty([pairs[pairs["factor"].fillna("").ne("")], aggregation_pairs])
+    all_pair_ranks = _concat_nonempty([pair_ranks, aggregation_ranks])
     selected_examples = None
     if examples_path is not None:
         selected_examples = json.loads(examples_path.read_text())["examples"]
@@ -820,7 +871,7 @@ def analyse(
         "primary_aggregation": "mean within fold, then equal mean across folds",
         "pair_matching": "ground-truth-defined intersection within each task and fold",
         "factor_semantics": {
-            "evaluation_family": "profile, population, or DE representation; compatible space and score may change",
+            "evaluation_family": "profile, population, or DE representation; compatible score function may change with expression space fixed",
             "score_function": "score function changes within a fixed representation and expression space",
             "expression_space": "expression space changes with representation and score function fixed",
             "cross_perturbation": (

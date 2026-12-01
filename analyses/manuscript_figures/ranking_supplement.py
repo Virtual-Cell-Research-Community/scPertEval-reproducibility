@@ -74,6 +74,15 @@ METRIC_LABELS = {
     "sinkhorn-divergence": "Sinkhorn divergence",
     "cosine": "Cosine",
     "explained-variance": "Explained variance",
+    "topk-overlap": "Top-k overlap",
+    "auprc": "AUPRC",
+    "auroc": "AUROC",
+    "deg-set-precision": "DEG precision",
+    "macro-f1": "Macro F1",
+    "f1": "F1",
+    "jaccard": "Jaccard index",
+    "set-overlap-at-truth-size": "Overlap at true-set size",
+    "direction-concordance": "Direction concordance",
 }
 POPULATION_LABELS = {"PBULK": "Pseudobulk", "SC": "Single-cell", "DE": "DE statistics"}
 CENTERING_LABELS = {

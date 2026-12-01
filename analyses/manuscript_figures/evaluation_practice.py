@@ -49,6 +49,7 @@ from plotnine import (
 
 from analyses.figure_style import (
     BENCHMARK_TASK_COLORS,
+    LIGHT,
     SMALL_SIZE,
     TAG_SIZE,
     TEXT_WIDTH_IN,
@@ -369,7 +370,11 @@ def factor_panel(factors: pd.DataFrame, *, dark: bool = False, tag: str | None =
 
     c = colors(dark)
     rows = factor_data(factors)
-    rows["ink"] = np.where(rows["rate"].fillna(0) > 0.5, "#FFFFFF", c["foreground"])
+    rows["ink"] = np.where(
+        rows["rate"].isna(),
+        c["foreground"],
+        np.where(rows["rate"] > 0.5, "#FFFFFF", LIGHT["foreground"]),
+    )
     header_y = rows["row"].cat.categories.size + 0.62
     plot = (
         ggplot(rows, aes("tick", "row"))

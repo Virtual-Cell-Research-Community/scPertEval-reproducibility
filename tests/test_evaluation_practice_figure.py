@@ -4,10 +4,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from analyses.figure_style import DARK, LIGHT
 from analyses.manuscript_figures.evaluation_practice import (
     disagreement_data,
     evaluation_practice_figure,
     factor_data,
+    factor_panel,
     workflow_numbers,
 )
 from analyses.vocabulary import AXIS_LABELS, BENCHMARK_TASKS, CENSUS_TASKS
@@ -139,3 +141,29 @@ def test_workflow_numbers_reject_a_scope_audit_smaller_than_the_ranked_universe(
     pd.DataFrame({"scope_decision": ["included"] * 9}).to_csv(scope, index=False)
     with pytest.raises(ValueError, match="different universes"):
         workflow_numbers(census, ranking, scope)
+
+
+def test_factor_panel_dark_mode_uses_dark_ink_on_light_tiles():
+    factors = pd.DataFrame(
+        [
+            {
+                "task": TASKS[0],
+                "factor": "score_function",
+                "n_matched_contrasts": 20,
+                "n_winner_changes": 4,
+                "winner_change_rate": 0.2,
+            },
+            {
+                "task": TASKS[1],
+                "factor": "score_function",
+                "n_matched_contrasts": 20,
+                "n_winner_changes": 16,
+                "winner_change_rate": 0.8,
+            },
+        ]
+    )
+    plot = factor_panel(factors, dark=True)
+    metric = plot.data[plot.data["choice"] == "metric"].set_index("task")
+    assert metric.loc[TASKS[0], "ink"] == LIGHT["foreground"]
+    assert metric.loc[TASKS[1], "ink"] == "#FFFFFF"
+    assert metric.loc[TASKS[2], "ink"] == DARK["foreground"]

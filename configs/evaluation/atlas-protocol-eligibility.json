@@ -250,6 +250,20 @@
       "post_hoc_note": "Decided after model ranks over the prespecified 101-family universe had been inspected.",
       "prespecified_universe_commit": "aadbe9479076c9303301f721994e83448e09a948",
       "prespecified_n_families": 101
+    },
+    "operational_canonicalization": {
+      "decided_on": "2026-12-01",
+      "post_hoc": true,
+      "rules": [
+        "DE representations always compare perturbed and control populations without centroid subtraction, so DE centering normalizes to uncentered.",
+        "Uncentered PBULK/SC representations use no reference population, so reference_population normalizes to none.",
+        "Forcing target inclusion on the full gene universe (feature_set == All) is a set-theoretic identity on measured targets and normalizes to no_target_operation.",
+        "DEG ranking basis 'other' (Scanpy/GEARS test-statistic scores) normalizes to 'effect'.",
+        "DE set-overlap-at-truth-size with blank feature_k_bin normalizes to 'truth-set-sized'.",
+        "Full-universe DE classifiers (auroc, auprc, f1, macro-f1, deg-set-precision) annotated with feature_set == DEG and blank feature_k_bin normalize to feature_set == All.",
+        "Thresholded all-significant-DEG sets (feature_set == DEG with blank feature_k_bin) normalize feature_ranking_basis to 'significance'.",
+        "DE topk-overlap annotated with feature_set == All and blank feature_k_bin (Common-DEGs in URFPert, scOTM, and DELPHAI) normalizes to top-100 significance DEGs (feature_set == DEG, feature_ranking_basis == significance, feature_k_bin == 51-250)."
+      ]
     }
   },
   "outputs": {

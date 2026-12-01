@@ -308,7 +308,7 @@ def supplementary_table(
         rows.append(tasks[tasks["group"] == task].assign(task=task, dataset="All"))
         within = datasets[datasets["group"].str.startswith(f"{task} | ")]
         within = within[within["papers"] >= MIN_TABLE_DATASET_PAPERS]
-        rows.append(within.assign(task=task, dataset=within["group"].str.split(" | ").str[-1].map(names)))
+        rows.append(within.assign(task=task, dataset=within["group"].str.split(" | ", regex=False).str[-1].map(names)))
     table = pd.concat(rows, ignore_index=True)
     return table[
         [

@@ -50,10 +50,80 @@ def test_factor_pair_separates_evaluation_family_score_and_space() -> None:
     assert score_change == ("score_function", "pearson", "r2")
     family_change = factor_for_pair(family(), family(population="SC", metric_family="mmd-rbf"))
     assert family_change == ("evaluation_family", "PBULK", "SC")
+    # Simultaneous population + space + metric change is a confounded multi-choice change.
+    assert factor_for_pair(family(), family(population="SC", space="PCA", metric_family="sinkhorn-divergence")) is None
     space_change = factor_for_pair(family(metric_family="mmd-rbf"), family(metric_family="mmd-rbf", space="PCA"))
     assert space_change == ("expression_space", "GEX", "PCA")
     assert factor_for_pair(family(), family(space="PCA", metric_family="mmd-rbf")) is None
     assert factor_for_pair(family(), family(metric_family="r2", feature_set="HVG")) is None
+
+    # Pure DEG ranking-basis or pure k switches are single-choice; changing both at once is rejected.
+    deg_sig_50 = family(feature_set="DEG", feature_ranking_basis="significance", canonical_feature_k="50")
+    deg_eff_50 = family(feature_set="DEG", feature_ranking_basis="effect", canonical_feature_k="50")
+    deg_sig_100 = family(feature_set="DEG", feature_ranking_basis="significance", canonical_feature_k="100")
+    assert factor_for_pair(deg_sig_50, deg_eff_50) == (
+        "feature_panel",
+        "DEG/significance · k=50",
+        "DEG/effect · k=50",
+    )
+    assert factor_for_pair(deg_sig_50, deg_sig_100) == (
+        "feature_panel",
+        "DEG/significance · k=50",
+        "DEG/significance · k=100",
+    )
+    assert factor_for_pair(deg_eff_50, deg_sig_100) is None
+
+    # DE binary classifier changing candidate universe (HVG vs All) AND positive target set (all vs top-50) is rejected.
+    auprc_hvg = family(
+        population="DE",
+        reference_population="control",
+        feature_set="HVG",
+        canonical_feature_k="2000",
+        metric_family="auprc",
+    )
+    auprc_top50 = family(
+        population="DE",
+        reference_population="control",
+        feature_set="DEG",
+        feature_ranking_basis="significance",
+        canonical_feature_k="50",
+        metric_family="auprc",
+    )
+    assert factor_for_pair(auprc_hvg, auprc_top50) is None
+
+
+def test_rank_models_uses_consistent_tolerance_for_ranks_and_winners() -> None:
+    ranking = rank_models({"a": 0.5, "b": 0.5 - 1e-13, "c": 0.1}, "higher")
+    assert ranking.winners == ("a", "b")
+    assert ranking.ranks == {"a": 1.5, "b": 1.5, "c": 3.0}
+
+
+def test_select_bump_examples_replaces_gated_frozen_aggregation_example() -> None:
+    candidates = pd.DataFrame(
+        [
+            {
+                "comparison_id": "chemical_context_transfer|aggregation|atlas-727bef1a4b26",
+                "task": "chemical_context_transfer",
+                "analysis_eligible": True,
+                "factor": "aggregation",
+                "winner_changed": True,
+                "pairwise_reversal_fraction": 0.45,
+                "minimum_fold_common_fraction": 1.0,
+            }
+        ]
+    )
+    selected = select_bump_examples(
+        candidates,
+        [
+            {
+                "comparison_id": "chemical_context_transfer|aggregation|atlas-9d5a81b78415",
+                "rationale": "Mean vs median.",
+            }
+        ],
+    )
+    chosen = selected[selected["selected"]]
+    assert chosen["comparison_id"].tolist() == ["chemical_context_transfer|aggregation|atlas-727bef1a4b26"]
+    assert "deterministic replacement" in chosen.iloc[0]["selection_rule"]
 
 
 def test_select_bump_examples_covers_tasks_then_adds_a_factor() -> None:

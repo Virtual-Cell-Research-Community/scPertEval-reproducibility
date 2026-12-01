@@ -10,30 +10,30 @@ target policies all execute as `no_target_operation`; their raw Atlas values rem
 
 ## Result
 
-- Literature-eligible operational families before scope exclusions: 150
-- Families in the approved ranking-sensitivity scope: 115
+- Literature-eligible operational families before scope exclusions: 140
+- Families in the approved ranking-sensitivity scope: 105
 - Families excluded by the approved scope: 35
 
 ### Included by representation
 
-- `DE`: 32
-- `PBULK`: 73
+- `DE`: 25
+- `PBULK`: 70
 - `SC`: 10
 
 ### Included by target operation
 
 - `exclude_own_target`: 6
-- `force_include_target`: 5
-- `no_target_operation`: 104
+- `force_include_target`: 4
+- `no_target_operation`: 95
 
 ### Implementation status
 
-- `de_recovery_module`: 20
-- `direct_after_public_api`: 29
-- `multiple_extensions`: 25
+- `de_recovery_module`: 15
+- `direct_after_public_api`: 27
+- `multiple_extensions`: 23
 - `new_scalar_metric`: 14
 - `retrieval_module`: 7
-- `selector_or_composition`: 20
+- `selector_or_composition`: 19
 
 ### Scope exclusions
 
