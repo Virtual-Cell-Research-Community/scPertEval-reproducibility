@@ -78,11 +78,15 @@ Replogle-Nadig") with a few deliberate deviations:
   (huggingface.co/datasets/arcinstitute/Replogle-Nadig-Preprint,
   `K562_essential_normalized_singlecell_01.h5ad`) does carry a real `obs['gem_group']` batch
   column (48 distinct values, ~2000-5000 cells each) — batch_encoder=True is meaningful for
-  Arc's own pipeline. scPertEval's own processed file
-  (`data/source/replogle22k562_processed_complete.h5ad`) never carries that column forward
-  (`obs` is `perturbation` only), so our own `prepare_dataset()` below sets a constant
-  `obs['gem_group']="1"` placeholder — encoding it would contribute nothing. Recovering the real
-  values would require barcode-matching against Arc's raw file, out of scope here.
+  Arc's own pipeline. Although canonical scPertEval model views carry `obs['batch']` (10x GEM
+  groups or sci-Plex plates), `cell-load`'s `PerturbationBatchSampler` partitions every
+  `cell_set_len=64` cell set by `(cell_type, gem_group, pert_col)` while `batch_encoder=False`
+  and `basal_mapping_strategy="random"`. Copying `obs['batch']` into `obs['gem_group']` therefore
+  fragments 50-100-cell perturbation populations into 1-25-cell per-lane/plate buckets padded up
+  to 64 duplicates, inflates steps/epoch ~4x-15x above one-epoch `val_freq`, and chunks
+  test-time control sets by held-out batch counts. Both `prepare_dataset()` and
+  `prepare_context_dataset()` therefore set a constant `obs['gem_group']="1"` placeholder so sets
+  are formed at the `(cell_type, perturbation)` population level.
 - `training.val_freq`/`batch_size`/`lr` take the Colab's own values (2000/64/1e-3) rather than
   state's bare library defaults (2000/16/1e-4 — val_freq happens to already agree) — the Colab
   is the validated reference run, not just the framework's blanket defaults.
@@ -191,14 +195,38 @@ DATA_DIR = HERE.parent / "data"
 PERT_DATA_DIR = HERE / "pert_data"
 RUN_DIR = ROOT / "runs"
 PATCH_DIR = HERE / "patch"  # contains sitecustomize.py — see its own docstring
+PLACEHOLDER_GEM_GROUP = "1"
+_HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
+
+
+def _has_placeholder_gem_group(path: Path) -> bool:
+    """Return True when an existing STATE H5AD cache already uses constant ``gem_group == '1'``.
+
+    Non-HDF5 test stubs (used in CLI unit tests that bypass HVG computation) are left untouched;
+    real H5AD caches written by older runs that copied ``obs['batch']`` into ``obs['gem_group']``
+    return False so ``prepare_*_dataset`` atomically regenerates them.
+    """
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        if handle.read(len(_HDF5_MAGIC)) != _HDF5_MAGIC:
+            return True
+    backed = ad.read_h5ad(path, backed="r")
+    try:
+        if "gem_group" not in backed.obs.columns:
+            return False
+        values = set(backed.obs["gem_group"].astype(str).unique().tolist())
+        return values <= {PLACEHOLDER_GEM_GROUP}
+    finally:
+        backed.file.close()
 
 
 def prepare_dataset(raw: Path, dataset_dir: Path, cell_type: str, num_hvgs: int) -> Path:
-    """Write our shared RAW smoke data in cell-load's expected form: a dataset directory
-    containing one h5ad, with obs['gem_group'] (cell-load's default batch_col — a single
-    placeholder value, we have no real batch/plate info) and obsm['X_hvg'] (HVGs computed
-    directly on the already-normalized data, no redundant normalize_total/log1p — see the
-    module docstring).
+    """Write our shared RAW data in cell-load's expected form: a dataset directory containing
+    one h5ad, with constant ``obs['gem_group'] = "1"`` (cell-load's default ``batch_col``;
+    prevents ``PerturbationBatchSampler`` from fragmenting perturbation populations by plate/lane
+    when ``batch_encoder=False``) and ``obsm['X_hvg']`` (HVGs computed directly on the
+    already-normalized data, no redundant normalize_total/log1p — see the module docstring).
 
     out_path is fold-independent (nothing above depends on which fold is running) but this
     used to unconditionally recompute and rewrite it on every single fold invocation —
@@ -206,18 +234,18 @@ def prepare_dataset(raw: Path, dataset_dir: Path, cell_type: str, num_hvgs: int)
     every fold shares: anndata's h5ad write isn't atomic, so a fold reading this file while
     another fold's write is still in progress could see a truncated, unreadable file. Not
     hypothetical: reproduced exactly this by accident, killing a job mid-write here. Now
-    skips rebuilding if out_path already exists, and writes via a temp-file-then-atomic-
-    rename when it does rebuild — through a tempfile.mkstemp()-claimed unique path, not a
-    fixed "out_path + suffix" one, so two folds racing on a cold cache can't both write
-    through the same temp path concurrently (which would reintroduce the exact corruption
-    this is meant to avoid, just one level down).
+    skips rebuilding if out_path already carries constant ``gem_group == "1"``, and writes via
+    a temp-file-then-atomic-rename when it does rebuild — through a tempfile.mkstemp()-claimed
+    unique path, not a fixed "out_path + suffix" one, so two folds racing on a cold cache can't
+    both write through the same temp path concurrently (which would reintroduce the exact
+    corruption this is meant to avoid, just one level down).
     """
     out_path = dataset_dir / f"{cell_type}.h5ad"
-    if out_path.exists():
+    if _has_placeholder_gem_group(out_path):
         return out_path
 
     adata = ad.read_h5ad(raw)
-    adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
+    adata.obs["gem_group"] = PLACEHOLDER_GEM_GROUP
 
     sc.pp.highly_variable_genes(adata, n_top_genes=num_hvgs)
     hvg = adata[:, adata.var["highly_variable"]].X
@@ -237,15 +265,15 @@ def prepare_context_dataset(
     contexts: list[str],
     num_hvgs: int,
 ) -> list[Path]:
-    """Write one STATE input file per context with a shared HVG representation."""
+    """Write one STATE input file per context with constant ``gem_group`` and shared HVGs."""
     outputs = [dataset_dir / f"{context}.h5ad" for context in contexts]
-    if all(path.exists() for path in outputs):
+    if all(_has_placeholder_gem_group(path) for path in outputs):
         return outputs
 
     adata = ad.read_h5ad(raw)
     if "cell_type" not in adata.obs:
         raise ValueError("context-transfer model view is missing obs['cell_type']")
-    adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
+    adata.obs["gem_group"] = PLACEHOLDER_GEM_GROUP
     observed = set(adata.obs["cell_type"].astype(str))
     missing = sorted(set(contexts) - observed)
     if missing:
@@ -257,7 +285,7 @@ def prepare_context_dataset(
     dataset_dir.mkdir(parents=True, exist_ok=True)
     labels = adata.obs["cell_type"].astype(str).to_numpy()
     for context, out_path in zip(contexts, outputs, strict=True):
-        if out_path.exists():
+        if _has_placeholder_gem_group(out_path):
             continue
         mask = labels == context
         subset = adata[mask].copy()
