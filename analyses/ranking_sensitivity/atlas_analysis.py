@@ -393,11 +393,11 @@ def _protocol_aggregate(
         validate="many_to_one",
     )
     finite = selected["score_defined"] & np.isfinite(selected["score"])
-    selected = selected.assign(finite_score=finite)
+    selected = selected.assign(finite_score=finite, clean_score=selected["score"].where(finite))
     fold_scores = (
         selected.groupby(["task", "fold", "protocol_id", "model"], sort=True)
         .agg(
-            score=("score", reduction),
+            score=("clean_score", "mean"),
             n_expected=("evaluation_unit", "size"),
             n_finite=("finite_score", "sum"),
         )
@@ -414,6 +414,24 @@ def _protocol_aggregate(
         )
         .reset_index()
     )
+    if reduction == "median":
+        pooled_median = (
+            selected.groupby(["task", "protocol_id", "model"], sort=True)["clean_score"]
+            .median()
+            .rename("pooled_median")
+        )
+        result = (
+            result.drop(columns=["score"])
+            .merge(
+                pooled_median,
+                on=["task", "protocol_id", "model"],
+                how="left",
+                validate="one_to_one",
+            )
+            .rename(columns={"pooled_median": "score"})[
+                ["task", "protocol_id", "model", "score", "n_folds", "complete", "n_evaluation_units"]
+            ]
+        )
     result["aggregation"] = reduction
     return result
 
@@ -424,7 +442,7 @@ def protocol_rankings(
     *,
     coverage_threshold: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Calculate standard-mean and median rankings plus fractional winner shares."""
+    """Calculate standard-mean and pooled-unit-median rankings plus fractional winner shares."""
 
     coverage = _availability_coverage(availability)
     mean_scores = _protocol_aggregate(details, availability, reduction="mean")
@@ -436,42 +454,76 @@ def protocol_rankings(
     coverage_lookup = coverage.set_index(["task", "protocol_id"])
     for (task, protocol, aggregation), group in all_scores.groupby(["task", "protocol_id", "aggregation"], sort=True):
         complete = bool(group["complete"].all())
-        ranking = rank_models(dict(zip(group["model"], group["score"], strict=True)), directions.loc[protocol])
         protocol_coverage = coverage_lookup.loc[(task, protocol)]
+        score_map = dict(zip(group["model"], group["score"], strict=True))
+        all_finite = bool(np.isfinite(group["score"]).all())
         headline = bool(
             aggregation == "mean"
             and complete
+            and all_finite
             and protocol_coverage["minimum_fold_defined_fraction"] >= coverage_threshold
         )
-        for model in sorted(ranking.ranks):
-            ranking_rows.append(
+        if all_finite:
+            ranking = rank_models(score_map, directions.loc[protocol])
+            for model in sorted(ranking.ranks):
+                ranking_rows.append(
+                    {
+                        "task": task,
+                        "protocol_id": protocol,
+                        "aggregation": aggregation,
+                        "model": model,
+                        "score": ranking.scores[model],
+                        "rank": ranking.ranks[model],
+                        "winner": model in ranking.winners,
+                        "winner_credit": 1 / len(ranking.winners) if model in ranking.winners else 0.0,
+                        "complete_model_panel": complete,
+                        "headline_eligible": headline,
+                        "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
+                        "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                    }
+                )
+            winner_rows.append(
                 {
                     "task": task,
                     "protocol_id": protocol,
                     "aggregation": aggregation,
-                    "model": model,
-                    "score": ranking.scores[model],
-                    "rank": ranking.ranks[model],
-                    "winner": model in ranking.winners,
-                    "winner_credit": 1 / len(ranking.winners) if model in ranking.winners else 0.0,
+                    "winners": ";".join(ranking.winners),
+                    "n_winners": len(ranking.winners),
                     "complete_model_panel": complete,
                     "headline_eligible": headline,
-                    "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
                     "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
                 }
             )
-        winner_rows.append(
-            {
-                "task": task,
-                "protocol_id": protocol,
-                "aggregation": aggregation,
-                "winners": ";".join(ranking.winners),
-                "n_winners": len(ranking.winners),
-                "complete_model_panel": complete,
-                "headline_eligible": headline,
-                "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
-            }
-        )
+        else:
+            for model in sorted(score_map):
+                ranking_rows.append(
+                    {
+                        "task": task,
+                        "protocol_id": protocol,
+                        "aggregation": aggregation,
+                        "model": model,
+                        "score": float(score_map[model]),
+                        "rank": np.nan,
+                        "winner": False,
+                        "winner_credit": 0.0,
+                        "complete_model_panel": False,
+                        "headline_eligible": False,
+                        "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
+                        "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                    }
+                )
+            winner_rows.append(
+                {
+                    "task": task,
+                    "protocol_id": protocol,
+                    "aggregation": aggregation,
+                    "winners": "",
+                    "n_winners": 0,
+                    "complete_model_panel": False,
+                    "headline_eligible": False,
+                    "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                }
+            )
     rankings = pd.DataFrame(ranking_rows)
     winners = pd.DataFrame(winner_rows)
     shares = (
@@ -869,6 +921,7 @@ def analyse(
         "vote_weighting": "equal",
         "winner_tie_credit": "fractional",
         "primary_aggregation": "mean within fold, then equal mean across folds",
+        "secondary_aggregation": "pooled median across ground-truth-defined evaluation units",
         "pair_matching": "ground-truth-defined intersection within each task and fold",
         "factor_semantics": {
             "evaluation_family": "profile, population, or DE representation; compatible score function may change with expression space fixed",

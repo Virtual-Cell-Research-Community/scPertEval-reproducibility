@@ -267,3 +267,116 @@ def test_single_contrast_counts_are_integers_even_when_pairs_hold_object_dtype()
 
     assert concrete["n_winner_changes"].tolist() == [1]
     assert factor_summary["n_winner_changes"].tolist() == [1]
+
+
+def test_protocol_rankings_uses_equal_fold_mean_and_pooled_unit_median() -> None:
+    import numpy as np
+    import pytest
+
+    from analyses.ranking_sensitivity.atlas_analysis import aggregation_comparisons, protocol_rankings
+
+    # 3-fold LOCO task where m_robust wins 2 folds cleanly ([0.10, 0.20, 0.30], [0.15, 0.25, 0.35])
+    # but blows up on 1 outlier context ([90.0, 100.0, 110.0]), while m_mediocre scores 2.0 everywhere.
+    # Also include an undefined ground-truth unit in fold-0 that must be ignored by both reductions,
+    # and make fold-2 have 5 defined units to verify equal-fold weighting on mean vs unit pooling on median.
+    fold_units = {
+        "fold-0": [("u0", True), ("u1", True), ("u2", True), ("u_undef", False)],
+        "fold-1": [("u3", True), ("u4", True), ("u5", True)],
+        "fold-2": [("u6", True), ("u7", True), ("u8", True), ("u9", True), ("u10", True)],
+    }
+    robust_scores = {
+        "u0": 0.10,
+        "u1": 0.20,
+        "u2": 0.30,
+        "u_undef": 999.0,
+        "u3": 0.15,
+        "u4": 0.25,
+        "u5": 0.35,
+        "u6": 90.0,
+        "u7": 95.0,
+        "u8": 100.0,
+        "u9": 105.0,
+        "u10": 110.0,
+    }
+    availability_rows = []
+    detail_rows = []
+    for fold, units in fold_units.items():
+        for unit, gt_defined in units:
+            availability_rows.append(
+                {
+                    "task": "chemical_context_transfer",
+                    "fold": fold,
+                    "protocol_id": "p_err",
+                    "evaluation_unit": unit,
+                    "ground_truth_defined": gt_defined,
+                }
+            )
+            availability_rows.append(
+                {
+                    "task": "chemical_context_transfer",
+                    "fold": fold,
+                    "protocol_id": "p_incomplete",
+                    "evaluation_unit": unit,
+                    "ground_truth_defined": gt_defined,
+                }
+            )
+            for model, val in [("m_robust", robust_scores[unit]), ("m_mediocre", 2.0)]:
+                detail_rows.append(
+                    {
+                        "task": "chemical_context_transfer",
+                        "fold": fold,
+                        "protocol_id": "p_err",
+                        "model": model,
+                        "evaluation_unit": unit,
+                        "score": val,
+                        "score_defined": True,
+                        "better": "lower",
+                    }
+                )
+                inc_val = np.nan if model == "m_mediocre" else val
+                detail_rows.append(
+                    {
+                        "task": "chemical_context_transfer",
+                        "fold": fold,
+                        "protocol_id": "p_incomplete",
+                        "model": model,
+                        "evaluation_unit": unit,
+                        "score": inc_val,
+                        "score_defined": np.isfinite(inc_val),
+                        "better": "lower",
+                    }
+                )
+
+    rankings, winners, _ = protocol_rankings(
+        pd.DataFrame(detail_rows),
+        pd.DataFrame(availability_rows),
+        coverage_threshold=0.5,
+    )
+    err_rankings = rankings[rankings["protocol_id"] == "p_err"].set_index(["aggregation", "model"])
+
+    # Mean: within-fold means are 0.20 (3 units), 0.25 (3 units), 100.0 (5 units) -> equal-fold average = 100.45 / 3
+    # (NOT pooled unit mean (0.60 + 0.75 + 500.0) / 11 = 45.577...).
+    assert err_rankings.loc[("mean", "m_robust"), "score"] == pytest.approx((0.20 + 0.25 + 100.0) / 3.0)
+    assert err_rankings.loc[("mean", "m_mediocre"), "score"] == pytest.approx(2.0)
+    assert err_rankings.loc[("mean", "m_mediocre"), "winner"]
+    assert not err_rankings.loc[("mean", "m_robust"), "winner"]
+
+    # Median: pooled median across all 11 defined evaluation units
+    # [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 90.0, 95.0, 100.0, 105.0, 110.0] -> 6th value = 0.35
+    # (NOT cross-fold mean of fold medians (0.20 + 0.25 + 100.0) / 3 = 33.4833...).
+    assert err_rankings.loc[("median", "m_robust"), "score"] == pytest.approx(0.35)
+    assert err_rankings.loc[("median", "m_mediocre"), "score"] == pytest.approx(2.0)
+    assert err_rankings.loc[("median", "m_robust"), "winner"]
+    assert not err_rankings.loc[("median", "m_mediocre"), "winner"]
+
+    agg_pairs, _ = aggregation_comparisons(rankings)
+    assert len(agg_pairs) == 1
+    assert agg_pairs.iloc[0]["protocol_a"] == "p_err"
+    assert bool(agg_pairs.iloc[0]["winner_changed"])
+    assert agg_pairs.iloc[0]["winners_a"] == "m_mediocre"
+    assert agg_pairs.iloc[0]["winners_b"] == "m_robust"
+
+    # Incomplete protocol with all-NaN model score degrades gracefully without crashing rank_models.
+    inc_winners = winners[winners["protocol_id"] == "p_incomplete"]
+    assert not inc_winners["headline_eligible"].any()
+    assert not inc_winners["complete_model_panel"].any()
