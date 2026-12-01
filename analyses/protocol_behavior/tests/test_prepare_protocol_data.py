@@ -77,5 +77,19 @@ def test_current_protocol_data_config_uses_the_essential_screen():
     assert len(config["canonical_datasets"]) == 5
     assert len(config["views"]) == 3
     assert essential.kind == "view"
+    assert len(essential.commands) == 2
     assert "models.data.prepare_data" in essential.commands[0]
     assert "replogle-weissman-2022-k562-essential" in essential.commands[0]
+    assert "models.data.prepare_split" in essential.commands[1]
+    assert any(path.name == "split_manifest.json" for path in essential.outputs)
+
+
+def test_prepared_view_outputs_cover_every_production_v2_data_manifest():
+    data_config = json.loads(Path("configs/protocol_behavior/data-v2.json").read_text())
+    prod_manifest = json.loads(Path("configs/protocol_behavior/production-v2.json").read_text())
+
+    steps = build_steps(data_config)
+    produced = {output.resolve() for step in steps if step.kind == "view" for output in step.outputs}
+    required = {(Path.cwd() / spec["data_manifest"]).resolve() for spec in prod_manifest["datasets"]}
+
+    assert required <= produced

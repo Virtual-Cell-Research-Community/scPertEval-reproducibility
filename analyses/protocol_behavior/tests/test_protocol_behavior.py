@@ -13,6 +13,7 @@ from analyses.protocol_behavior.production import (
     _declared_perturbations,
     _reusable_record,
     _valid_drf,
+    _warm_drf_cache,
     create_input_record,
     default_results,
     expected_scperteval_revision,
@@ -26,11 +27,14 @@ from analyses.protocol_behavior.protocols import resolve_frozen_protocols
 from analyses.protocol_behavior.render import (
     FIGURE_STEMS,
     _concordance_rows,
+    _criteria,
     _k_grid,
+    _mean_jaccard_and_sizes,
     _plot_jaccard,
     _table_text_color,
     _wrap_table_label,
     render_and_validate,
+    render_drf,
 )
 from scperteval.blocks import spaces as current_spaces
 
@@ -357,3 +361,105 @@ def test_input_record_rejects_a_changed_environment_fingerprint(tmp_path, monkey
 
     with pytest.raises(RuntimeError, match="different code or evaluator environment"):
         validate_input_record(Path("configs/protocol_behavior/production-v2.json"), output)
+
+
+def test_mean_jaccard_treats_two_empty_deg_sets_as_perfect_agreement():
+    criteria = _criteria("Welch t-test")
+    # Perturbation 0 has zero DEGs under every threshold; perturbation 1 has DEGs under |t|>2 only.
+    tstat = np.array([[0.1, 0.2, 0.3], [3.0, 0.1, 0.2]])
+    tpadj = np.array([[0.9, 0.9, 0.9], [0.5, 0.9, 0.9]])
+    mstat = np.array([[0.01, 0.02, 0.03], [0.01, 0.02, 0.03]])
+    mpadj = np.array([[0.9, 0.9, 0.9], [0.9, 0.9, 0.9]])
+
+    matrix, median_sizes = _mean_jaccard_and_sizes(criteria, tstat, tpadj, mstat, mpadj)
+
+    # Every criterion compared with itself must achieve exact self-Jaccard 1.0.
+    np.testing.assert_allclose(np.diag(matrix), 1.0)
+    # Criterion 0 (|t|>2) is empty on pert 0 and non-empty {gene0} on pert 1;
+    # Criterion 1 (|t|>4) is empty on both -> J_pert0 = 1.0 (both empty), J_pert1 = 0.0 -> mean = 0.5.
+    assert matrix[0, 1] == pytest.approx(0.5)
+    assert matrix[1, 0] == pytest.approx(0.5)
+    # Two criteria that are both empty on both perturbations have mean Jaccard 1.0.
+    assert matrix[1, 2] == pytest.approx(1.0)
+    assert median_sizes[0] == pytest.approx(0.5)
+    assert median_sizes[1] == pytest.approx(0.0)
+
+
+def test_warm_drf_cache_prepopulates_all_shared_de_keys_without_changing_drf():
+    import scperteval as spe
+
+    rng = np.random.default_rng(7)
+    blocks = [np.abs(rng.normal(loc=1.0, scale=0.3, size=(24, 16))).astype(np.float32)]
+    labels = ["control"] * 24
+    for idx in range(4):
+        block = np.abs(rng.normal(loc=1.0 + 0.4 * idx, scale=0.3, size=(16, 16))).astype(np.float32)
+        blocks.append(block)
+        labels.extend([f"g{idx}"] * 16)
+    adata = ad.AnnData(np.vstack(blocks))
+    adata.obs["perturbation"] = labels
+    adata.var_names = [f"gene{i}" for i in range(16)]
+
+    names = ["pearson", "pearson_pert_degs_padj=0.05", "wmse_exp2", "de_overlap_k=50", "de_auroc"]
+    protos = resolve_frozen_protocols(names)
+
+    cold = spe.prepare(adata, protos, subsample=40, seed=42, min_cells=10, workers=1, name="tiny")
+    cold_frames = [spe.calibrate(cold, p, de_method="t-test", calibrator="drf").per_perturbation for p in protos]
+
+    warm = spe.prepare(adata, protos, subsample=40, seed=42, min_cells=10, workers=1, name="tiny")
+    warmup_seconds = _warm_drf_cache(warm, protos, de_method="t-test")
+    assert warmup_seconds > 0.0
+    de_keys_before = {key for key in warm._store.memo if isinstance(key, tuple) and key[0] == "de"}
+    assert len(de_keys_before) == 3 * 4  # 3 DE comparisons x 4 perturbations
+
+    warm_frames = [spe.calibrate(warm, p, de_method="t-test", calibrator="drf").per_perturbation for p in protos]
+    de_keys_after = {key for key in warm._store.memo if isinstance(key, tuple) and key[0] == "de"}
+    assert de_keys_after == de_keys_before
+
+    cold_df = pd.concat(cold_frames, ignore_index=True)
+    warm_df = pd.concat(warm_frames, ignore_index=True)
+    np.testing.assert_allclose(cold_df["drf"].to_numpy(), warm_df["drf"].to_numpy(), rtol=0, atol=0, equal_nan=True)
+
+
+def test_render_drf_preserves_manifest_protocol_and_dataset_order(tmp_path):
+    manifest = {
+        "protocols": ["pearson", "mse"],
+        "gpu_protocols": ["sinkhorn_w2_pca_k=50"],
+        "datasets": [
+            {"id": "z_first", "label": "Zeta Unit"},
+            {"id": "a_second", "label": "Alpha Unit"},
+        ],
+    }
+    for dataset_id in ("z_first", "a_second"):
+        cpu_dir = tmp_path / "stages" / f"drf.cpu.{dataset_id}"
+        gpu_dir = tmp_path / "stages" / f"drf.gpu.{dataset_id}"
+        cpu_dir.mkdir(parents=True)
+        gpu_dir.mkdir(parents=True)
+        pd.DataFrame(
+            [
+                {"protocol": "pearson", "perturbation": "p0", "drf": 0.2},
+                {"protocol": "mse", "perturbation": "p0", "drf": 0.4},
+            ]
+        ).to_csv(cpu_dir / "drf.csv", index=False)
+        pd.DataFrame(
+            [
+                {"dataset": dataset_id, "protocol": "pearson", "seconds": 0.5},
+                {"dataset": dataset_id, "protocol": "mse", "seconds": 0.3},
+            ]
+        ).to_csv(cpu_dir / "timing.csv", index=False)
+        pd.DataFrame([{"protocol": "sinkhorn_w2_pca_k=50", "perturbation": "p0", "drf": 0.6}]).to_csv(
+            gpu_dir / "drf.csv", index=False
+        )
+        pd.DataFrame([{"dataset": dataset_id, "protocol": "sinkhorn_w2_pca_k=50", "seconds": 1.2}]).to_csv(
+            gpu_dir / "timing.csv", index=False
+        )
+
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    render_drf(manifest, tmp_path, figures)
+
+    mean_table = pd.read_csv(figures / "drf_table_mean.csv", index_col=0)
+    timing = pd.read_csv(figures / "metric_timing_table.csv", index_col=0)
+    assert list(mean_table.index) == ["pearson", "mse", "sinkhorn_w2_pca_k=50"]
+    assert list(mean_table.columns) == ["Zeta Unit", "Alpha Unit"]
+    assert list(timing.index) == ["pearson", "mse", "sinkhorn_w2_pca_k=50"]
+    assert list(timing.columns) == ["Zeta Unit", "Alpha Unit", "TOTAL"]

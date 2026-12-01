@@ -580,6 +580,69 @@ def _valid_drf(
     return set(pairs.itertuples(index=False, name=None)) == expected_pairs
 
 
+def _warm_drf_cache(
+    prepared: spe.Prepared,
+    protocol_objects: list[Any],
+    *,
+    de_method: str = "t-test",
+) -> float:
+    """Pre-warm shared upstream DE comparisons and optional Sinkhorn kernels before timing.
+
+    Supp. Table 2 reports per-protocol evaluation runtimes excluding upstream differential
+    expression. Without explicit pre-warming, the first protocol touching each shared DE
+    comparison (``tech_dup vs all_perturbed`` for ``interpolated``, ``gt_half vs all_perturbed``
+    for DEG/Top-k spaces and WMSE weights, and ``all_perturbed vs control`` for hybrid DE
+    negatives) pays the cold moment/t-test/BH cost while subsequent protocols read from
+    ``Prepared``'s shared cache for free.
+    """
+    from scperteval.runner import _resolve_candidates
+    from scperteval.types import _space_de_references
+
+    warmup_started = time.perf_counter()
+    ctx = prepared._run_context(de_method=de_method)
+    de_pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add_pair(target: str, reference: str) -> None:
+        if (target, reference) not in seen:
+            seen.add((target, reference))
+            de_pairs.append((target, reference))
+
+    for protocol in protocol_objects:
+        candidates = _resolve_candidates(protocol, ctx.cfg)
+        space_name = str(protocol.space)
+        de_ref = protocol.reference or "all_perturbed"
+        if space_name.startswith(("top_", "degs_")):
+            add_pair(ctx.cfg.truth, "all_perturbed")
+        for _rule_name, space_ref in _space_de_references(protocol.space):
+            add_pair(ctx.cfg.truth, space_ref)
+        if protocol.name.startswith(("wmse_", "weighted_pearson_", "weighted_r2_")):
+            weight_ref = getattr(protocol.metric, "keywords", {}).get("reference", "all_perturbed")
+            add_pair(ctx.cfg.truth, weight_ref)
+        if "interpolated" in (candidates["positive"], candidates["negative"]):
+            add_pair("tech_dup", "all_perturbed")
+        if protocol.representation == "de":
+            add_pair(ctx.cfg.truth, de_ref)
+            add_pair(candidates["positive"], de_ref)
+            neg_ref = (
+                protocol.effective_neg_reference(candidates["negative"])
+                if hasattr(protocol, "effective_neg_reference")
+                else (protocol.neg_reference or de_ref)
+            )
+            add_pair(candidates["negative"], neg_ref)
+
+    for target, reference in de_pairs:
+        spe.de(prepared, de_method, target=target, reference=reference)
+
+    if any(protocol.requires_extra == "sinkhorn" for protocol in protocol_objects):
+        from scperteval.protocols.metrics import sinkhorn_w2
+
+        dummy = np.array([[0.0, 0.0], [1.0, 1.0]], dtype=np.float32)
+        sinkhorn_w2(dummy, dummy, None)
+
+    return time.perf_counter() - warmup_started
+
+
 def run_drf_stage(
     manifest: dict[str, Any],
     stage: Stage,
@@ -626,6 +689,7 @@ def run_drf_stage(
         workers=workers,
         name=stage.dataset,
     )
+    de_warmup_seconds = _warm_drf_cache(prepared, protocol_objects, de_method="t-test")
     frames: list[pd.DataFrame] = []
     timings: list[dict[str, Any]] = []
     for protocol in protocol_objects:
@@ -661,6 +725,7 @@ def run_drf_stage(
             "n_cells": data.n_obs,
             "n_genes": data.n_vars,
             "n_perturbations": len(perturbations),
+            "de_warmup_seconds": de_warmup_seconds,
             "seconds": time.perf_counter() - started,
             "max_rss_gib": _max_rss_gib(),
         },

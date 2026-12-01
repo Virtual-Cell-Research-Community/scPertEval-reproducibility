@@ -117,16 +117,32 @@ def render_drf(manifest: dict[str, Any], output: Path, figures: Path) -> list[Pa
             timing_frames.append(timing)
     drf = pd.concat(drf_frames, ignore_index=True)
     timing = pd.concat(timing_frames, ignore_index=True)
+    protocol_order = [
+        name
+        for name in [*manifest["protocols"], *manifest.get("gpu_protocols", [])]
+        if name in set(drf["protocol"].astype(str))
+    ]
+    unit_order = [label for label in labels.values() if label in set(drf["analysis_unit"].astype(str))]
     written = []
     for statistic in ("mean", "median"):
         grouped = drf.groupby(["protocol", "analysis_unit"], observed=True)["drf"]
         table = (grouped.mean() if statistic == "mean" else grouped.median()).unstack("analysis_unit")
+        table = table.reindex(index=protocol_order, columns=unit_order)
         csv_path = figures / f"drf_table_{statistic}.csv"
         png_path = figures / f"drf_table_{statistic}.png"
         table.to_csv(csv_path)
         _save_table(table, png_path, title=f"Dynamic range fraction ({statistic})")
         written.extend((csv_path, png_path))
-    timing_table = timing.pivot(index="protocol", columns="analysis_unit", values="seconds")
+    timing_protocols = [
+        name
+        for name in [*manifest["protocols"], *manifest.get("gpu_protocols", [])]
+        if name in set(timing["protocol"].astype(str))
+    ]
+    timing_units = [label for label in labels.values() if label in set(timing["analysis_unit"].astype(str))]
+    timing_table = timing.pivot(index="protocol", columns="analysis_unit", values="seconds").reindex(
+        index=timing_protocols,
+        columns=timing_units,
+    )
     timing_table["TOTAL"] = timing_table.sum(axis=1)
     csv_path = figures / "metric_timing_table.csv"
     png_path = figures / "metric_timing_table.png"
@@ -190,7 +206,7 @@ def _mean_jaccard_and_sizes(
         for left, left_mask in enumerate(masks):
             for right, right_mask in enumerate(masks):
                 union = np.count_nonzero(left_mask | right_mask)
-                total[left, right] += np.count_nonzero(left_mask & right_mask) / union if union else 0.0
+                total[left, right] += np.count_nonzero(left_mask & right_mask) / union if union else 1.0
     return total / max(tstat.shape[0], 1), np.median(sizes, axis=0)
 
 
