@@ -20,7 +20,11 @@ import numpy as np
 import pandas as pd
 import scperteval as spe
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
+
 from .protocols import resolve_frozen_protocols
+
+ensure_de_effect_size_support()
 
 DEFAULT_MANIFEST = Path("configs/protocol_behavior/production-v2.json")
 DEFAULT_RESULTS = Path("results/protocol_behavior/production-v2-scperteval-main-staging")
@@ -29,6 +33,7 @@ PROTOCOL_PROJECT = Path(__file__).resolve().parent
 PROTOCOL_PYPROJECT = PROTOCOL_PROJECT / "pyproject.toml"
 PROTOCOL_LOCK = PROTOCOL_PROJECT / "uv.lock"
 WORKFLOW_FILES = (
+    REPOSITORY_ROOT / "analyses" / "de_effect_shim.py",
     Path(__file__).resolve(),
     PROTOCOL_PROJECT / "cli.py",
     PROTOCOL_PROJECT / "protocols.py",

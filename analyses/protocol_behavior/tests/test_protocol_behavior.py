@@ -357,3 +357,42 @@ def test_input_record_rejects_a_changed_environment_fingerprint(tmp_path, monkey
 
     with pytest.raises(RuntimeError, match="different code or evaluator environment"):
         validate_input_record(Path("configs/protocol_behavior/production-v2.json"), output)
+
+
+def test_top_50_protocols_rank_by_mean_difference_and_reject_zero_or_nan_effects():
+    """Protocol-behavior top_50 spaces use |mt - mr| rather than Welch |t| and guard zero/NaN effects."""
+    import scperteval as spe
+    from scperteval.blocks.spaces.registry import SPACES, UndefinedSpace
+
+    rng = np.random.default_rng(7)
+    n_ctrl, n_pert, ng = 80, 80, 60
+    ctrl = rng.normal(loc=1.0, scale=0.3, size=(n_ctrl, ng))
+    pert = rng.normal(loc=1.0, scale=0.3, size=(n_pert, ng))
+    # Gene 0..9: tiny shift (+0.14), very low variance -> huge |t|
+    ctrl[:, :10] = 1.0 + rng.normal(0.0, 0.015, size=(n_ctrl, 10))
+    pert[:, :10] = 1.14 + rng.normal(0.0, 0.015, size=(n_pert, 10))
+    # Gene 10..59: large shift (+2.2), high variance -> moderate |t|
+    ctrl[:, 10:60] = 1.0 + rng.normal(0.0, 1.5, size=(n_ctrl, 50))
+    pert[:, 10:60] = 3.2 + rng.normal(0.0, 1.5, size=(n_pert, 50))
+    other = ctrl.copy()
+
+    adata = ad.AnnData(np.vstack([ctrl, pert, other]).astype(np.float32))
+    adata.var_names = [f"g{i}" for i in range(ng)]
+    adata.obs["perturbation"] = ["control"] * n_ctrl + ["pertA"] * n_pert + ["pertB"] * n_ctrl
+
+    resolved = resolve_frozen_protocols(["mse_top_k=50"])[0]
+    assert resolved.space == "top_50"
+    prepared = spe.prepare(adata, [resolved], min_cells=10, seed=42, workers=1)
+    ctx = prepared._run_context(truth="gt_all_cells")
+    selected = set(SPACES.meta("top_50")["select"](ctx, "pertA").tolist())
+    assert selected == set(range(10, 60))
+
+    # All-zero ground-truth shift produces empty_gene_space rather than picking [0..49] by var_names order.
+    flat = ad.AnnData(np.ones((60, ng), dtype=np.float32))
+    flat.var_names = adata.var_names.copy()
+    flat.obs["perturbation"] = ["control"] * 20 + ["pertA"] * 20 + ["pertB"] * 20
+    flat_prep = spe.prepare(flat, [resolved], min_cells=10, seed=42, workers=1)
+    flat_ctx = flat_prep._run_context(truth="gt_all_cells")
+    with pytest.raises(UndefinedSpace) as exc_info:
+        current_spaces.top(50).select(flat_ctx, "pertA")
+    assert exc_info.value.reason == "empty_gene_space"

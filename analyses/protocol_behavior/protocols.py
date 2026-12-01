@@ -6,6 +6,10 @@ from scperteval.blocks import spaces
 from scperteval.protocols import PROTOCOLS, metrics
 from scperteval.types import Protocol
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
+
+ensure_de_effect_size_support()
+
 _SPACE_EXPECTATIONS = {
     "pearson_pert_degs_padj=0.05": ("degs_0.05", spaces.degs(0.05)),
     "pearson_pert_top_k=50": ("top_50", spaces.top(50)),

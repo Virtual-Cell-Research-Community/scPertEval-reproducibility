@@ -10,8 +10,12 @@ import pandas as pd
 import scperteval as spe
 from scperteval.types import Protocol
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
+
 from .atlas_runtime import target_key_for_task
 from .truth_coverage_runtime import REASON_MAP, task_protocols
+
+ensure_de_effect_size_support()
 
 __all__ = ["evaluate_prediction", "prepare_prediction_fold", "task_protocols"]
 

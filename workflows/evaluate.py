@@ -171,6 +171,9 @@ def _score_variants(
 ) -> list[pd.DataFrame]:
     import scperteval as spe
 
+    from analyses.de_effect_shim import ensure_de_effect_size_support
+
+    ensure_de_effect_size_support()
     protocols = sorted({variant["protocol"] for variant in variants})
     prepared = spe.prepare(
         truth,

@@ -57,6 +57,7 @@ def _sha256(path: Path) -> str:
 def _evaluator_sha256(project_root: Path) -> str:
     digest = hashlib.sha256()
     for relative in (
+        "analyses/de_effect_shim.py",
         "analyses/ranking_sensitivity/atlas_runtime.py",
         "analyses/ranking_sensitivity/prediction_runtime.py",
         "analyses/ranking_sensitivity/retrieval.py",

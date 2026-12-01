@@ -26,6 +26,10 @@ from scperteval.caching import _once
 from scperteval.protocols.metrics import _sq_dists
 from scperteval.types import MetricOutcome
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
+
+ensure_de_effect_size_support()
+
 DISTANCES = ("squared_euclidean", "cityblock", "cosine")
 
 

@@ -11,8 +11,12 @@ from scperteval.blocks.spaces import FeatureSpace, SubsetSpace
 from scperteval.protocols import metrics
 from scperteval.types import Protocol
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
+
 from .cross_perturbation import decompose
 from .retrieval import PerUnitDEGUnion, retrieval_rank
+
+ensure_de_effect_size_support()
 
 DEFAULT_ELIGIBILITY = Path("configs/evaluation/atlas-protocol-eligibility.csv")
 N_ELIGIBLE_FAMILIES = 115

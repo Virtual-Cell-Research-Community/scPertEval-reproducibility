@@ -11,10 +11,13 @@ import pandas as pd
 import scperteval as spe
 from scperteval.types import Protocol
 
+from analyses.de_effect_shim import ensure_de_effect_size_support
 from workflows.predictions import expected_test_conditions
 
 from .atlas_runtime import build_protocols, target_key_for_task
 from .engine import assert_scperteval_revision
+
+ensure_de_effect_size_support()
 
 DEFAULT_TASK_MANIFEST = Path("configs/evaluation/atlas-task-protocol-manifest.csv")
 

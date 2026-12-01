@@ -35,6 +35,7 @@ def test_old_completion_records_are_stale_after_evaluator_migration(tmp_path: Pa
     )
     _write(tmp_path / "configs/evaluation/atlas-protocol-eligibility.csv", "family_id\nexample\n")
     _write(tmp_path / "configs/evaluation/atlas-task-protocol-manifest.csv", "task,protocol_id\ntask,example\n")
+    _write(tmp_path / "analyses/de_effect_shim.py", "# de effect shim\n")
     _write(tmp_path / "analyses/ranking_sensitivity/atlas_runtime.py", "# atlas runtime\n")
     _write(tmp_path / "analyses/ranking_sensitivity/prediction_runtime.py", "# prediction runtime\n")
     _write(tmp_path / "analyses/ranking_sensitivity/retrieval.py", "# retrieval\n")
@@ -60,6 +61,27 @@ def test_old_completion_records_are_stale_after_evaluator_migration(tmp_path: Pa
     assert current["schema_version"] == 2
     assert current["inputs"]["scperteval_revision"] == revision
     assert len(current["inputs"]["evaluator_sha256"]) == 64
+
+    output.with_suffix(".complete.json").write_text(json.dumps(current))
+    assert _output_is_current(
+        track=track,
+        model="model",
+        fold_id="fold",
+        seed=42,
+        prediction_manifest=prediction_manifest,
+        output=output,
+        project_root=tmp_path,
+    )
+    _write(tmp_path / "analyses/de_effect_shim.py", "# updated de effect shim\n")
+    assert not _output_is_current(
+        track=track,
+        model="model",
+        fold_id="fold",
+        seed=42,
+        prediction_manifest=prediction_manifest,
+        output=output,
+        project_root=tmp_path,
+    )
 
     legacy = dict(current)
     legacy["schema_version"] = 1
