@@ -74,7 +74,7 @@ representation
 - An evaluated perturbation must be represented in every training context.
 
 At a common minimum of 50 treated cells per context, the genetic track contains
-458 shared perturbations (1,832 held-out context–perturbation evaluation
+480 shared perturbations (1,920 held-out context–perturbation evaluation
 populations over four folds). The former 60-cell cohort is obsolete for final
 training.
 
@@ -367,7 +367,7 @@ protocols passing this frozen rule and display their coverage.
 
 Bootstrap analysis is supplementary. It uses 1,000 paired perturbation-identity
 draws and applies the same draw to every model and protocol. Genetic transfer
-resamples 458 target genes and retains all four contexts; chemical transfer
+resamples 480 target genes and retains all four contexts; chemical transfer
 resamples 33 drug-dose conditions and retains all three contexts; the essential
 screen resamples target genes directly. Illustrative bump plots are selected
 after primary scores exist; the figure legend states that they are selected

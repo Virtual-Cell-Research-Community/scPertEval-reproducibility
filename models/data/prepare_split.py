@@ -56,7 +56,13 @@ SEED = 42
 VAL_FRAC_OF_REMAINDER = 0.125  # 12.5% of the 80% non-test remainder = 10% of the total
 
 
-def kfold_gene_splits(genes: list[str], n_folds: int = N_FOLDS, seed: int = SEED) -> list[dict[str, list[str]]]:
+def kfold_gene_splits(
+    genes: list[str],
+    n_folds: int = N_FOLDS,
+    seed: int = SEED,
+    *,
+    rotate_validation: bool = True,
+) -> list[dict[str, list[str]]]:
     """k-fold train/val/test gene assignment: every gene is the test fold exactly once.
 
     Parameters
@@ -84,7 +90,9 @@ def kfold_gene_splits(genes: list[str], n_folds: int = N_FOLDS, seed: int = SEED
     folds = []
     for fold_index, test_idx in enumerate(fold_bounds):
         test = shuffled[test_idx]
-        if len(test_idx):
+        if not rotate_validation:
+            remainder = np.delete(shuffled, test_idx)
+        elif len(test_idx):
             start = int(test_idx[-1]) + 1
             remainder = np.concatenate([shuffled[start:], shuffled[: int(test_idx[0])]])
         else:

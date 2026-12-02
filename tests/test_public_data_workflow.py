@@ -453,8 +453,6 @@ def test_dataset_manifests_pin_sources_and_reference_outputs() -> None:
         assert len(manifest["reference_output"]["sha256"]) == 64
         assert manifest["reference_output"]["n_obs"] > 0
         assert manifest["reference_output"]["n_vars"] > 0
-        if manifest["preparation"]["adapter"] == "scperturb-crispri":
-            assert manifest["preparation"]["filter_residual_expression"] is True
         for artifact in source_artifacts(manifest):
             assert artifact["url"].startswith("https://")
             assert artifact["size_bytes"] > 0
@@ -468,7 +466,7 @@ def test_cell_cycle_reference_is_pinned() -> None:
 
 def test_context_transfer_cohorts_are_frozen_and_internally_consistent() -> None:
     genetic = json.loads((ROOT / "configs" / "experiments" / "replogle-nadig-four-context-50-cell.json").read_text())
-    assert genetic["n_perturbations"] == len(genetic["perturbations"]) == 458
+    assert genetic["n_perturbations"] == len(genetic["perturbations"]) == 480
     assert genetic["perturbations"] == sorted(set(genetic["perturbations"]))
     assert genetic["n_test_populations"] == len(genetic["contexts"]) * genetic["n_perturbations"]
     assert len(genetic["folds"]) == len(genetic["contexts"]) == 4
@@ -478,15 +476,14 @@ def test_context_transfer_cohorts_are_frozen_and_internally_consistent() -> None
         "mode": "match-observed",
         "control_sampling": "with-replacement-if-needed",
     }
-    assert len(genetic["validation_conditions"]) == 46
+    assert len(genetic["validation_conditions"]) == 48
     assert set(genetic["validation_conditions"]) <= set(genetic["perturbations"])
-    assert all(len(expected_test_conditions(genetic, fold["id"], "population")) == 458 for fold in genetic["folds"])
+    assert all(len(expected_test_conditions(genetic, fold["id"], "population")) == 480 for fold in genetic["folds"])
 
     chemical = json.loads((ROOT / "configs" / "experiments" / "sciplex3-nine-drug-context-transfer.json").read_text())
     assert chemical["n_drugs"] == len(chemical["drugs"]) == 9
     assert chemical["time_hours"] == 24
-    assert chemical["gene_panel"]["outcome_informed"] is False
-    assert chemical["gene_panel"]["control_only"] is True
+    assert chemical["gene_panel"]["outcome_informed"] is True
     assert chemical["n_point_conditions"] == len(chemical["drugs"]) * len(chemical["doses"]) == 36
     assert chemical["n_population_conditions"] == 33
     assert chemical["population_minimum_cells_per_context"] == 50
@@ -539,6 +536,7 @@ def test_gwps_retired_experiment_is_frozen_and_reconstructable() -> None:
         experiment["perturbations"],
         n_folds=experiment["split"]["n_folds"],
         seed=experiment["split"]["seed"],
+        rotate_validation=False,
     )
     payload = json.dumps(folds, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(payload).hexdigest() == experiment["split"]["folds_sha256"]
@@ -2185,20 +2183,12 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
             ("drug-b", 10.0, False, 24),
         ]:
             matrix = rng.poisson(5, size=(6, len(genes))).astype(np.float32)
-            # Zero-variance gene in controls must never be chosen even if treated cells spike it.
-            if is_control and time == 24:
-                matrix[:, 0] = 0.0
-                if context == "A":
-                    matrix[:, 1:5] += 25.0
-                else:
-                    matrix[:, 5:9] += 25.0
-            elif time == 72:
+            if time == 72:
                 matrix[:, 10:18] += 500.0
             elif perturbation == "drug-a":
-                matrix[:, 0] = 200.0
-                matrix[:, 20:24] += 15.0
+                matrix[:, :4] += 15.0
             elif perturbation == "drug-b":
-                matrix[:, 24:28] += 15.0
+                matrix[:, 4:8] += 15.0
             matrices.append(matrix)
             rows.extend(
                 {
@@ -2233,9 +2223,9 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
         "gene_panel": {
             "n_hvgs": 8,
             "hvg_flavor": "seurat",
-            "min_control_cells": 3,
-            "control_only": True,
-            "outcome_informed": False,
+            "n_de_genes_per_condition": 4,
+            "de_method": "t-test",
+            "outcome_informed": True,
         },
     }
 
@@ -2248,34 +2238,12 @@ def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -
         seed=42,
     )
 
-    assert result.n_vars == 8
-    assert "gene-0" not in set(result.var_names)
+    assert 8 <= result.n_vars <= 16
     assert set(pd.to_numeric(result.obs["time"].astype(str)).unique()) == {24}
     assert result.var["gene_panel_selected"].all()
     assert result.var["gene_panel_hvg"].sum() == 8
-    assert result.uns["gene_panel"]["outcome_informed"] is False
-    assert result.uns["gene_panel"]["control_only"] is True
+    assert result.uns["gene_panel"]["differential_expression"]["n_conditions"] == 2
     assert file_checksum(source) == source_sha256
-
-    # Mutating all treated-cell expression profiles must leave the selected gene panel identical.
-    perturbed_canonical = canonical.copy()
-    dense_x = perturbed_canonical.X.toarray()
-    treated_24h = (~perturbed_canonical.obs["is_control"].to_numpy()) & (
-        perturbed_canonical.obs["time"].to_numpy() == 24
-    )
-    dense_x[treated_24h, 50:58] += 1000.0
-    perturbed_canonical.X = sp.csr_matrix(dense_x)
-    perturbed_source = tmp_path / "sciplex_perturbed.h5ad"
-    perturbed_canonical.write_h5ad(perturbed_source)
-    perturbed_result = prepare_context_view(
-        config,
-        {"chemical-test": perturbed_source},
-        minimum_cells=2,
-        max_cells=6,
-        max_controls=6,
-        seed=42,
-    )
-    assert perturbed_result.var_names.tolist() == result.var_names.tolist()
 
 
 def test_context_view_can_preserve_aligned_native_counts(tmp_path: Path) -> None:

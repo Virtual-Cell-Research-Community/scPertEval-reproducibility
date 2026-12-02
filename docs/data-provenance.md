@@ -24,12 +24,13 @@ annotations can differ at machine precision.
 ## CRISPRi screens
 
 The Replogle and Nadig adapters start from scPerturb v1.4 raw-count H5ADs. They
-standardize perturbation fields, apply technical cell and gene QC, apply the
-`< 0.5` CRISPRi residual-expression knockdown filter across all four cell lines
-(guarding targets with zero control expression as `NaN`), score cell cycle
-using the pinned Regev gene list, and calculate the historical VST annotations.
-Nadig Ensembl-disambiguated gene-symbol columns are merged into canonical
-symbols. `X` is restored to integral raw counts before writing.
+standardize perturbation fields, apply technical cell and gene QC, reproduce
+the historical CRISPRi residual-expression rule, score cell cycle using the
+pinned Regev gene list, and calculate the historical VST annotations. Nadig
+duplicate gene-symbol columns are merged; RPE1 deliberately records but does
+not filter on single-cell `< 0.5` residual target expression so that its weaker
+KOX1 KRAB construct in p53-wildtype cells retains core essential ribosomal and
+chaperone targets. `X` is restored to integral raw counts before writing.
 
 ## sci-Plex3
 
@@ -37,19 +38,16 @@ The sci-Plex3 adapter combines the corrected scPerturb v1.4 count matrix with
 compound metadata from the original publication repository at immutable commit
 `6bab132d9f7efe677d4b02cdc1c56890ec946812`. It retains assigned observations
 and vehicle controls and derives canonical parent SMILES and InChIKeys without
-discarding the published strings. Context-transfer preparation explicitly
-restricts observations to the 24-hour exposure timepoint (`time == 24`) and
-selects an unsupervised, outcome-free global panel of the top 8,811 highly
-variable genes (`flavor="seurat"`) fitted strictly on unperturbed vehicle
-control cells across the three cell lines. The upstream records do not specify
-a data license, so users must evaluate their intended reuse independently.
+discarding the published strings. Context-transfer preparation restricts
+observations to the 24-hour exposure timepoint (`time == 24`). The upstream
+records do not specify a data license, so users must evaluate their intended
+reuse independently.
 
 ## Frozen context-transfer cohorts
 
 The genetic cohort is the strict intersection of perturbations with at least
-50 treated cells in each of K562, RPE1, HepG2, and Jurkat after uniform
-`< 0.5` CRISPRi residual-expression filtering across all four cell lines. It
-contains 458 targets and 1,832 held-out context–target evaluation populations.
+50 treated cells in each of K562, RPE1, HepG2, and Jurkat. It contains 480
+targets and 1,920 held-out context–target evaluation populations.
 
 The chemical cohort follows the scPerturBench sci-Plex3 task definition: nine
 drugs, four doses, and three cell lines. All 36 drug–dose conditions are valid

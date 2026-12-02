@@ -273,6 +273,7 @@ def prepare_dataset(
     fit_mask = (labels.isin(dev_perts | {"control"}) & ~labels.isin(test_perts)).to_numpy()
     hvg_mask = _fit_hvg_mask(adata, fit_mask, num_hvgs)
     adata.var["highly_variable"] = hvg_mask
+    adata.var["state_fold_hvg"] = hvg_mask
     hvg = adata[:, hvg_mask].X
     adata.obsm["X_hvg"] = hvg.toarray() if hasattr(hvg, "toarray") else np.asarray(hvg)
 
@@ -329,6 +330,7 @@ def prepare_context_dataset(
 
     hvg_mask = _fit_hvg_mask(adata, fit_mask, num_hvgs)
     adata.var["highly_variable"] = hvg_mask
+    adata.var["state_fold_hvg"] = hvg_mask
     hvg = adata[:, hvg_mask].X
     hvg = hvg.toarray() if hasattr(hvg, "toarray") else np.asarray(hvg)
     labels = cell_types.to_numpy()
