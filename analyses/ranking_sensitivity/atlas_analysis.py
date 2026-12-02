@@ -217,21 +217,49 @@ def validate_availability(availability: pd.DataFrame, task_manifest: pd.DataFram
     return result.sort_values(keys, kind="stable").reset_index(drop=True)
 
 
+CLASSIFIER_METRICS = frozenset(
+    {
+        "auroc",
+        "auprc",
+        "average-precision",
+        "deg-identification-auprc",
+        "f1",
+        "macro-f1",
+        "deg-set-precision",
+        "class-precision",
+        "class-recall",
+        "deg-set-intersection",
+    }
+)
+
+
 def rank_models(scores: dict[str, float], better: str) -> ProtocolRanking:
-    """Rank models with average ranks and fractional winner ties."""
+    """Rank models with average ranks and fractional winner ties using a consistent tolerance."""
 
     if better not in {"higher", "lower"}:
         raise ValueError(f"unknown optimization direction: {better}")
     series = pd.Series(scores, dtype=float)
     if series.empty or not np.isfinite(series).all():
         raise ValueError("model scores must be non-empty and finite")
-    ranks = series.rank(method="average", ascending=better == "lower")
-    best = float(series.max() if better == "higher" else series.min())
-    winner_mask = np.isclose(series.to_numpy(float), best, rtol=1e-9, atol=1e-12)
-    winners = tuple(sorted(series.index[winner_mask].astype(str)))
+    raw = series.to_numpy(float)
+    order = np.argsort(raw if better == "lower" else -raw, kind="mergesort")
+    sorted_vals = raw[order]
+    ranks_ordered = np.empty(len(sorted_vals), dtype=float)
+    start = 0
+    while start < len(sorted_vals):
+        end = start + 1
+        while end < len(sorted_vals) and np.isclose(sorted_vals[end], sorted_vals[start], rtol=1e-9, atol=1e-12):
+            end += 1
+        ranks_ordered[start:end] = (start + 1 + end) / 2.0
+        start = end
+    rank_by_pos = np.empty(len(sorted_vals), dtype=float)
+    rank_by_pos[order] = ranks_ordered
+    ranks = {str(key): float(rank) for key, rank in zip(series.index, rank_by_pos, strict=True)}
+    best_rank = float(ranks_ordered[0])
+    winners = tuple(sorted(str(key) for key, rank in ranks.items() if rank == best_rank))
     return ProtocolRanking(
         scores={str(key): float(value) for key, value in series.items()},
-        ranks={str(key): float(value) for key, value in ranks.items()},
+        ranks=ranks,
         winners=winners,
     )
 
@@ -309,11 +337,27 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
         if len(changed) != 1 or any(metric_changes.values()):
             return None
         factor = changed[0]
+        if factor == "feature_panel":
+            if (
+                str(first["feature_set"]) == "DEG"
+                and str(second["feature_set"]) == "DEG"
+                and str(first["feature_ranking_basis"]) != str(second["feature_ranking_basis"])
+                and str(first["canonical_feature_k"]) != str(second["canonical_feature_k"])
+            ):
+                return None
+            if (
+                str(first["population"]) == "DE"
+                and str(first["metric_family"]) in CLASSIFIER_METRICS
+                and {str(first["feature_set"]), str(second["feature_set"])} in ({"DEG", "HVG"}, {"DEG", "HEG"})
+            ):
+                return None
     elif strategy_changed:
         if metric_changes["population"] or metric_changes["space"] or score_changed:
             return None
         factor = "cross_perturbation"
     elif metric_changes["population"]:
+        if spec_a.is_retrieval or spec_b.is_retrieval:
+            return None
         factor = "evaluation_family"
     elif metric_changes["space"] and not score_changed:
         factor = "expression_space"
@@ -361,11 +405,11 @@ def _protocol_aggregate(
         validate="many_to_one",
     )
     finite = selected["score_defined"] & np.isfinite(selected["score"])
-    selected = selected.assign(finite_score=finite)
+    selected = selected.assign(finite_score=finite, clean_score=selected["score"].where(finite))
     fold_scores = (
         selected.groupby(["task", "fold", "protocol_id", "model"], sort=True)
         .agg(
-            score=("score", reduction),
+            score=("clean_score", reduction),
             n_expected=("evaluation_unit", "size"),
             n_finite=("finite_score", "sum"),
         )
@@ -404,42 +448,76 @@ def protocol_rankings(
     coverage_lookup = coverage.set_index(["task", "protocol_id"])
     for (task, protocol, aggregation), group in all_scores.groupby(["task", "protocol_id", "aggregation"], sort=True):
         complete = bool(group["complete"].all())
-        ranking = rank_models(dict(zip(group["model"], group["score"], strict=True)), directions.loc[protocol])
         protocol_coverage = coverage_lookup.loc[(task, protocol)]
+        score_map = dict(zip(group["model"], group["score"], strict=True))
+        all_finite = bool(np.isfinite(group["score"]).all())
         headline = bool(
             aggregation == "mean"
             and complete
+            and all_finite
             and protocol_coverage["minimum_fold_defined_fraction"] >= coverage_threshold
         )
-        for model in sorted(ranking.ranks):
-            ranking_rows.append(
+        if all_finite:
+            ranking = rank_models(score_map, directions.loc[protocol])
+            for model in sorted(ranking.ranks):
+                ranking_rows.append(
+                    {
+                        "task": task,
+                        "protocol_id": protocol,
+                        "aggregation": aggregation,
+                        "model": model,
+                        "score": ranking.scores[model],
+                        "rank": ranking.ranks[model],
+                        "winner": model in ranking.winners,
+                        "winner_credit": 1 / len(ranking.winners) if model in ranking.winners else 0.0,
+                        "complete_model_panel": complete,
+                        "headline_eligible": headline,
+                        "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
+                        "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                    }
+                )
+            winner_rows.append(
                 {
                     "task": task,
                     "protocol_id": protocol,
                     "aggregation": aggregation,
-                    "model": model,
-                    "score": ranking.scores[model],
-                    "rank": ranking.ranks[model],
-                    "winner": model in ranking.winners,
-                    "winner_credit": 1 / len(ranking.winners) if model in ranking.winners else 0.0,
+                    "winners": ";".join(ranking.winners),
+                    "n_winners": len(ranking.winners),
                     "complete_model_panel": complete,
                     "headline_eligible": headline,
-                    "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
                     "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
                 }
             )
-        winner_rows.append(
-            {
-                "task": task,
-                "protocol_id": protocol,
-                "aggregation": aggregation,
-                "winners": ";".join(ranking.winners),
-                "n_winners": len(ranking.winners),
-                "complete_model_panel": complete,
-                "headline_eligible": headline,
-                "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
-            }
-        )
+        else:
+            for model in sorted(score_map):
+                ranking_rows.append(
+                    {
+                        "task": task,
+                        "protocol_id": protocol,
+                        "aggregation": aggregation,
+                        "model": model,
+                        "score": float(score_map[model]),
+                        "rank": np.nan,
+                        "winner": False,
+                        "winner_credit": 0.0,
+                        "complete_model_panel": False,
+                        "headline_eligible": False,
+                        "n_evaluation_units": int(group.loc[group["model"] == model, "n_evaluation_units"].iloc[0]),
+                        "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                    }
+                )
+            winner_rows.append(
+                {
+                    "task": task,
+                    "protocol_id": protocol,
+                    "aggregation": aggregation,
+                    "winners": "",
+                    "n_winners": 0,
+                    "complete_model_panel": False,
+                    "headline_eligible": False,
+                    "minimum_fold_defined_fraction": protocol_coverage["minimum_fold_defined_fraction"],
+                }
+            )
     rankings = pd.DataFrame(ranking_rows)
     winners = pd.DataFrame(winner_rows)
     shares = (
@@ -635,6 +713,13 @@ def aggregation_comparisons(rankings: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     return pd.DataFrame(rows), pd.DataFrame(rank_rows)
 
 
+def _concat_nonempty(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
+    nonempty = [frame for frame in frames if not frame.empty]
+    if not nonempty:
+        return frames[0].copy()
+    return pd.concat(nonempty, ignore_index=True, sort=False)
+
+
 def summarize_comparisons(
     pairs: pd.DataFrame,
     aggregation_pairs: pd.DataFrame,
@@ -656,7 +741,7 @@ def summarize_comparisons(
     )
     task_summary["task_label"] = task_summary["task"].map(TASK_LABELS)
 
-    factor_rows = pd.concat([eligible[eligible["factor"].ne("")], aggregation_pairs], ignore_index=True, sort=False)
+    factor_rows = _concat_nonempty([eligible[eligible["factor"].ne("")], aggregation_pairs])
     factor_summary = (
         factor_rows.groupby(["task", "factor"], sort=True)
         .agg(
@@ -780,10 +865,8 @@ def analyse(
     )
     aggregation_pairs, aggregation_ranks = aggregation_comparisons(rankings)
     task_summary, factor_summary, concrete_summary = summarize_comparisons(pairs, aggregation_pairs)
-    factor_pairs = pd.concat(
-        [pairs[pairs["factor"].fillna("").ne("")], aggregation_pairs], ignore_index=True, sort=False
-    )
-    all_pair_ranks = pd.concat([pair_ranks, aggregation_ranks], ignore_index=True, sort=False)
+    factor_pairs = _concat_nonempty([pairs[pairs["factor"].fillna("").ne("")], aggregation_pairs])
+    all_pair_ranks = _concat_nonempty([pair_ranks, aggregation_ranks])
     selected_examples = None
     if examples_path is not None:
         selected_examples = json.loads(examples_path.read_text())["examples"]

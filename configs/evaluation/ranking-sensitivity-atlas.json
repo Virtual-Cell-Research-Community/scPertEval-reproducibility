@@ -4,21 +4,21 @@
   "status": "frozen-with-post-hoc-scope-extension-and-atlas-update",
   "evaluation_engine": {
     "package": "scperteval",
-    "revision": "774e6001b09f889905c353a8fd4022a36482eb80"
+    "revision": "be21d38fdf186bf735ee3f2f72cd42f6bb12808e"
   },
   "protocol_universe": {
     "eligibility_config": "configs/evaluation/atlas-protocol-eligibility.json",
     "eligible_families": "configs/evaluation/atlas-protocol-eligibility.csv",
-    "eligible_families_sha256": "fdf58408fbffd182cea8e11583ce6337324eb2a39bc3a2f03df3dfbe89cccd97",
+    "eligible_families_sha256": "27d781ac4b53464f50fadcd81d814b24e93f0d119af2913e1c7abb4ce504fe4b",
     "task_manifest": "configs/evaluation/atlas-task-protocol-manifest.csv",
-    "task_manifest_sha256": "79c0779957cb1a65a08571f53c005eccbaab62da9236d2f1da637fc16f522056",
-    "n_families": 115,
+    "task_manifest_sha256": "0b832131b5c6a5926a5ff8d110d62a5560bb3eccd119c01350fd0c16ceba4a07",
+    "n_families": 122,
     "vote_weighting": "equal",
     "literature_frequency_used_only_for_eligibility": true,
     "n_protocols_by_task": {
-      "essential_perturbation_generalization": 115,
-      "genetic_context_transfer": 115,
-      "chemical_context_transfer": 104
+      "essential_perturbation_generalization": 122,
+      "genetic_context_transfer": 122,
+      "chemical_context_transfer": 111
     }
   },
   "tasks": [

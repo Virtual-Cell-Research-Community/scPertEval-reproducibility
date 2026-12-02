@@ -24,7 +24,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .cross_perturbation import decompose
+
 CONFIG_PATH = Path("configs/evaluation/atlas-protocol-eligibility.json")
+RETRIEVAL_GROUPS = frozenset({"identity_matching", "perturbation_discrimination"})
+CLASSIFIER_METRICS = frozenset(
+    {
+        "auroc",
+        "auprc",
+        "average-precision",
+        "deg-identification-auprc",
+        "f1",
+        "macro-f1",
+        "deg-set-precision",
+        "class-precision",
+        "class-recall",
+        "deg-set-intersection",
+    }
+)
+TRANSLATION_INVARIANT_DISTANCES = frozenset({"MAE", "squared-error"})
 
 
 @dataclass(frozen=True)
@@ -87,7 +105,201 @@ def operational_identity(row: Mapping[str, str], config: Mapping[str, Any]) -> d
     derived = dict(row)
     derived["metric_family"] = canonical_metric(row, config)
     derived["target_operation"] = target_operation(row, config)
+    group = str(row.get("cross_perturbation_group", ""))
+    comp_axis = str(row.get("comparison_axis", ""))
+    default_axis = (
+        "across_conditions"
+        if group
+        else (
+            "across_cells_and_features_per_condition"
+            if row.get("population") == "SC"
+            else "across_features_per_condition"
+        )
+    )
+    if not group and comp_axis and comp_axis != default_axis:
+        group = "pooled_response" if comp_axis == "across_conditions_and_features" else f"axis:{comp_axis}"
+    derived["cross_perturbation_group"] = group
     return {field: derived.get(field, "") for field in config["identity"]["fields"]}
+
+
+def _is_translation_invariant_pbulk(metric_family: str, cross_perturbation_group: str) -> bool:
+    """Whether subtracting a shared fold control centroid cancels identically in ``(P - c) - (G - c)``."""
+    if cross_perturbation_group not in {"", *RETRIEVAL_GROUPS}:
+        return False
+    try:
+        return decompose(metric_family).score_function in TRANSLATION_INVARIANT_DISTANCES
+    except ValueError:
+        return False
+
+
+def canonicalize_operational_identity(identity: Mapping[str, str], config: Mapping[str, Any]) -> dict[str, str]:
+    """Normalize operationally equivalent taxonomy encodings onto one canonical identity."""
+    canonical = {field: str(identity.get(field, "")) for field in config["identity"]["fields"]}
+    if canonical["weight_reference"] == "perturbation-versus-rest":
+        canonical["weight_reference"] = "pert-rest"
+    if (
+        canonical["weight_source"] == "DE_statistic"
+        and canonical["weight_reference"] == "pert-rest"
+        and canonical["metric_family"] in {"squared-error", "r2"}
+        and canonical["weight_transform"]
+        in {
+            "absolute t-score; min-max normalize; square; sum-normalize",
+            "abs-minmax-square",
+        }
+    ):
+        canonical["weight_transform"] = "abs-minmax-square-sum-normalize"
+
+    if canonical["population"] == "DE":
+        canonical["centering"] = "uncentered"
+        canonical["reference_population"] = "control"
+    elif (
+        canonical["population"] == "PBULK"
+        and canonical["centering"] == "control-centered"
+        and _is_translation_invariant_pbulk(canonical["metric_family"], canonical["cross_perturbation_group"])
+    ):
+        canonical["centering"] = "uncentered"
+        canonical["reference_population"] = "none"
+    elif canonical["centering"] == "uncentered":
+        canonical["reference_population"] = "none"
+
+    if canonical["feature_set"] == "All" and canonical["target_operation"] == "force_include_target":
+        canonical["target_operation"] = "no_target_operation"
+
+    if canonical["feature_set"] == "HVG" and canonical["feature_k_bin"] == "":
+        canonical["feature_k_bin"] = ">1000"
+    elif canonical["feature_set"] == "HEG" and canonical["feature_k_bin"] == "":
+        canonical["feature_k_bin"] = "251-1000"
+
+    if (
+        canonical["cross_perturbation_group"] in {"", *RETRIEVAL_GROUPS}
+        and canonical["evaluation_sampling"] == "other"
+    ):
+        canonical["evaluation_sampling"] = ""
+
+    if canonical["feature_universe_set"] in {"All", "HVG"}:
+        canonical["feature_universe_set"] = ""
+        canonical["feature_universe_k"] = ""
+        canonical["feature_universe_ranking"] = ""
+
+    if (
+        canonical["feature_set"] == "DEG"
+        and canonical["feature_k_bin"] != ""
+        and canonical["feature_ranking_basis"] in {"", "other"}
+    ):
+        canonical["feature_ranking_basis"] = "effect"
+
+    if (
+        canonical["population"] == "DE"
+        and canonical["metric_family"] == "set-overlap-at-truth-size"
+        and canonical["feature_set"] == "DEG"
+        and canonical["feature_k_bin"] == ""
+    ):
+        canonical["feature_k_bin"] = "truth-set-sized"
+        if canonical["feature_ranking_basis"] in {"", "other"}:
+            canonical["feature_ranking_basis"] = "effect"
+
+    if (
+        canonical["population"] == "DE"
+        and canonical["metric_family"] in CLASSIFIER_METRICS
+        and canonical["feature_set"] == "DEG"
+        and canonical["feature_k_bin"] == ""
+    ):
+        canonical["feature_set"] = "All"
+        canonical["feature_ranking_basis"] = ""
+        canonical["feature_k_bin"] = ""
+
+    if (
+        canonical["feature_set"] == "DEG"
+        and canonical["feature_k_bin"] == ""
+        and canonical["feature_ranking_basis"] in {"", "other", "effect"}
+    ):
+        canonical["feature_ranking_basis"] = "significance"
+
+    if (
+        canonical["population"] == "DE"
+        and canonical["metric_family"] == "topk-overlap"
+        and canonical["feature_set"] == "All"
+        and canonical["feature_k_bin"] == ""
+    ):
+        canonical["feature_set"] = "DEG"
+        canonical["feature_ranking_basis"] = "effect"
+        canonical["feature_k_bin"] = "51-250"
+
+    return canonical
+
+
+def _family_id_for_identity(identity: Mapping[str, str]) -> str:
+    digest = hashlib.sha256(json.dumps(dict(identity), sort_keys=True).encode()).hexdigest()[:12]
+    return f"atlas-{digest}"
+
+
+def canonicalize_families(families: Iterable[Family], config: Mapping[str, Any]) -> list[Family]:
+    """Merge families whose compiled operational execution is identical."""
+    grouped: defaultdict[tuple[tuple[str, str], ...], list[Mapping[str, str]]] = defaultdict(list)
+    identities: dict[tuple[tuple[str, str], ...], dict[str, str]] = {}
+    for family in families:
+        canonical = canonicalize_operational_identity(family.identity, config)
+        key = tuple(canonical.items())
+        grouped[key].extend(family.rows)
+        identities[key] = canonical
+
+    merged = [
+        Family(family_id=_family_id_for_identity(identities[key]), identity=identities[key], rows=tuple(rows))
+        for key, rows in grouped.items()
+    ]
+    return sorted(merged, key=lambda family: family.family_id)
+
+
+def canonicalize_scope_records(
+    records: Iterable[Mapping[str, Any]],
+    config: Mapping[str, Any],
+) -> list[dict[str, str | int]]:
+    """Canonicalize and merge pre-grouped scope-audit family records deterministically."""
+    grouped: defaultdict[tuple[tuple[str, str], ...], list[Mapping[str, Any]]] = defaultdict(list)
+    identities: dict[tuple[tuple[str, str], ...], dict[str, str]] = {}
+    for record in records:
+        canonical = canonicalize_operational_identity(record, config)
+        key = tuple(canonical.items())
+        grouped[key].append(record)
+        identities[key] = canonical
+
+    parameters = config["canonical_parameters"]
+    merged_records: list[dict[str, str | int]] = []
+    for key, items in grouped.items():
+        identity = identities[key]
+        family_id = _family_id_for_identity(identity)
+        work_ids = sorted({w for item in items for w in str(item["work_ids"]).split(";") if w})
+        protocol_ids = sorted({p for item in items for p in str(item["protocol_ids"]).split(";") if p})
+        raw_policies = sorted({p for item in items for p in str(item["raw_target_policies"]).split(";") if p})
+        reported_de = sorted({m for item in items for item_m in [str(item["de_methods_reported"]).split(";")] for m in item_m if m})
+        synthetic = Family(family_id=family_id, identity=identity, rows=())
+        actionable_de = set(reported_de) - {"other", "unspecified"}
+        postponed_de = set(config["de_method_policy"]["postponed_methods"])
+        decision, reason = scope_decision(synthetic, config)
+        if decision == "included" and actionable_de and actionable_de <= postponed_de:
+            decision, reason = "excluded", "de_method_postponed"
+        extensions = required_extensions(synthetic) if decision == "included" else ()
+        canonical_k = parameters.get("feature_k_by_feature_set", {}).get(
+            identity["feature_set"],
+            parameters["feature_k_by_bin"].get(identity["feature_k_bin"], "review"),
+        )
+        out: dict[str, str | int] = {
+            "family_id": family_id,
+            "scope_decision": decision,
+            "exclusion_reason": reason,
+            "independent_work_count": len(work_ids),
+            "work_ids": ";".join(work_ids),
+            "protocol_ids": ";".join(protocol_ids),
+            "raw_target_policies": ";".join(raw_policies),
+            "de_methods_reported": ";".join(reported_de or ["unspecified"]),
+            "required_extensions": ";".join(extensions),
+            "implementation_status": implementation_status(extensions) if extensions else "not_in_scope",
+            "applicable_tasks": ";".join(task_applicability(synthetic, config)) if decision == "included" else "",
+        }
+        out.update(identity)
+        out["canonical_feature_k"] = str(canonical_k)
+        merged_records.append(out)
+    return sorted(merged_records, key=lambda item: str(item["family_id"]))
 
 
 def group_families(rows: Iterable[Mapping[str, str]], config: Mapping[str, Any]) -> list[Family]:
@@ -102,8 +314,7 @@ def group_families(rows: Iterable[Mapping[str, str]], config: Mapping[str, Any])
     families = []
     for key, family_rows in grouped.items():
         identity = identities[key]
-        digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:12]
-        families.append(Family(family_id=f"atlas-{digest}", identity=identity, rows=tuple(family_rows)))
+        families.append(Family(family_id=_family_id_for_identity(identity), identity=identity, rows=tuple(family_rows)))
     return sorted(families, key=lambda family: family.family_id)
 
 
@@ -118,6 +329,8 @@ def scope_decision(family: Family, config: Mapping[str, Any]) -> tuple[str, str]
         return "excluded", groups["excluded"].get(group, groups["unlisted_reason"])
     allowed_feature_sets += groups.get("additional_feature_sets", {}).get(group, [])
     if identity["feature_set"] not in allowed_feature_sets:
+        return "excluded", "feature_set_out_of_scope"
+    if identity.get("feature_universe_set", "") not in {"", "All", "HVG"}:
         return "excluded", "feature_set_out_of_scope"
     if identity["centering"] not in scope["allowed_centering"]:
         return "excluded", "centering_out_of_scope"
@@ -167,7 +380,7 @@ def required_extensions(family: Family) -> tuple[str, ...]:
         extensions.add("subset_then_pca")
 
     metric = identity["metric_family"]
-    if identity["cross_perturbation_group"] == "identity_matching":
+    if identity["cross_perturbation_group"] in RETRIEVAL_GROUPS:
         extensions.add(f"dataset_retrieval_metric:{metric}")
         if identity["feature_set"] == "Other":
             extensions.add("dataset_union_panel")
@@ -175,6 +388,7 @@ def required_extensions(family: Family) -> tuple[str, ...]:
         "MAE",
         "clipped-r2",
         "cosine",
+        "direction-concordance",
         "explained-variance",
         "spearman",
         "squared-pearson",
@@ -465,7 +679,11 @@ def build_audit(
     validate_input(rows, config)
 
     threshold = config["atlas"]["minimum_independent_works"]
-    families = [family for family in group_families(rows, config) if len(family.work_ids) >= threshold]
+    families = [
+        family
+        for family in canonicalize_families(group_families(rows, config), config)
+        if len(family.work_ids) >= threshold
+    ]
     all_records = [family_record(family, config) for family in families]
     eligible_records = [record for record in all_records if record["scope_decision"] == "included"]
     included_family_ids = {str(record["family_id"]) for record in eligible_records}

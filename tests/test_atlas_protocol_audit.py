@@ -136,10 +136,12 @@ def test_task_manifest_expands_applicability_without_duplicate_votes() -> None:
 
 
 def test_scope_admits_retrieval_and_keeps_other_cross_perturbation_groups_excluded() -> None:
+    from analyses.ranking_sensitivity.atlas_protocol_audit import canonicalize_families
+
     retrieval = group_families(
         [
             row(
-                cross_perturbation_group="identity_matching",
+                cross_perturbation_group="perturbation_discrimination",
                 wide_display_family="transposed-retrieval-rank-MAE",
                 centering="control-centered",
                 reference_population="control",
@@ -152,7 +154,7 @@ def test_scope_admits_retrieval_and_keeps_other_cross_perturbation_groups_exclud
     union_panel = group_families(
         [
             row(
-                cross_perturbation_group="identity_matching",
+                cross_perturbation_group="perturbation_discrimination",
                 feature_set="Other",
                 wide_display_family="retrieval-rank-rmse",
             )
@@ -163,8 +165,48 @@ def test_scope_admits_retrieval_and_keeps_other_cross_perturbation_groups_exclud
 
     direct_other = group_families([row(feature_set="Other")], CONFIG)[0]
     assert scope_decision(direct_other, CONFIG) == ("excluded", "feature_set_out_of_scope")
+    curated_universe = group_families(
+        [row(feature_set="DEG", feature_k_bin="1-50", feature_universe_set="Curated", feature_universe_k="977")],
+        CONFIG,
+    )[0]
+    assert scope_decision(curated_universe, CONFIG) == ("excluded", "feature_set_out_of_scope")
 
     effect = group_families([row(cross_perturbation_group="effect_size")], CONFIG)[0]
     assert scope_decision(effect, CONFIG) == ("excluded", "cross_perturbation_effect_size_out_of_scope")
-    pooled = group_families([row(cross_perturbation_group="pooled_response", population="DE")], CONFIG)[0]
+    pooled = group_families(
+        [row(comparison_axis="across_conditions_and_features", population="DE")],
+        CONFIG,
+    )[0]
     assert scope_decision(pooled, CONFIG) == ("excluded", "pooled_response_out_of_scope")
+
+    # Pre-threshold canonicalization merges translation-invariant L1/L2 centering variants and
+    # All + force_include_target before counting independent works.
+    merged = canonicalize_families(
+        group_families(
+            [
+                row(
+                    protocol_id="p1",
+                    work_id="w1",
+                    wide_display_family="MAE",
+                    centering="uncentered",
+                    reference_population="none",
+                    target_gene_policy="force_include_target",
+                ),
+                row(
+                    protocol_id="p2",
+                    work_id="w2",
+                    wide_display_family="MAE",
+                    centering="control-centered",
+                    reference_population="control",
+                    target_gene_policy="ordinary",
+                ),
+            ],
+            CONFIG,
+        ),
+        CONFIG,
+    )
+    assert len(merged) == 1
+    assert merged[0].work_ids == ("w1", "w2")
+    assert merged[0].identity["centering"] == "uncentered"
+    assert merged[0].identity["reference_population"] == "none"
+    assert merged[0].identity["target_operation"] == "no_target_operation"

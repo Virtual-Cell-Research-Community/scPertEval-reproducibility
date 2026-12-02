@@ -34,6 +34,23 @@ def test_rank_models_uses_average_ranks_and_fractional_winner_sets() -> None:
     ranking = rank_models({"a": 0.8, "b": 0.8, "c": 0.2}, "higher")
     assert ranking.ranks == {"a": 1.5, "b": 1.5, "c": 3.0}
     assert ranking.winners == ("a", "b")
+    near_tie = rank_models({"a": 1.0, "b": 1.0 + 1e-16, "c": 0.5}, "higher")
+    assert near_tie.ranks == {"a": 1.5, "b": 1.5, "c": 3.0}
+    assert near_tie.winners == ("a", "b")
+
+
+def test_factor_pair_excludes_confounded_deg_and_classifier_panel_contrasts() -> None:
+    # Changing both DEG ranking rule and k is a double change, not a single-factor contrast.
+    deg_50_sig = family(feature_set="DEG", feature_ranking_basis="significance", canonical_feature_k="50")
+    deg_100_eff = family(feature_set="DEG", feature_ranking_basis="effect", canonical_feature_k="100")
+    assert factor_for_pair(deg_50_sig, deg_100_eff) is None
+    deg_50_eff = family(feature_set="DEG", feature_ranking_basis="effect", canonical_feature_k="50")
+    assert factor_for_pair(deg_50_sig, deg_50_eff)[0] == "feature_panel"
+
+    # DE classifiers on HVG (2000-gene background) vs thresholded DEG (positive-class label on All) are confounded.
+    auroc_hvg = family(population="DE", metric_family="auroc", feature_set="HVG", canonical_feature_k="2000")
+    auroc_deg = family(population="DE", metric_family="auroc", feature_set="DEG", canonical_feature_k="all")
+    assert factor_for_pair(auroc_hvg, auroc_deg) is None
 
 
 def test_compare_rankings_counts_strict_pairwise_reversals() -> None:

@@ -242,19 +242,25 @@ def test_cross_perturbation_decomposition_pairs_retrieval_with_the_same_direct_d
     assert decompose("retrieval-rank-cosine").distance == "cosine"
 
 
-def test_universe_contains_exactly_thirteen_dataset_wide_retrieval_protocols():
+def test_universe_contains_exactly_fourteen_dataset_wide_retrieval_protocols():
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    assert len(protocols) == 115
+    assert len(protocols) == 124
     retrieval = {name: protocol for name, protocol in protocols.items() if protocol.group == "atlas-retrieval"}
-    assert len(retrieval) == 13
+    assert len(retrieval) == 14
     assert all(protocol.scope == "dataset" and protocol.better == "lower" for protocol in retrieval.values())
     # Stacking every perturbation into one matrix requires one shared gene axis.
     assert all(not protocol.space.per_pert for protocol in retrieval.values())
     families = load_eligible_families().set_index("family_id")
-    assert set(families.loc[list(retrieval), "cross_perturbation_group"]) == {"identity_matching"}
+    assert set(families.loc[list(retrieval), "cross_perturbation_group"]) == {"perturbation_discrimination"}
     assert set(families.drop(index=list(retrieval))["cross_perturbation_group"]) == {""}
     exclusion = sorted(name for name, p in retrieval.items() if p.metric.keywords["exclude_query_target"])
-    assert exclusion == ["atlas-2715e9a4439c", "atlas-b94b1c70ad98", "atlas-d81fdc541750", "atlas-e1e926ba033b"]
+    assert exclusion == [
+        "atlas-206b03e5292c",
+        "atlas-57c44460c94f",
+        "atlas-c4166e2afe1f",
+        "atlas-e030a20cff9d",
+        "atlas-e162cc36646b",
+    ]
     # Panel exclusion maps the query target onto the panel; the full-axis family keeps the original path.
     for name in exclusion:
         keywords = retrieval[name].metric.keywords
@@ -304,7 +310,7 @@ def _synthetic_fold(seed: int = 5) -> tuple[ad.AnnData, ad.AnnData]:
 def test_end_to_end_mse_protocol_equals_scperteval_transpose_rank():
     truth, prediction = _synthetic_fold()
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    ours = protocols["atlas-fbb25436e8b0"]  # transposed MSE, control-centred, all genes
+    ours = protocols["atlas-b8e6e17b332d"]  # transposed MSE, all genes (translation-invariant)
     reference = Protocol(
         "reference-transpose-rank",
         partial(metrics.rank_retrieval, transpose=True),

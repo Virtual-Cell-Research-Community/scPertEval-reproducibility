@@ -120,6 +120,23 @@ def has_target_gene(group: str | None) -> bool:
 
 RAW_MATRIX_SLOTS = 7
 """Number of ``__``-separated base slots in an Atlas ``matrix_column`` before any metric suffix."""
+TARGET_NOT_APPLICABLE = "target-not_applicable"
+
+
+def normalize_column_for_group(column: str, group: str | None = None) -> str:
+    """Collapse ``target_gene_policy`` to ``target-not_applicable`` on non-genetic tasks."""
+
+    if has_target_gene(group):
+        return column
+    parts = column.split("__")
+    if len(parts) < RAW_MATRIX_SLOTS:
+        return column
+    parts[4] = TARGET_NOT_APPLICABLE
+    return "__".join(parts)
+
+
+def _normalized_papers(group: str, papers: Mapping[str, Iterable[str]]) -> dict[str, set[str]]:
+    return {work: {normalize_column_for_group(col, group) for col in cols} for work, cols in papers.items()}
 
 
 def choice_parts(column: str, group: str | None = None) -> tuple[str, ...]:
@@ -141,7 +158,7 @@ def protocol_prefix(column: str, level: int, group: str | None = None) -> str:
     """Protocol identity using the first ``level`` axes; the last level is the full column."""
 
     if level >= len(AXES):
-        return column
+        return normalize_column_for_group(column, group)
     return "__".join(choice_parts(column, group)[:level])
 
 
@@ -155,7 +172,7 @@ def papers_by_task(atlas: AtlasInputs, by_dataset: bool = False) -> dict[str, di
         if task is None:
             continue
         key = f"{task} | {context['dataset']}" if by_dataset else task
-        groups[key][context["work_id"]].add(column[context["protocol_id"]])
+        groups[key][context["work_id"]].add(normalize_column_for_group(column[context["protocol_id"]], task))
     return {k: dict(v) for k, v in groups.items()}
 
 
@@ -199,8 +216,9 @@ def pair_sharing_within(
 
     records = []
     for group, papers in groups.items():
+        normalized = _normalized_papers(group, papers)
         values: dict[str, dict[str, set[str]]] = defaultdict(dict)
-        for work, cols in papers.items():
+        for work, cols in normalized.items():
             values[attribute.get(work, "")][work] = cols
         for value, subset in sorted(values.items()):
             records.append({"group": group, name: value, "papers": len(subset), "pair_sharing": pair_sharing(subset)})
@@ -271,23 +289,25 @@ def rank_frequency(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame
 
     frames = []
     for group, papers in groups.items():
-        usage = protocol_usage(papers)
-        frames.append(usage.assign(group=group, paper_fraction=usage["papers"] / len(papers)))
+        normalized = _normalized_papers(group, papers)
+        usage = protocol_usage(normalized)
+        frames.append(usage.assign(group=group, paper_fraction=usage["papers"] / len(normalized)))
     return pd.concat(frames, ignore_index=True)[["group", "rank", "protocol", "papers", "paper_fraction"]]
 
 
 def task_summary(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
     records = []
     for group, papers in groups.items():
-        usage = protocol_usage(papers)
+        normalized = _normalized_papers(group, papers)
+        usage = protocol_usage(normalized)
         records.append(
             {
                 "group": group,
-                "papers": len(papers),
+                "papers": len(normalized),
                 "protocols": len(usage),
                 "single_paper_protocol_fraction": (usage["papers"] == 1).mean(),
-                "most_common_protocol_paper_fraction": usage["papers"].iloc[0] / len(papers),
-                "pair_sharing": pair_sharing(papers),
+                "most_common_protocol_paper_fraction": usage["papers"].iloc[0] / len(normalized),
+                "pair_sharing": pair_sharing(normalized),
             }
         )
     return pd.DataFrame.from_records(records).sort_values("papers", ascending=False, ignore_index=True)
@@ -349,7 +369,7 @@ def taxonomy_choice_agreement(atlas: AtlasInputs, groups: Mapping[str, Mapping[s
             ("pop", pop),
             ("eff", eff),
             ("met", met),
-            ("full", papers),
+            ("full", _normalized_papers(group, papers)),
         ]:
             records.append(
                 {
