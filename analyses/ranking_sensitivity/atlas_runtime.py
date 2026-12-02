@@ -59,9 +59,9 @@ def _guarded_explained_variance(gt, prediction, ctx) -> float:
     return float(metrics.explained_variance(gt, prediction, ctx))
 
 
-_guarded_r2._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
-_guarded_clipped_r2._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
-_guarded_explained_variance._scperteval_scale = ("higher", 1.0)  # type: ignore[attr-defined]
+_guarded_r2._scperteval_metric = metrics.r2._scperteval_metric  # type: ignore[attr-defined]
+_guarded_clipped_r2._scperteval_metric = metrics.clipped_r2._scperteval_metric  # type: ignore[attr-defined]
+_guarded_explained_variance._scperteval_metric = metrics.explained_variance._scperteval_metric  # type: ignore[attr-defined]
 
 PROFILE_METRICS = {
     "MAE": metrics.mae,
