@@ -30,11 +30,14 @@ from models.scdisinfact.context_config import (
 from models.scdisinfact.joint_patch import apply_joint_condition_mmd_patch
 from models.state.context_config import model_conditions, observed_population_sizes
 from workflows.predictions import build_prediction_manifest
+from workflows.preparation_utils import file_checksum
 from workflows.run_contract import (
+    RunHandle,
     begin_run,
     complete_run,
     repository_revision,
     resume_incomplete_run,
+    run_directory,
 )
 
 ROOT = REPOSITORY_ROOT
@@ -263,6 +266,164 @@ def _postprocess_existing(
     print(f"finalized existing predictions at {prediction_path}")
 
 
+def _predict_from_checkpoint(
+    args: argparse.Namespace,
+    *,
+    split: dict,
+    fold_id: str,
+    test_context: str,
+    counts_path: Path,
+    truth_path: Path,
+    counts_manifest: Path,
+    truth_manifest: Path,
+) -> None:
+    """Recompute counterfactual populations and panel-scaled predictions from an unchanged checkpoint."""
+    import scDisInFact
+
+    directory = run_directory(
+        args.runs_root,
+        experiment=args.dataset,
+        model="scdisinfact",
+        fold=fold_id,
+        seed=args.seed,
+    )
+    resolved_path = directory / "resolved-run.json"
+    checkpoint_path = directory / "checkpoints" / "model.pt"
+    metrics_path = directory / "checkpoints" / "training-losses.npz"
+    for required in (resolved_path, checkpoint_path, metrics_path):
+        if not required.is_file():
+            raise FileNotFoundError(f"missing checkpoint/provenance artifact: {required}")
+
+    resolved = json.loads(resolved_path.read_text())
+    expected_inputs = {
+        "native_counts_manifest": file_checksum(counts_manifest),
+        "evaluation_view_manifest": file_checksum(truth_manifest),
+        "split_manifest": file_checksum(args.split_manifest),
+    }
+    for key, expected_sha in expected_inputs.items():
+        observed_sha = resolved.get("inputs", {}).get(key, {}).get("sha256")
+        if observed_sha != expected_sha:
+            raise ValueError(
+                f"cannot reuse checkpoint for {fold_id}: {key} sha256 changed ({observed_sha} != {expected_sha})"
+            )
+
+    apply_joint_condition_mmd_patch()
+    full_counts = ad.read_h5ad(counts_path)
+    population_sizes = (
+        None
+        if args.prediction_population_size is not None
+        else observed_population_sizes(
+            full_counts,
+            split,
+            args.fold,
+            perturbation_key=args.perturbation_key,
+            context_key=args.context_key,
+        )
+    )
+    training = select_scdisinfact_training_data(
+        full_counts,
+        split,
+        args.fold,
+        perturbation_key=args.perturbation_key,
+        context_key=args.context_key,
+    )
+    controls = select_heldout_controls_by_condition(
+        full_counts,
+        split,
+        args.fold,
+        perturbation_key=args.perturbation_key,
+        context_key=args.context_key,
+        population_size=args.prediction_population_size,
+        population_sizes=population_sizes,
+        seed=args.seed,
+    )
+    data_dict = scDisInFact.create_scdisinfact_dataset(
+        training.X,
+        training.obs.copy(),
+        condition_key=[args.perturbation_key],
+        batch_key=args.context_key,
+        batch_cond_key=args.context_key,
+    )
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    constructor_params = {key: value for key, value in MODEL_PARAMS.items() if key != "reconstruction_loss"}
+    model = scDisInFact.scdisinfact(
+        data_dict=data_dict,
+        batch_size=args.batch_size,
+        seed=args.seed,
+        device=device,
+        **constructor_params,
+    )
+    saved = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    state_dict = saved["state_dict"] if isinstance(saved, Mapping) and "state_dict" in saved else saved
+    model.load_state_dict(state_dict)
+
+    native_predictions = _predict_native_counts(
+        model,
+        controls,
+        model_conditions(split, capability="population"),
+        perturbation_key=args.perturbation_key,
+        context_key=args.context_key,
+    )
+    panel_totals = _load_heldout_panel_totals(
+        truth_path,
+        controls,
+        perturbation_key=args.perturbation_key,
+        context_key=args.context_key,
+    )
+    scaled_predictions = scale_predictions_to_panel_log1p(native_predictions, panel_totals)
+    predictions = build_prediction_adata(
+        scaled_predictions,
+        full_counts.var,
+        test_context=test_context,
+        population_size=args.prediction_population_size,
+        population_sizes=population_sizes,
+        controls=controls,
+        panel_target_sums=panel_totals,
+    )
+    prediction_path = directory / "predictions" / "predictions.h5ad"
+    prediction_path.parent.mkdir(parents=True, exist_ok=True)
+    predictions.write_h5ad(prediction_path, compression="gzip")
+
+    resolved.setdefault("configuration", {})["output_scaling"] = "heldout-control-panel-library-fraction-log1p"
+    resolved["postprocessed_at_revision"] = repository_revision(ROOT)
+    resolved_path.write_text(json.dumps(resolved, indent=2, sort_keys=True) + "\n")
+    handle = RunHandle(
+        directory=directory,
+        resolved_sha256=file_checksum(resolved_path),
+        skipped=False,
+    )
+    prediction_manifest = build_prediction_manifest(
+        prediction_path=prediction_path,
+        truth_path=truth_path,
+        dataset_manifest_path=truth_manifest,
+        split_manifest_path=args.split_manifest,
+        capability="population",
+        model_id="scdisinfact",
+        implementation_revision=IMPLEMENTATION_REVISION,
+        adapter_revision=repository_revision(ROOT),
+        fold=args.fold,
+        seed=args.seed,
+        environment="models/pixi.lock#scdisinfact",
+        command=" ".join([sys.executable, *sys.argv]),
+        minimum_cells_per_condition=50,
+        expression_space="log1p_expression",
+        evaluation_transform="identity",
+    )
+    prediction_manifest_path = prediction_path.with_suffix(".manifest.json")
+    prediction_manifest_path.write_text(json.dumps(prediction_manifest, indent=2) + "\n")
+    complete_run(
+        handle,
+        {
+            "checkpoint": checkpoint_path,
+            "metrics": metrics_path,
+            "prediction": prediction_path,
+            "prediction_manifest": prediction_manifest_path,
+        },
+        precomputed_checksums={"prediction": prediction_manifest["artifact"]["sha256"]},
+    )
+    print(f"recomputed {predictions.shape} predictions from checkpoint at {prediction_path}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True)
@@ -285,6 +446,11 @@ def main() -> None:
         "--postprocess-existing",
         action="store_true",
         help="validate and finalize existing checkpoint/predictions without training",
+    )
+    parser.add_argument(
+        "--predict-from-checkpoint",
+        action="store_true",
+        help="reload a checksum-matched checkpoint and recompute per-condition panel-scaled predictions",
     )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
@@ -317,6 +483,18 @@ def main() -> None:
         if not required.is_file():
             raise FileNotFoundError(required)
 
+    if args.predict_from_checkpoint:
+        _predict_from_checkpoint(
+            args,
+            split=split,
+            fold_id=fold_id,
+            test_context=test_context,
+            counts_path=counts_path,
+            truth_path=truth_path,
+            counts_manifest=counts_manifest,
+            truth_manifest=truth_manifest,
+        )
+        return
     if args.postprocess_existing:
         _postprocess_existing(
             args,
