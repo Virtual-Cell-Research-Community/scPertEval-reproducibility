@@ -40,7 +40,10 @@ decoder_layers = [32, 128]
 alpha = 0.0001
 beta = 10.0
 use_mmd = true
+train_frac = 0.9
+early_patience = 201
 early_stopping = false
+development_pool_usage = "adapter passes all training-context cells plus held-out-context controls; trvaep Trainer retains scArchon's native train_frac = 0.9 random 90/10 internal split (90% gradient updates, 10% logged validation metrics without early stopping or checkpoint selection)"
 hyperparameter_policy = "scArchon configuration; no dataset-specific tuning"
 
 [resources]
