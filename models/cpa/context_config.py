@@ -9,7 +9,7 @@ import pandas as pd
 from models.state.context_config import (
     model_conditions,
     observed_population_sizes,
-    sample_heldout_controls,
+    sample_heldout_controls_by_condition,
     validation_context_pairs,
 )
 
@@ -89,20 +89,20 @@ def build_counterfactual_queries(
     )
     if any(size <= 0 for size in sizes.values()):
         raise ValueError("population sizes must be positive")
-    controls = sample_heldout_controls(
+    controls_by_condition = sample_heldout_controls_by_condition(
         data,
         split,
         fold,
-        max(sizes.values()),
         perturbation_key=perturbation_key,
         context_key=context_key,
+        population_sizes=sizes,
         seed=seed,
     )
 
     queries = []
     for condition in conditions:
         size = sizes[condition]
-        query = controls[:size].copy()
+        query = controls_by_condition[condition].copy()
         query.obs[perturbation_key] = condition
         query.obs[context_key] = test_context
         query.obs["cpa_dose"] = 1.0

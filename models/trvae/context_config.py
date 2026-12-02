@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from models.state.context_config import observed_population_sizes, sample_heldout_controls
+from models.state.context_config import (
+    observed_population_sizes,
+    sample_heldout_controls,
+    sample_heldout_controls_by_condition,
+)
 
 
 def densify_expression(data: ad.AnnData) -> ad.AnnData:
@@ -73,8 +79,9 @@ def select_heldout_controls(
     context_key: str = "context",
     population_size: int | None = None,
     seed: int = 42,
+    condition: str | None = None,
 ) -> ad.AnnData:
-    """Select enough controls for the largest observed held-out population."""
+    """Select held-out controls in random order for one condition or the maximum population size."""
     if population_size is None:
         sizes = observed_population_sizes(
             data,
@@ -83,7 +90,7 @@ def select_heldout_controls(
             perturbation_key=perturbation_key,
             context_key=context_key,
         )
-        population_size = max(sizes.values())
+        population_size = sizes[condition] if condition is not None else max(sizes.values())
     return sample_heldout_controls(
         data,
         split,
@@ -91,6 +98,31 @@ def select_heldout_controls(
         population_size,
         perturbation_key=perturbation_key,
         context_key=context_key,
+        seed=seed,
+        condition=condition,
+    )
+
+
+def select_heldout_controls_by_condition(
+    data: ad.AnnData,
+    split: dict,
+    fold: int,
+    *,
+    perturbation_key: str = "model_perturbation",
+    context_key: str = "context",
+    population_size: int | None = None,
+    population_sizes: Mapping[str, int] | None = None,
+    seed: int = 42,
+) -> dict[str, ad.AnnData]:
+    """Select independent deterministic held-out control samples for every test condition."""
+    return sample_heldout_controls_by_condition(
+        data,
+        split,
+        fold,
+        perturbation_key=perturbation_key,
+        context_key=context_key,
+        population_size=population_size,
+        population_sizes=population_sizes,
         seed=seed,
     )
 

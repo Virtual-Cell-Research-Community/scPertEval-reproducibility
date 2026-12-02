@@ -20,7 +20,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from models.state.context_config import (
     model_conditions,
     observed_population_sizes,
-    sample_heldout_controls,
+    sample_heldout_controls_by_condition,
     validation_context_pairs,
 )
 from models.trvae.context_config import build_prediction_adata
@@ -368,16 +368,15 @@ def main() -> None:
             context_key=args.context_key,
         )
     )
-    controls = sample_heldout_controls(
+    controls_by_condition = sample_heldout_controls_by_condition(
         data,
         split,
         args.fold,
-        max(population_sizes.values()),
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
+        population_sizes=population_sizes,
         seed=args.seed,
     )
-    control_values = np.asarray(_dense(controls.X), dtype=np.float32)
     condition_index = {label: index for index, label in enumerate(conditions)}
     context_index = {label: index for index, label in enumerate(contexts)}
     native_predictions: dict[str, np.ndarray] = {}
@@ -385,12 +384,13 @@ def main() -> None:
     with torch.no_grad():
         for condition in model_conditions(split, capability="population"):
             size = population_sizes[condition]
+            control_values = np.asarray(_dense(controls_by_condition[condition].X), dtype=np.float32)
             perturbations = torch.zeros((size, len(conditions)), dtype=torch.float32, device=device)
             perturbations[:, condition_index[condition]] = 1.0
             covariates = torch.zeros((size, len(contexts)), dtype=torch.float32, device=device)
             covariates[:, context_index[test_context]] = 1.0
             batch = Batch(
-                gene_expression=torch.from_numpy(control_values[:size]).to(device),
+                gene_expression=torch.from_numpy(control_values).to(device),
                 perturbations=perturbations,
                 covariates={args.context_key: covariates},
             )

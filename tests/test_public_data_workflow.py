@@ -14,6 +14,7 @@ import pytest
 import scipy.sparse as sp
 from anndata import AnnData
 
+from models.baselines.context_baselines import main as run_context_baselines_cli
 from models.baselines.context_baselines import predict_context_baselines
 from models.baselines.perturbation_baselines import (
     predict_perturbation_baseline,
@@ -21,6 +22,7 @@ from models.baselines.perturbation_baselines import (
 )
 from models.biolord.context_config import (
     assign_biolord_splits,
+    predict_biolord_populations,
     relabel_biolord_predictions,
     select_heldout_controls,
 )
@@ -61,6 +63,9 @@ from models.scdisinfact.context_config import (
     select_scdisinfact_training_data,
 )
 from models.scdisinfact.context_config import select_heldout_controls as select_scdisinfact_controls
+from models.scdisinfact.context_config import (
+    select_heldout_controls_by_condition as select_scdisinfact_controls_by_condition,
+)
 from models.scdisinfact.joint_patch import choose_present_reference, coerce_reference_id
 from models.scgpt.anndata_compat import register_null_encoding_reader
 from models.sclambda.scalability_patch import (
@@ -73,6 +78,7 @@ from models.state.context_config import (
     observed_population_sizes,
     relabel_context_predictions,
     sample_heldout_controls,
+    sample_heldout_controls_by_condition,
 )
 from models.state.train_predict import prepare_context_dataset as prepare_state_context_dataset
 from models.state.train_predict import prepare_dataset as prepare_state_dataset
@@ -81,6 +87,9 @@ from models.tabicl.split_compat import initialize_with_nonempty_validation
 from models.trvae.context_config import build_prediction_adata as build_trvae_prediction_adata
 from models.trvae.context_config import densify_expression as densify_trvae_expression
 from models.trvae.context_config import select_heldout_controls as select_trvae_controls
+from models.trvae.context_config import (
+    select_heldout_controls_by_condition as select_trvae_controls_by_condition,
+)
 from models.trvae.context_config import select_trvae_training_data
 from models.trvae.scarchon_patch import eligible_mmd_groups
 from models.txpert_public.train_predict import (
@@ -3119,3 +3128,282 @@ def test_kfold_gene_splits_rotates_disjoint_validation_sets_with_unchanged_test_
             assert test_sets[i].isdisjoint(test_sets[j])
     assert len(set.union(*val_sets)) == sum(len(v) for v in val_sets) == 675
     assert sorted(set.union(*test_sets)) == experiment["perturbations"]
+
+
+def test_per_condition_control_sampling_avoids_sorted_prefix_bias_and_condition_cloning() -> None:
+    split = {
+        "perturbations": ["G1", "G2"],
+        "folds": [
+            {
+                "id": "holdout-b",
+                "test_context": "context-b",
+                "train_contexts": ["context-a"],
+            }
+        ],
+    }
+    n_controls = 100
+    rows = []
+    expressions = []
+    for index in range(n_controls):
+        rows.append(
+            {
+                "context": "context-a",
+                "model_perturbation": "control" if index < 20 else ("G1" if index < 60 else "G2"),
+                "cell": f"context-a-cell-{index}",
+            }
+        )
+        expressions.append([float(index), float(index + 1), float(index + 2)])
+    for index in range(n_controls):
+        rows.append(
+            {
+                "context": "context-b",
+                "model_perturbation": "control",
+                "cell": f"context-b-ctrl-{index:03d}",
+            }
+        )
+        expressions.append([float(index), float(index * 2), float(index * 3)])
+    for perturbation, size in [("G1", 20), ("G2", 20)]:
+        for index in range(size):
+            rows.append(
+                {
+                    "context": "context-b",
+                    "model_perturbation": perturbation,
+                    "cell": f"context-b-{perturbation}-{index}",
+                }
+            )
+            expressions.append([10.0, 20.0, 30.0])
+
+    obs = pd.DataFrame(rows).set_index("cell")
+    data = AnnData(
+        X=np.asarray(expressions, dtype=np.float32),
+        obs=obs,
+        var=pd.DataFrame(index=["gene-0", "gene-1", "gene-2"]),
+    )
+
+    by_condition = sample_heldout_controls_by_condition(data, split, 0, seed=42)
+    g1_sources = by_condition["G1"].obs["source_obs_name"].tolist()
+    g2_sources = by_condition["G2"].obs["source_obs_name"].tolist()
+    assert len(set(g1_sources)) == 20
+    assert len(set(g2_sources)) == 20
+    assert g1_sources != g2_sources
+    # Neither sample is sorted nor restricted to the earliest row prefix.
+    assert g1_sources != sorted(g1_sources)
+    assert max(int(name.rsplit("-", 1)[-1]) for name in g1_sources) >= 50
+    assert max(int(name.rsplit("-", 1)[-1]) for name in g2_sources) >= 50
+
+    cpa_queries = build_counterfactual_queries(data, split, 0, seed=42)
+    cpa_g1 = cpa_queries.obs.loc[cpa_queries.obs["perturbation"] == "context-b::G1", "source_obs_name"].tolist()
+    cpa_g2 = cpa_queries.obs.loc[cpa_queries.obs["perturbation"] == "context-b::G2", "source_obs_name"].tolist()
+    assert cpa_g1 == g1_sources
+    assert cpa_g2 == g2_sources
+
+    scdis_controls = select_scdisinfact_controls_by_condition(data, split, 0, seed=42)
+    trvae_controls = select_trvae_controls_by_condition(data, split, 0, seed=42)
+    assert scdis_controls["G1"].obs["source_obs_name"].tolist() == g1_sources
+    assert scdis_controls["G2"].obs["source_obs_name"].tolist() == g2_sources
+    assert trvae_controls["G1"].obs["source_obs_name"].tolist() == g1_sources
+    assert trvae_controls["G2"].obs["source_obs_name"].tolist() == g2_sources
+
+    biolord_pool_prediction = ad.concat(
+        [
+            AnnData(
+                X=np.column_stack(
+                    [
+                        np.arange(n_controls, dtype=np.float32),
+                        np.full(n_controls, offset, dtype=np.float32),
+                        np.zeros(n_controls, dtype=np.float32),
+                    ]
+                ),
+                obs=pd.DataFrame(
+                    {"model_perturbation": [condition] * n_controls},
+                    index=[f"pred-{condition}-{index}" for index in range(n_controls)],
+                ),
+                var=data.var.copy(),
+            )
+            for condition, offset in [("G1", 1.0), ("G2", 2.0)]
+        ]
+    )
+    relabeled_biolord = relabel_biolord_predictions(
+        biolord_pool_prediction,
+        split,
+        0,
+        population_sizes={"G1": 20, "G2": 20},
+        seed=42,
+    )
+    biolord_g1_idx = relabeled_biolord[relabeled_biolord.obs["perturbation"] == "context-b::G1"].X[:, 0].tolist()
+    biolord_g2_idx = relabeled_biolord[relabeled_biolord.obs["perturbation"] == "context-b::G2"].X[:, 0].tolist()
+    assert biolord_g1_idx != biolord_g2_idx
+    assert biolord_g1_idx != sorted(biolord_g1_idx)
+    assert max(biolord_g1_idx) >= 50
+
+    pop_baselines = predict_context_baselines(data, split, 0, capability="population", seed=42)
+    nc_g1 = np.asarray(pop_baselines["no-change"][pop_baselines["no-change"].obs["perturbation"] == "context-b::G1"].X)
+    nc_g2 = np.asarray(pop_baselines["no-change"][pop_baselines["no-change"].obs["perturbation"] == "context-b::G2"].X)
+    assert not np.array_equal(nc_g1, nc_g2)
+    assert float(nc_g1[:, 0].max()) >= 50.0
+    assert float(nc_g2[:, 0].max()) >= 50.0
+
+
+def test_context_baselines_cli_materializes_point_and_lifted_population_bundles(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = []
+    expressions = []
+    for context_idx, context in enumerate(["context-a", "context-b"]):
+        for perturbation, shift in [("control", 0.0), ("G1", 1.5), ("G2", 2.5)]:
+            for cell_idx in range(4):
+                is_ctrl = perturbation == "control"
+                rows.append(
+                    {
+                        "context": context,
+                        "model_perturbation": perturbation,
+                        "is_control": is_ctrl,
+                        "evaluation_condition": "control" if is_ctrl else f"{context}::{perturbation}",
+                        "cell": f"{context}-{perturbation}-{cell_idx}",
+                    }
+                )
+                base = float(context_idx + 1 + cell_idx * 0.25 + shift)
+                expressions.append([base, base + 0.5, base + 1.0])
+    obs = pd.DataFrame(rows).set_index("cell")
+    data = AnnData(
+        X=np.asarray(expressions, dtype=np.float32),
+        obs=obs,
+        var=pd.DataFrame(index=["gene-0", "gene-1", "gene-2"]),
+    )
+    data_path = tmp_path / "raw.h5ad"
+    data.write_h5ad(data_path)
+    data_sha = hashlib.sha256(data_path.read_bytes()).hexdigest()
+    data_manifest = tmp_path / "raw.manifest.json"
+    data_manifest.write_text(json.dumps({"artifact": {"sha256": data_sha}}) + "\n")
+
+    split = {
+        "id": "context-cli-test",
+        "dataset": "context-cli-test",
+        "contexts": ["context-a", "context-b"],
+        "perturbations": ["G1", "G2"],
+        "prediction_population_policy": {"mode": "match-observed", "control_sampling": "without-replacement"},
+        "folds": [
+            {
+                "id": "holdout-b",
+                "test_context": "context-b",
+                "train_contexts": ["context-a"],
+            }
+        ],
+    }
+    split_path = tmp_path / "split.json"
+    split_path.write_text(json.dumps(split) + "\n")
+    runs_root = tmp_path / "runs"
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "context_baselines.py",
+            "--data",
+            str(data_path),
+            "--split",
+            str(split_path),
+            "--fold",
+            "0",
+            "--runs-root",
+            str(runs_root),
+        ],
+    )
+    assert run_context_baselines_cli() == 0
+
+    expected_ctrl_mean = data.X[
+        (data.obs["context"] == "context-b") & (data.obs["model_perturbation"] == "control")
+    ].mean(axis=0)
+    for model in ["no-change", "fold-mean", "linear"]:
+        pred_dir = runs_root / "context-cli-test" / model / "holdout-b" / "seed-42" / "predictions"
+        point_path = pred_dir / "predictions.h5ad"
+        lifted_path = pred_dir / "population-lifted.h5ad"
+        assert point_path.is_file()
+        assert lifted_path.is_file()
+        point_manifest = json.loads(point_path.with_suffix(".manifest.json").read_text())
+        lifted_manifest = json.loads(lifted_path.with_suffix(".manifest.json").read_text())
+        assert point_manifest["capability"] == "point"
+        assert lifted_manifest["capability"] == "population"
+        point_adata = ad.read_h5ad(point_path)
+        lifted_adata = ad.read_h5ad(lifted_path)
+        assert point_adata.shape == (2, 3)
+        assert lifted_adata.shape == (8, 3)
+        if model == "no-change":
+            np.testing.assert_allclose(point_adata.X[0], expected_ctrl_mean, rtol=1e-6, atol=1e-7)
+            np.testing.assert_allclose(point_adata.X[1], expected_ctrl_mean, rtol=1e-6, atol=1e-7)
+
+
+def test_predict_biolord_populations_and_scdisinfact_mapping_totals_stream_per_condition() -> None:
+    import torch
+
+    split = {
+        "perturbations": ["G1", "G2"],
+        "folds": [{"id": "holdout-b", "test_context": "ctx-b", "train_contexts": ["ctx-a"]}],
+    }
+    rows = []
+    counts_mat = []
+    for i in range(6):
+        rows.append({"context": "ctx-a", "model_perturbation": "control" if i < 2 else ("G1" if i < 4 else "G2")})
+        counts_mat.append([float(i + 1), float(i + 2)])
+    for i in range(10):
+        rows.append({"context": "ctx-b", "model_perturbation": "control"})
+        counts_mat.append([float(i + 1), float(2 * i + 1)])
+    for cond, n in [("G1", 3), ("G2", 4)]:
+        for i in range(n):
+            rows.append({"context": "ctx-b", "model_perturbation": cond})
+            counts_mat.append([5.0 + i, 6.0 + i])
+    obs = pd.DataFrame(rows, index=[f"cell-{i}" for i in range(len(rows))])
+    counts_adata = AnnData(X=np.asarray(counts_mat, dtype=np.float32), obs=obs, var=pd.DataFrame(index=["g0", "g1"]))
+    raw_adata = AnnData(
+        X=np.log1p(counts_adata.X * 100.0).astype(np.float32),
+        obs=obs.copy(),
+        var=counts_adata.var.copy(),
+    )
+
+    code_map = {"control": 0, "G1": 1, "G2": 2}
+
+    class _StreamingBiolord:
+        device = torch.device("cpu")
+        max_batch_seen = 0
+
+        class _Mod:
+            def eval(self) -> None:
+                return None
+
+            def get_expression(self, ds):
+                _StreamingBiolord.max_batch_seen = max(_StreamingBiolord.max_batch_seen, int(ds["X"].shape[0]))
+                shift = ds["model_perturbation"].to(torch.float32) * 10.0
+                return ds["X"] + shift, None
+
+        module = _Mod()
+
+        def get_dataset(self, adata: AnnData, indices=None):
+            sub = adata if indices is None else adata[np.asarray(indices, dtype=np.int64)]
+            codes = [code_map[str(lbl)] for lbl in sub.obs["model_perturbation"]]
+            return {
+                "X": torch.as_tensor(np.asarray(sub.X), dtype=torch.float32),
+                "model_perturbation": torch.tensor(codes, dtype=torch.long)[:, None],
+            }
+
+    streamed = predict_biolord_populations(_StreamingBiolord(), raw_adata, split, 0, seed=42)
+    assert _StreamingBiolord.max_batch_seen == 4
+    assert streamed.obs["perturbation"].value_counts().to_dict() == {"ctx-b::G2": 4, "ctx-b::G1": 3}
+
+    # scDisInFact per-condition mapping controls + panel target sums
+    by_cond = select_scdisinfact_controls_by_condition(counts_adata, split, 0, seed=42)
+    totals = heldout_control_panel_totals(raw_adata, by_cond)
+    assert isinstance(totals, dict) and set(totals) == {"G1", "G2"}
+    native = {"G1": np.asarray(by_cond["G1"].X) + 1.0, "G2": np.asarray(by_cond["G2"].X) + 2.0}
+    scaled = scale_predictions_to_panel_log1p(native, totals)
+    packaged = build_prediction_adata(
+        scaled,
+        counts_adata.var,
+        test_context="ctx-b",
+        population_sizes={"G1": 3, "G2": 4},
+        controls=by_cond,
+        panel_target_sums=totals,
+    )
+    assert packaged.shape == (7, 2)
+    assert packaged.obs.loc[packaged.obs["perturbation"] == "ctx-b::G1", "source_obs_name"].tolist() == (
+        by_cond["G1"].obs["source_obs_name"].tolist()
+    )

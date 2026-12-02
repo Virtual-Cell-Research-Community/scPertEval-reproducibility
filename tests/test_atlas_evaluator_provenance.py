@@ -11,6 +11,7 @@ from scripts.evaluate_atlas_production_benchmark import (
     Track,
     _completion_record,
     _output_is_current,
+    _prediction_bundles,
 )
 
 
@@ -76,3 +77,20 @@ def test_old_completion_records_are_stale_after_evaluator_migration(tmp_path: Pa
         output=output,
         project_root=tmp_path,
     )
+
+
+def test_prediction_bundles_preserve_native_point_artifact_alongside_population_lift(tmp_path: Path):
+    run = tmp_path / "run"
+    native = _write(run / "predictions/predictions.h5ad", "native")
+    native_manifest = _write(
+        run / "predictions/predictions.manifest.json",
+        json.dumps({"artifact": {"sha256": "1" * 64}}),
+    )
+    assert _prediction_bundles(run) == (native, native_manifest, native, native_manifest)
+
+    lifted = _write(run / "predictions/population-lifted.h5ad", "lifted")
+    lifted_manifest = _write(
+        run / "predictions/population-lifted.manifest.json",
+        json.dumps({"artifact": {"sha256": "2" * 64}}),
+    )
+    assert _prediction_bundles(run) == (lifted, lifted_manifest, native, native_manifest)

@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import anndata as ad
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from models.state.context_config import observed_population_sizes, sample_heldout_controls
+from models.state.context_config import (
+    observed_population_sizes,
+    sample_heldout_controls,
+    sample_heldout_controls_by_condition,
+)
 
 
 def _fold(split: dict, fold: int) -> dict:
@@ -61,8 +67,9 @@ def select_heldout_controls(
     context_key: str = "context",
     population_size: int | None = None,
     seed: int = 42,
+    condition: str | None = None,
 ) -> ad.AnnData:
-    """Select enough controls for the largest observed held-out population."""
+    """Select held-out controls in random order for one condition or the maximum population size."""
     if population_size is None:
         sizes = observed_population_sizes(
             data,
@@ -71,7 +78,7 @@ def select_heldout_controls(
             perturbation_key=perturbation_key,
             context_key=context_key,
         )
-        population_size = max(sizes.values())
+        population_size = sizes[condition] if condition is not None else max(sizes.values())
     return sample_heldout_controls(
         data,
         split,
@@ -80,40 +87,82 @@ def select_heldout_controls(
         perturbation_key=perturbation_key,
         context_key=context_key,
         seed=seed,
+        condition=condition,
+    )
+
+
+def select_heldout_controls_by_condition(
+    data: ad.AnnData,
+    split: dict,
+    fold: int,
+    *,
+    perturbation_key: str = "model_perturbation",
+    context_key: str = "context",
+    population_size: int | None = None,
+    population_sizes: Mapping[str, int] | None = None,
+    seed: int = 42,
+) -> dict[str, ad.AnnData]:
+    """Select independent deterministic held-out control samples for every test condition."""
+    return sample_heldout_controls_by_condition(
+        data,
+        split,
+        fold,
+        perturbation_key=perturbation_key,
+        context_key=context_key,
+        population_size=population_size,
+        population_sizes=population_sizes,
+        seed=seed,
     )
 
 
 def heldout_control_panel_totals(
     raw_data: ad.AnnData,
-    controls: ad.AnnData,
+    controls: ad.AnnData | Mapping[str, ad.AnnData],
     *,
     perturbation_key: str = "model_perturbation",
     context_key: str = "context",
-) -> np.ndarray:
+) -> np.ndarray | dict[str, np.ndarray]:
     """Compute each sampled held-out control cell's exact panel sum on raw.h5ad's 10k scale.
 
     ``raw.h5ad`` is library-size normalized to 10,000 UMIs on the full transcriptome before
     gene-panel subsetting, so ``sum_g expm1(X_raw[i, g]) = 10,000 * L_panel[i] / L_full[i]``.
     Only held-out control rows referenced by ``controls`` are read from ``raw_data``.
     """
-    if controls.n_obs == 0:
-        raise ValueError("controls must contain at least one cell")
-    control_genes = list(map(str, controls.var_names))
-    raw_genes = list(map(str, raw_data.var_names))
-    if set(control_genes) != set(raw_genes) or len(control_genes) != len(raw_genes):
-        raise ValueError("raw_data and controls do not share the same unique gene panel")
-
-    source_column = (
-        controls.obs["source_obs_name"].astype(str)
-        if "source_obs_name" in controls.obs
-        else pd.Series(controls.obs_names.astype(str), index=controls.obs_names)
+    is_mapping = isinstance(controls, Mapping)
+    control_items: dict[str, ad.AnnData] = (
+        dict(controls) if is_mapping else {"__single__": controls}
     )
-    source_names = source_column.tolist()
+    if not control_items or any(adata.n_obs == 0 for adata in control_items.values()):
+        raise ValueError("controls must contain at least one cell")
+
+    raw_genes = list(map(str, raw_data.var_names))
+    first_controls = next(iter(control_items.values()))
+    control_genes = list(map(str, first_controls.var_names))
+    for adata in control_items.values():
+        genes = list(map(str, adata.var_names))
+        if genes != control_genes or set(genes) != set(raw_genes) or len(genes) != len(raw_genes):
+            raise ValueError("raw_data and controls do not share the same unique gene panel")
+
+    sources_by_condition: dict[str, list[str]] = {}
+    expected_contexts: set[str] = set()
+    has_context_col = True
+    for cond, adata in control_items.items():
+        source_column = (
+            adata.obs["source_obs_name"].astype(str)
+            if "source_obs_name" in adata.obs
+            else pd.Series(adata.obs_names.astype(str), index=adata.obs_names)
+        )
+        sources_by_condition[cond] = source_column.tolist()
+        if context_key in adata.obs:
+            expected_contexts.update(adata.obs[context_key].astype(str).unique().tolist())
+        else:
+            has_context_col = False
+
     obs_index = pd.Index(raw_data.obs_names.astype(str))
     if not obs_index.is_unique:
         raise ValueError("raw_data observation names must be unique")
 
-    unique_names = sorted(set(source_names))
+    unique_names = sorted({name for names in sources_by_condition.values() for name in names})
     positions = obs_index.get_indexer(unique_names)
     if np.any(positions < 0):
         missing = [name for name, pos in zip(unique_names, positions, strict=True) if pos < 0]
@@ -127,8 +176,7 @@ def heldout_control_panel_totals(
     subset = subset_view.to_memory() if subset_view.isbacked else subset_view.copy()
     if perturbation_key in subset.obs and set(subset.obs[perturbation_key].astype(str)) != {"control"}:
         raise ValueError("held-out control panel totals leaked non-control observations")
-    if context_key in controls.obs and context_key in subset.obs:
-        expected_contexts = set(controls.obs[context_key].astype(str).unique())
+    if has_context_col and context_key in subset.obs:
         observed_contexts = set(subset.obs[context_key].astype(str).unique())
         if observed_contexts != expected_contexts:
             raise ValueError(
@@ -150,22 +198,39 @@ def heldout_control_panel_totals(
         raise ValueError("held-out control panel totals in raw_data must be finite and positive")
 
     totals_by_name = {name: float(total) for name, total in zip(sorted_names, unique_totals, strict=True)}
-    return np.asarray([totals_by_name[name] for name in source_names], dtype=np.float64)
+    if is_mapping:
+        return {
+            cond: np.asarray([totals_by_name[name] for name in names], dtype=np.float64)
+            for cond, names in sources_by_condition.items()
+        }
+    return np.asarray([totals_by_name[name] for name in sources_by_condition["__single__"]], dtype=np.float64)
 
 
 def scale_predictions_to_panel_log1p(
     predictions: dict[str, np.ndarray],
-    panel_target_sums: np.ndarray,
+    panel_target_sums: np.ndarray | Mapping[str, np.ndarray],
 ) -> dict[str, np.ndarray]:
     """Map native panel-count predictions onto raw.h5ad's full-transcriptome 10k log1p scale."""
     if not predictions:
         raise ValueError("no scDisInFact predictions were supplied")
-    targets = np.asarray(panel_target_sums, dtype=np.float64).ravel()
-    if not np.isfinite(targets).all() or np.any(targets <= 0):
-        raise ValueError("panel_target_sums must be finite and strictly positive")
+    sums_is_mapping = isinstance(panel_target_sums, Mapping)
+    shared_targets: np.ndarray | None = None
+    if not sums_is_mapping:
+        shared_targets = np.asarray(panel_target_sums, dtype=np.float64).ravel()
+        if not np.isfinite(shared_targets).all() or np.any(shared_targets <= 0):
+            raise ValueError("panel_target_sums must be finite and strictly positive")
 
     scaled: dict[str, np.ndarray] = {}
     for condition, raw_matrix in predictions.items():
+        if sums_is_mapping:
+            if condition not in panel_target_sums:
+                raise ValueError(f"panel_target_sums missing condition {condition!r}")
+            targets = np.asarray(panel_target_sums[condition], dtype=np.float64).ravel()
+            if not np.isfinite(targets).all() or np.any(targets <= 0):
+                raise ValueError("panel_target_sums must be finite and strictly positive")
+        else:
+            assert shared_targets is not None
+            targets = shared_targets
         matrix = np.asarray(raw_matrix, dtype=np.float64)
         if matrix.ndim != 2:
             raise ValueError(f"condition {condition!r} must be a 2D array, got shape {matrix.shape}")
@@ -236,20 +301,24 @@ def build_prediction_adata(
     test_context: str,
     population_size: int | None = None,
     population_sizes: dict[str, int] | None = None,
-    controls: ad.AnnData | None = None,
-    panel_target_sums: np.ndarray | None = None,
+    controls: ad.AnnData | Mapping[str, ad.AnnData] | None = None,
+    panel_target_sums: np.ndarray | Mapping[str, np.ndarray] | None = None,
 ) -> ad.AnnData:
     """Package per-condition predictions into the canonical evaluation AnnData."""
     if not predictions:
         raise ValueError("no scDisInFact predictions were supplied")
-    source_names = None
-    if controls is not None:
-        source_names = (
+    shared_source_names: np.ndarray | None = None
+    if controls is not None and not isinstance(controls, Mapping):
+        shared_source_names = (
             controls.obs["source_obs_name"].astype(str).to_numpy()
             if "source_obs_name" in controls.obs
             else controls.obs_names.astype(str).to_numpy()
         )
-    targets = np.asarray(panel_target_sums, dtype=np.float32).ravel() if panel_target_sums is not None else None
+    shared_targets: np.ndarray | None = (
+        np.asarray(panel_target_sums, dtype=np.float32).ravel()
+        if panel_target_sums is not None and not isinstance(panel_target_sums, Mapping)
+        else None
+    )
 
     matrices = []
     rows = []
@@ -266,6 +335,20 @@ def build_prediction_adata(
         if np.any(matrix.sum(axis=1) <= 0):
             raise ValueError("scDisInFact prediction rows must have positive totals")
         matrices.append(matrix.astype(np.float32))
+        if isinstance(controls, Mapping):
+            cond_ctrl = controls[condition]
+            source_names = (
+                cond_ctrl.obs["source_obs_name"].astype(str).to_numpy()
+                if "source_obs_name" in cond_ctrl.obs
+                else cond_ctrl.obs_names.astype(str).to_numpy()
+            )
+        else:
+            source_names = shared_source_names
+        targets = (
+            np.asarray(panel_target_sums[condition], dtype=np.float32).ravel()
+            if isinstance(panel_target_sums, Mapping)
+            else shared_targets
+        )
         archival = f"{test_context}::{condition}"
         for index in range(expected_size):
             names.append(f"{archival}::prediction-{index}")

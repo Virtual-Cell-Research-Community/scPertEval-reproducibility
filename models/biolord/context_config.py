@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 
 import anndata as ad
@@ -10,6 +11,8 @@ import pandas as pd
 import torch
 
 from models.state.context_config import (
+    control_sample_rng,
+    heldout_control_pool,
     model_conditions,
     observed_population_sizes,
     sample_heldout_controls,
@@ -120,8 +123,9 @@ def select_heldout_controls(
     context_key: str = "context",
     population_size: int | None = None,
     seed: int = 42,
+    condition: str | None = None,
 ) -> ad.AnnData:
-    """Select enough held-out controls for the largest observed treated population."""
+    """Select held-out controls in random order for one condition or the maximum population size."""
     if population_size is None:
         sizes = observed_population_sizes(
             data,
@@ -130,7 +134,7 @@ def select_heldout_controls(
             perturbation_key=perturbation_key,
             context_key=context_key,
         )
-        population_size = max(sizes.values())
+        population_size = sizes[condition] if condition is not None else max(sizes.values())
     return sample_heldout_controls(
         data,
         split,
@@ -139,6 +143,7 @@ def select_heldout_controls(
         perturbation_key=perturbation_key,
         context_key=context_key,
         seed=seed,
+        condition=condition,
     )
 
 
@@ -150,8 +155,9 @@ def relabel_biolord_predictions(
     perturbation_key: str = "model_perturbation",
     population_size: int | None = None,
     population_sizes: dict[str, int] | None = None,
+    seed: int = 42,
 ) -> ad.AnnData:
-    """Keep frozen test conditions and assign canonical archival identifiers."""
+    """Keep frozen test conditions and sample independent per-condition populations."""
     if perturbation_key not in prediction.obs:
         raise ValueError(f"bioLORD predictions are missing obs[{perturbation_key!r}]")
     test_context = str(_fold(split, fold)["test_context"])
@@ -165,12 +171,22 @@ def relabel_biolord_predictions(
         sizes = {condition: population_size for condition in allowed}
     else:
         raise ValueError("population_sizes are required for match-observed predictions")
-    model_labels = result.obs[perturbation_key].astype(str)
-    keep = np.zeros(result.n_obs, dtype=bool)
-    for condition, size in sizes.items():
-        indices = np.flatnonzero((model_labels == condition).to_numpy())
-        keep[indices[:size]] = True
-    result = result[keep].copy()
+    model_labels = result.obs[perturbation_key].astype(str).to_numpy()
+    selected_rows: list[int] = []
+    for condition in sorted(sizes):
+        size = int(sizes[condition])
+        indices = np.flatnonzero(model_labels == condition)
+        if not len(indices):
+            continue
+        chosen = control_sample_rng(seed, test_context, condition).choice(
+            indices,
+            size=size,
+            replace=len(indices) < size,
+        )
+        selected_rows.extend(map(int, chosen))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Observation names are not unique")
+        result = result[np.asarray(selected_rows, dtype=np.int64)].copy()
     within_population = result.obs.groupby("perturbation", observed=True).cumcount()
     result.obs_names = pd.Index(
         [
@@ -187,3 +203,128 @@ def relabel_biolord_predictions(
             f"bioLORD predictions do not cover the frozen populations; expected {expected_counts}, got {actual_counts}"
         )
     return result
+
+
+@torch.no_grad()
+def predict_biolord_populations(
+    model,
+    data: ad.AnnData,
+    split: dict,
+    fold: int,
+    *,
+    perturbation_key: str = "model_perturbation",
+    context_key: str = "context",
+    population_size: int | None = None,
+    population_sizes: Mapping[str, int] | None = None,
+    seed: int = 42,
+) -> ad.AnnData:
+    """Predict held-out populations per condition without materializing pool x all-conditions."""
+    if not (
+        hasattr(model, "get_dataset")
+        and hasattr(model, "module")
+        and hasattr(model.module, "get_expression")
+    ):
+        controls = heldout_control_pool(
+            data,
+            split,
+            fold,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+        )
+        raw_predictions = model.compute_prediction_adata(
+            data,
+            controls,
+            target_attributes=[perturbation_key],
+            add_attributes=[context_key],
+        )
+        return relabel_biolord_predictions(
+            raw_predictions,
+            split,
+            fold,
+            perturbation_key=perturbation_key,
+            population_size=population_size,
+            population_sizes=dict(population_sizes) if population_sizes is not None else None,
+            seed=seed,
+        )
+
+    test_context = str(_fold(split, fold)["test_context"])
+    allowed = sorted(model_conditions(split, capability="population"))
+    if population_sizes is not None:
+        sizes = {condition: int(population_sizes[condition]) for condition in allowed}
+    elif population_size is not None:
+        sizes = {condition: int(population_size) for condition in allowed}
+    else:
+        sizes = observed_population_sizes(
+            data,
+            split,
+            fold,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+        )
+    if any(size <= 0 for size in sizes.values()):
+        raise ValueError("population sizes must be positive")
+
+    labels = data.obs[perturbation_key].astype(str)
+    contexts = data.obs[context_key].astype(str)
+    pool_indices = np.flatnonzero(((contexts == test_context) & (labels == "control")).to_numpy())
+    if not len(pool_indices):
+        raise ValueError(f"held-out context {test_context!r} has no control cells")
+
+    label_values = labels.to_numpy()
+    template_indices: list[int] = []
+    for condition in allowed:
+        matches = np.flatnonzero(label_values == condition)
+        if not len(matches):
+            raise ValueError(f"bioLORD adata is missing condition {condition!r}")
+        template_indices.append(int(matches[0]))
+
+    template_ds = model.get_dataset(data, indices=template_indices)
+    condition_codes = {
+        condition: template_ds[perturbation_key][row_idx : row_idx + 1].to(model.device)
+        for row_idx, condition in enumerate(allowed)
+    }
+
+    model.module.eval()
+    matrices: list[np.ndarray] = []
+    obs_rows: list[dict[str, str]] = []
+    obs_names: list[str] = []
+    for condition in sorted(sizes):
+        size = sizes[condition]
+        chosen_local = control_sample_rng(seed, test_context, condition).choice(
+            len(pool_indices),
+            size=size,
+            replace=len(pool_indices) < size,
+        )
+        chosen_global = pool_indices[np.asarray(chosen_local, dtype=np.int64)]
+        source_ds = model.get_dataset(data, indices=chosen_global)
+        dataset_comb = {key: value.to(model.device) for key, value in source_ds.items()}
+        dataset_comb[perturbation_key] = condition_codes[condition].expand(size, -1)
+        pred, _ = model.module.get_expression(dataset_comb)
+        matrices.append(pred.detach().cpu().numpy().astype(np.float32, copy=False))
+        archival = f"{test_context}::{condition}"
+        for index, global_idx in enumerate(chosen_global):
+            obs_names.append(f"{archival}::prediction-{index}")
+            obs_rows.append(
+                {
+                    perturbation_key: condition,
+                    context_key: test_context,
+                    "perturbation": archival,
+                    "source_obs_name": str(data.obs_names[int(global_idx)]),
+                }
+            )
+
+    return ad.AnnData(
+        X=np.concatenate(matrices, axis=0),
+        obs=pd.DataFrame(obs_rows, index=pd.Index(obs_names)),
+        var=data.var.copy(),
+    )
+
+
+__all__ = [
+    "BestValidationStateTracker",
+    "assign_biolord_splits",
+    "heldout_control_pool",
+    "predict_biolord_populations",
+    "relabel_biolord_predictions",
+    "select_heldout_controls",
+]

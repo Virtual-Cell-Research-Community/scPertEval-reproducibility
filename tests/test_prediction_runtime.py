@@ -91,3 +91,91 @@ def test_evaluate_prediction_rejects_wrong_cohort():
         assert "missing=['pertB']" in str(error)
     else:
         raise AssertionError("expected a frozen-cohort mismatch")
+
+
+def test_evaluate_prediction_routes_centroid_protocols_to_point_bundle_and_population_to_lifted():
+    from analyses.ranking_sensitivity.atlas_runtime import pearson
+
+    truth = ad.AnnData(
+        np.asarray(
+            [
+                [1.0, 2.0, 3.0, 4.0],
+                [1.5, 2.5, 3.5, 4.5],
+                [2.0, 3.0, 4.0, 5.0],
+                [1.0, 4.0, 2.0, 6.0],
+                [1.2, 4.2, 2.2, 6.2],
+                [0.8, 3.8, 1.8, 5.8],
+            ],
+            dtype=np.float32,
+        )
+    )
+    truth.var_names = ["g0", "g1", "g2", "g3"]
+    truth.obs["perturbation"] = ["control"] * 3 + ["pertA"] * 3
+    ctrl_mean = np.asarray(truth.X[:3].mean(axis=0)).ravel()
+
+    # Point bundle retains negative predictions and an extra point-only condition (e.g. sci-Plex3).
+    point = ad.AnnData(
+        np.asarray([[-1.0, 4.0, 2.0, 6.0], [0.5, 0.5, 0.5, 0.5]], dtype=np.float32),
+        obs={"perturbation": ["pertA", "pertExcluded"]},
+        var=truth.var.copy(),
+    )
+    # Lifted bundle clips negative predictions to 0 and contains only the shared cohort.
+    lifted = ad.AnnData(
+        np.tile(np.maximum(point.X[0], 0.0), (3, 1)).astype(np.float32),
+        obs={"perturbation": ["pertA"] * 3},
+        var=truth.var.copy(),
+    )
+    protocols = [
+        Protocol("atlas-mse", metrics.mse, representation="centroid", better="lower", perfect=0.0),
+        Protocol("atlas-edist", metrics.energy_distance, representation="population", better="lower", perfect=0.0),
+    ]
+    prepared = prepare_prediction_fold(
+        truth,
+        task="synthetic",
+        fold_label="fold-0",
+        protocols=protocols,
+        minimum_cells=3,
+        workers=1,
+    )
+    result = evaluate_prediction(
+        prepared,
+        lifted,
+        profile_prediction=point,
+        task="synthetic",
+        fold_label="fold-0",
+        model="point-model",
+        training_seed=42,
+        expected_units=["pertA"],
+        protocols=protocols,
+    ).set_index("protocol_id")
+
+    expected_unclipped_mse = float(np.mean((truth.X[3:].mean(axis=0) - point.X[0]) ** 2))
+    clipped_mse = float(np.mean((truth.X[3:].mean(axis=0) - lifted.X.mean(axis=0)) ** 2))
+    assert expected_unclipped_mse != clipped_mse
+    assert np.isclose(result.loc["atlas-mse", "score"], expected_unclipped_mse)
+    assert np.isfinite(result.loc["atlas-edist", "score"])
+
+    # Verify no-change point centroid scores exact 0.0 on control-centered Pearson without lift noise.
+    nc_point = ad.AnnData(ctrl_mean[None, :].astype(np.float32), obs={"perturbation": ["pertA"]}, var=truth.var.copy())
+    pcc_ctrl = Protocol("atlas-pcc-ctrl", pearson, representation="centroid", centering="control_mean")
+    prep_pcc = prepare_prediction_fold(
+        truth,
+        task="synthetic",
+        fold_label="fold-0",
+        protocols=[pcc_ctrl],
+        minimum_cells=3,
+        workers=1,
+    )
+    nc_res = evaluate_prediction(
+        prep_pcc,
+        lifted,
+        profile_prediction=nc_point,
+        task="synthetic",
+        fold_label="fold-0",
+        model="no-change",
+        training_seed=42,
+        expected_units=["pertA"],
+        protocols=[pcc_ctrl],
+    )
+    assert nc_res["score"].iloc[0] == 0.0
+    assert bool(nc_res["score_defined"].iloc[0]) is True

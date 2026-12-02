@@ -42,14 +42,6 @@ echo "[$(date -Is)] experiment=${EXPERIMENT} fold=${FOLD}"
   --data "models/data/${EXPERIMENT}/raw.h5ad" \
   --split "configs/experiments/${EXPERIMENT}.json" \
   --fold "${FOLD}" \
-  --capability population \
-  --models no-change fold-mean \
-  --runs-root runs
-
-"${UV_BIN}" run --frozen python -m models.baselines.context_baselines \
-  --data "models/data/${EXPERIMENT}/raw.h5ad" \
-  --split "configs/experiments/${EXPERIMENT}.json" \
-  --fold "${FOLD}" \
   --capability point \
-  --models linear \
+  --models no-change fold-mean linear \
   --runs-root runs

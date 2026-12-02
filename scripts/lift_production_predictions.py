@@ -80,6 +80,7 @@ def materialize_one(
         source_prediction_sha256=source_sha256,
         truth_identity=truth_identity,
         split_manifest_sha256=split_sha256,
+        model_id=model,
     ):
         manifest = json.loads(output_manifest_path.read_text())
         return str(output_path), int(manifest["artifact"]["n_obs"]), True
@@ -92,7 +93,7 @@ def materialize_one(
     truth = ad.read_h5ad(truth_path, backed="r")
     split = json.loads(split_path.read_text())
     try:
-        lifted = lift_prediction_population(truth, source, split, fold_index, seed=seed)
+        lifted = lift_prediction_population(truth, source, split, fold_index, seed=seed, model_id=model)
     finally:
         truth.file.close()
     _atomic_write_h5ad(lifted, output_path)

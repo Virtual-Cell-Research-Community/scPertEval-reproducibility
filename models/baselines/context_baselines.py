@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import anndata as ad
@@ -16,7 +18,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from workflows.population_lift import _rng, lift_prediction_population, lifted_manifest, manifest_is_current
 from workflows.predictions import build_prediction_manifest, expected_test_conditions
+from workflows.preparation_utils import file_checksum
 from workflows.run_contract import begin_run, complete_run, repository_revision
 
 HERE = Path(__file__).resolve().parent
@@ -83,6 +87,30 @@ def _context_linear_prediction(
     return predictions
 
 
+def _truth_identity(truth_path: Path, data_manifest: Path) -> str:
+    """Return a stable identity for prepared truth matching ``lift_production_predictions``."""
+    if data_manifest.is_file():
+        manifest = json.loads(data_manifest.read_text())
+        for key in ("artifact", "output"):
+            checksum = manifest.get(key, {}).get("sha256")
+            if checksum:
+                return f"sha256:{checksum}"
+    status = truth_path.stat()
+    return f"stat-v1:{status.st_size}:{status.st_mtime_ns}"
+
+
+def _atomic_write_h5ad(data: ad.AnnData, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".h5ad")
+    os.close(descriptor)
+    try:
+        data.write_h5ad(temporary, compression="gzip")
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def predict_context_baselines(
     data: ad.AnnData,
     split: dict,
@@ -105,9 +133,20 @@ def predict_context_baselines(
     contexts = data.obs["context"].astype(str).to_numpy()
     perturbations = data.obs["model_perturbation"].astype(str).to_numpy()
     test_control_mask = (contexts == test_context) & (perturbations == "control")
+    control_indices = np.flatnonzero(test_control_mask)
+    if not len(control_indices):
+        raise ValueError(f"held-out context {test_context!r} has no controls")
     test_control = _mean(data.X[test_control_mask])
+    linear_point_predictions = _context_linear_prediction(
+        data,
+        train_contexts=train_contexts,
+        test_context=test_context,
+        model_conditions=model_conditions,
+        ridge=linear_ridge,
+    )
     no_change_rows = []
     transfer_rows = []
+    linear_rows = []
     if capability == "population":
         if population_size is None:
             population_sizes = {
@@ -118,24 +157,8 @@ def predict_context_baselines(
             population_sizes = {condition: population_size for condition in model_conditions}
         if any(size <= 0 for size in population_sizes.values()):
             raise ValueError(f"held-out treated populations are empty: {population_sizes}")
-        maximum_population_size = max(population_sizes.values())
-        control_indices = np.flatnonzero(test_control_mask)
-        if not len(control_indices):
-            raise ValueError(f"held-out context {test_context!r} has no controls")
-        rng = np.random.default_rng(seed)
-        replace = len(control_indices) < maximum_population_size
-        selected_controls = rng.choice(
-            control_indices,
-            maximum_population_size,
-            replace=replace,
-        )
-        if not replace:
-            selected_controls = np.sort(selected_controls)
-        control_population = data.X[selected_controls]
-        control_population_dense = (
-            control_population.toarray() if sp.issparse(control_population) else np.asarray(control_population)
-        )
-    for condition in model_conditions:
+
+    for condition_index, condition in enumerate(model_conditions):
         deltas = []
         for context in train_contexts:
             control = _mean(data.X[(contexts == context) & (perturbations == "control")])
@@ -144,13 +167,40 @@ def predict_context_baselines(
                 raise ValueError(f"training context {context!r} has no cells for {condition!r}")
             deltas.append(_mean(data.X[treated_mask]) - control)
         mean_delta = np.mean(deltas, axis=0)
+        linear_point = linear_point_predictions[condition_index]
         if capability == "population":
             size = population_sizes[condition]
-            no_change_rows.append(control_population[:size])
-            transfer_rows.append(control_population_dense[:size] + mean_delta)
+            replace = len(control_indices) < size
+            no_change_selected = _rng(seed, "no-change", test_context, condition).choice(
+                control_indices,
+                size,
+                replace=replace,
+            )
+            transfer_selected = _rng(seed, "fold-mean", test_context, condition).choice(
+                control_indices,
+                size,
+                replace=replace,
+            )
+            linear_selected = _rng(seed, "linear", test_context, condition).choice(
+                control_indices,
+                size,
+                replace=replace,
+            )
+            no_change_rows.append(data.X[no_change_selected])
+            transfer_controls = data.X[transfer_selected]
+            transfer_dense = (
+                transfer_controls.toarray() if sp.issparse(transfer_controls) else np.asarray(transfer_controls)
+            )
+            linear_controls = data.X[linear_selected]
+            linear_dense = (
+                linear_controls.toarray() if sp.issparse(linear_controls) else np.asarray(linear_controls)
+            )
+            transfer_rows.append(np.maximum(transfer_dense + mean_delta, 0.0))
+            linear_rows.append(np.maximum(linear_dense + (linear_point - test_control), 0.0))
         elif capability == "point":
             no_change_rows.append(test_control)
             transfer_rows.append(test_control + mean_delta)
+            linear_rows.append(linear_point)
         else:
             raise ValueError(f"unknown prediction capability: {capability}")
 
@@ -179,18 +229,11 @@ def predict_context_baselines(
         )
         return result
 
-    predictions = {"no-change": bundle(no_change_rows), "fold-mean": bundle(transfer_rows)}
-    if capability == "point":
-        predictions["linear"] = bundle(
-            _context_linear_prediction(
-                data,
-                train_contexts=train_contexts,
-                test_context=test_context,
-                model_conditions=model_conditions,
-                ridge=linear_ridge,
-            )
-        )
-    return predictions
+    return {
+        "no-change": bundle(no_change_rows),
+        "fold-mean": bundle(transfer_rows),
+        "linear": bundle(linear_rows),
+    }
 
 
 def main() -> int:
@@ -204,7 +247,13 @@ def main() -> int:
         type=Path,
         help="prepared model-view manifest (default: <data stem>.manifest.json)",
     )
-    parser.add_argument("--capability", choices=["point", "population"], default="population")
+    parser.add_argument("--capability", choices=["point", "population"], default="point")
+    parser.add_argument(
+        "--lift-population",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="materialize population-lifted.h5ad alongside point predictions (default: true)",
+    )
     parser.add_argument(
         "--population-size",
         type=int,
@@ -216,24 +265,25 @@ def main() -> int:
         "--models",
         nargs="+",
         choices=["no-change", "fold-mean", "linear"],
-        help="subset to materialize (default: both population baselines, or all point baselines)",
+        help="subset to materialize (default: no-change, fold-mean, and linear)",
     )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
     split = json.loads(args.split.read_text())
     fold: int | str = int(args.fold) if args.fold.isdigit() else args.fold
-    fold_spec = (
-        split["folds"][fold] if isinstance(fold, int) else next(item for item in split["folds"] if item["id"] == fold)
+    fold_index = (
+        fold
+        if isinstance(fold, int)
+        else next(index for index, item in enumerate(split["folds"]) if str(item.get("id")) == str(fold))
     )
+    fold_spec = split["folds"][fold_index]
     fold_id = str(fold_spec.get("id", fold))
     data_manifest = args.data_manifest or args.data.with_suffix(".manifest.json")
     if not data_manifest.is_file():
         raise FileNotFoundError(data_manifest)
-    default_models = ["no-change", "fold-mean", *(["linear"] if args.capability == "point" else [])]
-    models = args.models or default_models
-    if args.capability == "population" and "linear" in models:
-        raise ValueError("the context linear baseline is point-capable, not population-capable")
+    models = args.models or ["no-change", "fold-mean", "linear"]
+    should_lift = args.capability == "point" and args.lift_population and args.population_size is None
     revision = repository_revision(ROOT)
     handles = {
         model: begin_run(
@@ -254,54 +304,110 @@ def main() -> int:
         )
         for model in models
     }
-    if all(handle.skipped for handle in handles.values()):
+
+    truth_identity = _truth_identity(args.data, data_manifest)
+    split_sha256 = file_checksum(args.split)
+
+    def _lift_is_ready(model: str) -> bool:
+        if not should_lift or args.force:
+            return not should_lift
+        pred_dir = handles[model].directory / "predictions"
+        source_manifest_path = pred_dir / "predictions.manifest.json"
+        if not source_manifest_path.is_file():
+            return False
+        source_sha256 = json.loads(source_manifest_path.read_text())["artifact"]["sha256"]
+        return manifest_is_current(
+            pred_dir / "population-lifted.manifest.json",
+            source_prediction_sha256=source_sha256,
+            truth_identity=truth_identity,
+            split_manifest_sha256=split_sha256,
+            model_id=model,
+        )
+
+    if all(handle.skipped and _lift_is_ready(model) for model, handle in handles.items()):
         print(f"all verified baseline runs already complete for {split['id']} {fold_id} seed {args.seed}")
         return 0
 
-    predictions = predict_context_baselines(
-        ad.read_h5ad(args.data),
-        split,
-        fold,
-        capability=args.capability,
-        population_size=args.population_size,
-        seed=args.seed,
-        linear_ridge=args.linear_ridge,
+    data = ad.read_h5ad(args.data)
+    predictions = (
+        predict_context_baselines(
+            data,
+            split,
+            fold_index,
+            capability=args.capability,
+            population_size=args.population_size,
+            seed=args.seed,
+            linear_ridge=args.linear_ridge,
+        )
+        if any(not handle.skipped for handle in handles.values())
+        else {}
     )
-    for model, prediction in predictions.items():
-        if model not in models:
-            continue
+    for model in models:
         handle = handles[model]
+        output = handle.directory / "predictions" / "predictions.h5ad"
+        manifest_path = output.with_suffix(".manifest.json")
         if handle.skipped:
             print(f"skipping verified completed run: {handle.directory}")
-            continue
-        output = handle.directory / "predictions" / "predictions.h5ad"
-        prediction.write_h5ad(output, compression="gzip")
-        manifest = build_prediction_manifest(
-            prediction_path=output,
-            truth_path=args.data,
-            dataset_manifest_path=data_manifest,
-            split_manifest_path=args.split,
-            capability=args.capability if model != "linear" else "point",
-            model_id=model,
-            implementation_revision=revision,
-            adapter_revision=revision,
-            fold=fold,
-            seed=args.seed,
-            environment="uv.lock",
-            command=" ".join([sys.executable, *sys.argv]),
-            minimum_cells_per_condition=args.population_size if args.capability == "population" else None,
-        )
-        manifest_path = output.with_suffix(".manifest.json")
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-        complete_run(
-            handle,
-            {
-                "prediction": output,
-                "prediction_manifest": manifest_path,
-            },
-            precomputed_checksums={"prediction": manifest["artifact"]["sha256"]},
-        )
-        print(f"wrote {prediction.shape} {model} predictions to {output}")
+            prediction = ad.read_h5ad(output)
+            manifest = json.loads(manifest_path.read_text())
+        else:
+            prediction = predictions[model]
+            output.parent.mkdir(parents=True, exist_ok=True)
+            prediction.write_h5ad(output, compression="gzip")
+            manifest = build_prediction_manifest(
+                prediction_path=output,
+                truth_path=args.data,
+                dataset_manifest_path=data_manifest,
+                split_manifest_path=args.split,
+                capability=args.capability,
+                model_id=model,
+                implementation_revision=revision,
+                adapter_revision=revision,
+                fold=fold_index,
+                seed=args.seed,
+                environment="uv.lock",
+                command=" ".join([sys.executable, *sys.argv]),
+                minimum_cells_per_condition=args.population_size if args.capability == "population" else None,
+            )
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+            complete_run(
+                handle,
+                {
+                    "prediction": output,
+                    "prediction_manifest": manifest_path,
+                },
+                precomputed_checksums={"prediction": manifest["artifact"]["sha256"]},
+            )
+            print(f"wrote {prediction.shape} {model} predictions to {output}")
+
+        if should_lift and not _lift_is_ready(model):
+            lifted_path = handle.directory / "predictions" / "population-lifted.h5ad"
+            lifted_manifest_path = lifted_path.with_suffix(".manifest.json")
+            lifted = lift_prediction_population(
+                data,
+                prediction,
+                split,
+                fold_index,
+                seed=args.seed,
+                model_id=model,
+            )
+            _atomic_write_h5ad(lifted, lifted_path)
+            lift_record = lifted_manifest(
+                output_path=lifted_path,
+                source_prediction_path=output,
+                truth_path=args.data,
+                split_manifest_path=args.split,
+                model_id=model,
+                fold=fold_index,
+                seed=args.seed,
+                source_prediction_sha256=manifest["artifact"]["sha256"],
+                truth_identity=truth_identity,
+                split_manifest_sha256=split_sha256,
+            )
+            temporary_manifest = lifted_manifest_path.with_suffix(".tmp")
+            temporary_manifest.write_text(json.dumps(lift_record, indent=2, sort_keys=True) + "\n")
+            os.replace(temporary_manifest, lifted_manifest_path)
+            print(f"lifted {lifted.shape} {model} population predictions to {lifted_path}")
     return 0
 
 

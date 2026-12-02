@@ -144,6 +144,23 @@ def _prediction_bundle(run: Path) -> tuple[Path, Path]:
     return prediction, manifest
 
 
+def _prediction_bundles(run: Path) -> tuple[Path, Path, Path, Path]:
+    """Resolve ``(population_prediction, population_manifest, profile_prediction, profile_manifest)``.
+
+    Point models that have been lifted carry both ``predictions.h5ad`` (native point centroids) and
+    ``population-lifted.h5ad`` (lifted single-cell populations). Profile/centroid protocols score
+    ``predictions.h5ad`` directly while ``SC`` and ``DE`` protocols score ``population-lifted.h5ad``.
+    """
+    native = run / "predictions" / "predictions.h5ad"
+    native_manifest = native.with_suffix(".manifest.json")
+    lifted = run / "predictions" / "population-lifted.h5ad"
+    lifted_manifest = lifted.with_suffix(".manifest.json")
+    if lifted.is_file() and lifted_manifest.is_file() and native.is_file() and native_manifest.is_file():
+        return lifted, lifted_manifest, native, native_manifest
+    prediction, manifest = _prediction_bundle(run)
+    return prediction, manifest, prediction, manifest
+
+
 def _completion_record(
     *,
     track: Track,
@@ -153,8 +170,23 @@ def _completion_record(
     prediction_manifest: Path,
     output: Path,
     project_root: Path,
+    profile_prediction_manifest: Path | None = None,
 ) -> dict:
     prediction = _json(prediction_manifest)
+    inputs = {
+        "prediction_sha256": prediction["artifact"]["sha256"],
+        "prediction_manifest_sha256": _sha256(prediction_manifest),
+        "split_manifest_sha256": _sha256(track.split_manifest),
+        "experiment_manifest_sha256": _sha256(track.experiment_manifest),
+        "eligible_families_sha256": _sha256(project_root / DEFAULT_ELIGIBILITY),
+        "task_protocol_manifest_sha256": _sha256(project_root / DEFAULT_TASK_MANIFEST),
+        "scperteval_revision": expected_scperteval_revision(project_root),
+        "evaluator_sha256": _evaluator_sha256(project_root),
+    }
+    if profile_prediction_manifest is not None and profile_prediction_manifest != prediction_manifest:
+        profile_prediction = _json(profile_prediction_manifest)
+        inputs["profile_prediction_sha256"] = profile_prediction["artifact"]["sha256"]
+        inputs["profile_prediction_manifest_sha256"] = _sha256(profile_prediction_manifest)
     return {
         "schema_version": 2,
         "status": "complete",
@@ -162,16 +194,7 @@ def _completion_record(
         "model": model,
         "fold": fold_id,
         "training_seed": seed,
-        "inputs": {
-            "prediction_sha256": prediction["artifact"]["sha256"],
-            "prediction_manifest_sha256": _sha256(prediction_manifest),
-            "split_manifest_sha256": _sha256(track.split_manifest),
-            "experiment_manifest_sha256": _sha256(track.experiment_manifest),
-            "eligible_families_sha256": _sha256(project_root / DEFAULT_ELIGIBILITY),
-            "task_protocol_manifest_sha256": _sha256(project_root / DEFAULT_TASK_MANIFEST),
-            "scperteval_revision": expected_scperteval_revision(project_root),
-            "evaluator_sha256": _evaluator_sha256(project_root),
-        },
+        "inputs": inputs,
         "output_sha256": file_checksum(output),
     }
 
@@ -185,6 +208,7 @@ def _output_is_current(
     prediction_manifest: Path,
     output: Path,
     project_root: Path,
+    profile_prediction_manifest: Path | None = None,
 ) -> bool:
     completion = output.with_suffix(".complete.json")
     if not output.is_file() or not completion.is_file():
@@ -199,6 +223,7 @@ def _output_is_current(
             prediction_manifest=prediction_manifest,
             output=output,
             project_root=project_root,
+            profile_prediction_manifest=profile_prediction_manifest,
         )
     except (KeyError, OSError, json.JSONDecodeError):
         return False
@@ -222,14 +247,14 @@ def evaluate_fold(
     if unknown:
         raise ValueError(f"models are not part of {track.key}: {unknown}")
     protocols = task_protocols(track.task)
-    pending: list[tuple[str, int, Path, Path, Path]] = []
+    pending: list[tuple[str, int, Path, Path, Path, Path, Path]] = []
     for model in models:
         for seed in track.seeds:
             run = _run_directory(runs_root, track, model, fold_id, seed)
             completion = run / "completion.json"
             if not completion.is_file() or _json(completion).get("status") != "complete":
                 raise FileNotFoundError(f"production run is not complete: {run}")
-            prediction_path, prediction_manifest = _prediction_bundle(run)
+            prediction_path, prediction_manifest, profile_path, profile_manifest = _prediction_bundles(run)
             output = results_root / "details" / track.task / model / fold_id / f"seed-{seed}.csv"
             if _output_is_current(
                 track=track,
@@ -239,10 +264,13 @@ def evaluate_fold(
                 prediction_manifest=prediction_manifest,
                 output=output,
                 project_root=project_root,
+                profile_prediction_manifest=profile_manifest,
             ):
                 print(f"current {track.task}/{model}/{fold_id}/seed-{seed}", flush=True)
                 continue
-            pending.append((model, seed, prediction_path, prediction_manifest, output))
+            pending.append(
+                (model, seed, prediction_path, prediction_manifest, profile_path, profile_manifest, output)
+            )
     if not pending:
         return
 
@@ -259,8 +287,11 @@ def evaluate_fold(
     fold_spec = split["folds"][fold_index]
     held_out_context = fold_spec.get("test_context")
 
-    for model, seed, prediction_path, prediction_manifest, output in pending:
+    for model, seed, prediction_path, prediction_manifest, profile_path, profile_manifest, output in pending:
         prediction = _load_prediction_for_evaluation(prediction_path)
+        profile_prediction = (
+            _load_prediction_for_evaluation(profile_path) if profile_path != prediction_path else None
+        )
         detail = evaluate_prediction(
             prepared,
             prediction,
@@ -271,6 +302,7 @@ def evaluate_fold(
             expected_units=expected_units,
             protocols=protocols,
             held_out_context=held_out_context,
+            profile_prediction=profile_prediction,
         )
         _atomic_csv(detail, output)
         record = _completion_record(
@@ -281,6 +313,7 @@ def evaluate_fold(
             prediction_manifest=prediction_manifest,
             output=output,
             project_root=project_root,
+            profile_prediction_manifest=profile_manifest,
         )
         _atomic_bytes(
             output.with_suffix(".complete.json"),

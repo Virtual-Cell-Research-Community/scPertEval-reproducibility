@@ -6,6 +6,7 @@ import argparse
 import json
 import random
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import anndata as ad
@@ -21,7 +22,7 @@ from models.state.context_config import model_conditions, observed_population_si
 from models.trvae.context_config import (
     build_prediction_adata,
     densify_expression,
-    select_heldout_controls,
+    select_heldout_controls_by_condition,
     select_trvae_training_data,
 )
 from models.trvae.scarchon_patch import apply_scarchon_patches
@@ -49,21 +50,38 @@ def _dense(matrix) -> np.ndarray:
 
 def _predict_populations(
     model,
-    controls: ad.AnnData,
+    controls: ad.AnnData | Mapping[str, ad.AnnData],
     conditions: list[str],
     *,
     perturbation_key: str,
 ) -> dict[str, np.ndarray]:
-    """Encode controls once, then decode the same population under every perturbation."""
-    values = np.asarray(_dense(controls.X), dtype=np.float32)
-    source_labels = controls.obs[perturbation_key].astype(str).to_numpy()
-    if set(source_labels) != {"control"}:
-        raise ValueError("trVAE prediction source must contain controls only")
+    """Encode per-condition or shared held-out controls and decode under each perturbation."""
     known = set(map(str, model.label_encoder.classes_))
     missing = sorted(set(conditions) - known)
     if missing:
         raise ValueError(f"trVAE training labels do not include conditions: {missing}")
 
+    if isinstance(controls, Mapping):
+        predictions = {}
+        for condition in conditions:
+            cond_controls = controls[condition]
+            values = np.asarray(_dense(cond_controls.X), dtype=np.float32)
+            source_labels = cond_controls.obs[perturbation_key].astype(str).to_numpy()
+            if set(source_labels) != {"control"}:
+                raise ValueError("trVAE prediction source must contain controls only")
+            source_ids = model.label_encoder.transform(source_labels)
+            latent = model.get_latent(values, source_ids)
+            target_ids = model.label_encoder.transform(np.repeat(condition, cond_controls.n_obs))
+            predictions[condition] = np.asarray(
+                model.reconstruct(latent, target_ids, use_latent=True),
+                dtype=np.float32,
+            )
+        return predictions
+
+    values = np.asarray(_dense(controls.X), dtype=np.float32)
+    source_labels = controls.obs[perturbation_key].astype(str).to_numpy()
+    if set(source_labels) != {"control"}:
+        raise ValueError("trVAE prediction source must contain controls only")
     source_ids = model.label_encoder.transform(source_labels)
     latent = model.get_latent(values, source_ids)
     predictions = {}
@@ -163,17 +181,19 @@ def main() -> None:
         perturbation_key=args.perturbation_key,
         context_key=args.context_key,
     )
-    controls = densify_expression(
-        select_heldout_controls(
+    controls = {
+        condition: densify_expression(cond_controls)
+        for condition, cond_controls in select_heldout_controls_by_condition(
             data,
             split,
             args.fold,
             perturbation_key=args.perturbation_key,
             context_key=args.context_key,
             population_size=args.prediction_population_size,
+            population_sizes=population_sizes,
             seed=args.seed,
-        )
-    )
+        ).items()
+    }
     n_conditions = training.obs[args.perturbation_key].astype(str).nunique()
     model = CVAE(
         training.n_vars,
