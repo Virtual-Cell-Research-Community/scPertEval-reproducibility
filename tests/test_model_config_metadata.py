@@ -1,0 +1,48 @@
+"""Regression checks for model declaration TOMLs and archival output contracts."""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+
+from workflows.evaluate import apply_prediction_evaluation_transform
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_every_model_toml_declares_a_supported_evaluation_transform() -> None:
+    sample = ad.AnnData(X=np.array([[1.0, 2.0], [0.5, 1.5]], dtype=np.float32))
+    for path in sorted((ROOT / "configs" / "models").glob("*.toml")):
+        config = tomllib.loads(path.read_text())
+        transform = config.get("output", {}).get("evaluation_transform")
+        if transform is None:
+            continue
+        transformed = apply_prediction_evaluation_transform(sample, str(transform))
+        assert transformed.shape == sample.shape, f"{path.name} failed transform {transform!r}"
+
+
+def test_txpert_presage_and_tabicl_output_declarations_match_archival_contract() -> None:
+    experiment = json.loads(
+        (
+            ROOT / "configs" / "experiments" / "replogle-weissman-2022-k562-essential-perturbation-generalization.json"
+        ).read_text()
+    )
+    fold0_targets = experiment["split"]["test_targets_per_fold"][0]
+    n_genes = experiment["gene_panel"]["n_genes"]
+
+    txpert = tomllib.loads((ROOT / "configs" / "models" / "txpert-public.toml").read_text())
+    assert txpert["capability"] == "point"
+    assert txpert["output"]["space"] == "normalize_total_10000_log1p"
+    assert txpert["output"]["evaluation_transform"] == "identity"
+    assert txpert["validation"]["prediction_shape"] == [fold0_targets, n_genes]
+
+    for name in ("presage.toml", "tabicl.toml"):
+        cfg = tomllib.loads((ROOT / "configs" / "models" / name).read_text())
+        assert cfg["output"]["native_prediction_space"] == "control-centered log1p delta"
+        assert cfg["output"]["adapter_postprocess"] == "add_control_mean"
+        assert cfg["output"]["space"] == "normalize_total_10000_log1p"
+        assert cfg["output"]["evaluation_transform"] == "identity"

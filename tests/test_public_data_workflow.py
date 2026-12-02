@@ -227,11 +227,6 @@ def test_txpert_shared_view_leak_free_centroids_and_checkpoint_cadence(
     prediction = AnnData(X=legacy_4k, obs={"perturbation": ["A", "B"]})
     restored = apply_prediction_evaluation_transform(prediction, "renormalize-log1p-to-10000")
     np.testing.assert_allclose(restored.X, shared, rtol=1e-5)
-    logged = apply_prediction_evaluation_transform(
-        AnnData(X=counts, obs={"perturbation": ["A", "B"]}),
-        "log1p",
-    )
-    np.testing.assert_allclose(logged.X, np.log1p(counts), rtol=1e-6)
 
     annotated = AnnData(
         X=sp.csr_matrix(

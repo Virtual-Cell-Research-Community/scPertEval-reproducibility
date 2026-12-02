@@ -45,9 +45,10 @@ representative_full_fold = "one-epoch scaling probe passed on frozen K562-essent
 one_epoch_training_time_seconds = 122
 total_probe_wall_time_seconds = 295
 conservative_full_budget_projection_gpu_hours = 1.75
-prediction_shape = [36972, 8563]
+prediction_shape = [271, 8563]
+scaling_probe_population_shape = [36972, 8563]
 checkpoint_size_bytes = 118017522
-prediction_size_bytes = 1268626780
+scaling_probe_population_size_bytes = 1268626780
 prediction_policy = "one control-batch-weighted centroid per test perturbation; lifted via shared control-residual lift for population metrics"
 completion_contract = "condition and gene order, finite values, checksums, and completion record validated"
 
