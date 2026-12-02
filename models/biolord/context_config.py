@@ -2,15 +2,66 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import anndata as ad
 import numpy as np
 import pandas as pd
+import torch
 
 from models.state.context_config import (
     model_conditions,
     observed_population_sizes,
     sample_heldout_controls,
+    validation_context_pairs,
 )
+
+
+class BestValidationStateTracker:
+    """Track and restore the module ``state_dict`` achieving the best validation metric."""
+
+    def __init__(self, *, monitor: str = "val_biolord_metric", mode: str = "max") -> None:
+        if mode not in {"min", "max"}:
+            raise ValueError(f"unknown checkpoint mode {mode!r}; expected 'min' or 'max'")
+        self.monitor = monitor
+        self.mode = mode
+        self.best_score: float | None = None
+        self.best_epoch: int | None = None
+        self.best_state_dict: dict[str, torch.Tensor] | None = None
+
+    def _is_better(self, score: float) -> bool:
+        if not np.isfinite(score):
+            return False
+        if self.best_score is None:
+            return True
+        return score > self.best_score if self.mode == "max" else score < self.best_score
+
+    def update_from_metrics(
+        self,
+        metrics: Mapping[str, object],
+        module: torch.nn.Module,
+        *,
+        epoch: int,
+    ) -> bool:
+        raw = metrics.get(self.monitor)
+        if raw is None:
+            return False
+        score = float(raw.detach().cpu().item() if isinstance(raw, torch.Tensor) else raw)
+        if not self._is_better(score):
+            return False
+        self.best_score = score
+        self.best_epoch = int(epoch)
+        self.best_state_dict = {key: value.detach().cpu().clone() for key, value in module.state_dict().items()}
+        return True
+
+    def restore(self, module: torch.nn.Module) -> tuple[int, float]:
+        if self.best_state_dict is None or self.best_epoch is None or self.best_score is None:
+            raise RuntimeError(f"bioLORD did not record a finite {self.monitor!r} validation checkpoint")
+        params = list(module.parameters())
+        buffers = list(module.buffers())
+        device = params[0].device if params else (buffers[0].device if buffers else torch.device("cpu"))
+        module.load_state_dict({key: value.to(device=device) for key, value in self.best_state_dict.items()})
+        return self.best_epoch, self.best_score
 
 
 def _fold(split: dict, fold: int) -> dict:
@@ -36,15 +87,18 @@ def assign_biolord_splits(
 
     fold_spec = _fold(split, fold)
     test_context = str(fold_spec["test_context"])
-    train_contexts = set(map(str, fold_spec["train_contexts"]))
+    val_pairs = validation_context_pairs(split, fold)
     labels = data.obs[perturbation_key].astype(str)
     contexts = data.obs[context_key].astype(str)
-    controls = labels == "control"
+    controls = (labels == "control").to_numpy()
+    in_val_pairs = np.fromiter(
+        ((context, label) in val_pairs for context, label in zip(contexts, labels)),
+        dtype=bool,
+        count=data.n_obs,
+    )
     assignments = np.full(data.n_obs, "train", dtype=object)
-    assignments[(contexts == test_context) & ~controls] = "test"
-    assignments[
-        contexts.isin(train_contexts) & labels.isin(set(map(str, split["validation_conditions"]))) & ~controls
-    ] = "valid"
+    assignments[(contexts.to_numpy() == test_context) & ~controls] = "test"
+    assignments[in_val_pairs & ~controls] = "valid"
 
     result = data.copy()
     result.obs["biolord_split"] = pd.Categorical(

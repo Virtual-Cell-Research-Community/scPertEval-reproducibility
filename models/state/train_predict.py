@@ -78,11 +78,15 @@ Replogle-Nadig") with a few deliberate deviations:
   (huggingface.co/datasets/arcinstitute/Replogle-Nadig-Preprint,
   `K562_essential_normalized_singlecell_01.h5ad`) does carry a real `obs['gem_group']` batch
   column (48 distinct values, ~2000-5000 cells each) — batch_encoder=True is meaningful for
-  Arc's own pipeline. scPertEval's own processed file
-  (`data/source/replogle22k562_processed_complete.h5ad`) never carries that column forward
-  (`obs` is `perturbation` only), so our own `prepare_dataset()` below sets a constant
-  `obs['gem_group']="1"` placeholder — encoding it would contribute nothing. Recovering the real
-  values would require barcode-matching against Arc's raw file, out of scope here.
+  Arc's own pipeline. Although canonical scPertEval model views carry `obs['batch']` (10x GEM
+  groups or sci-Plex plates), `cell-load`'s `PerturbationBatchSampler` partitions every
+  `cell_set_len=64` cell set by `(cell_type, gem_group, pert_col)` while `batch_encoder=False`
+  and `basal_mapping_strategy="random"`. Copying `obs['batch']` into `obs['gem_group']` therefore
+  fragments 50-100-cell perturbation populations into 1-25-cell per-lane/plate buckets padded up
+  to 64 duplicates, inflates steps/epoch ~4x-15x above one-epoch `val_freq`, and chunks
+  test-time control sets by held-out batch counts. Both `prepare_dataset()` and
+  `prepare_context_dataset()` therefore set a constant `obs['gem_group']="1"` placeholder so sets
+  are formed at the `(cell_type, perturbation)` population level.
 - `training.val_freq`/`batch_size`/`lr` take the Colab's own values (2000/64/1e-3) rather than
   state's bare library defaults (2000/16/1e-4 — val_freq happens to already agree) — the Colab
   is the validated reference run, not just the framework's blanket defaults.
@@ -179,9 +183,9 @@ from workflows.predictions import build_prediction_manifest
 from workflows.run_contract import begin_run, complete_run, repository_revision, resume_incomplete_run
 
 try:
-    from .context_config import build_context_toml, relabel_context_predictions
+    from .context_config import build_context_toml, relabel_context_predictions, state_steps_per_epoch
 except ImportError:  # direct ``python state/train_predict.py`` execution from models/
-    from context_config import build_context_toml, relabel_context_predictions
+    from context_config import build_context_toml, relabel_context_predictions, state_steps_per_epoch
 
 ad.settings.allow_write_nullable_strings = True
 
@@ -191,6 +195,25 @@ DATA_DIR = HERE.parent / "data"
 PERT_DATA_DIR = HERE / "pert_data"
 RUN_DIR = ROOT / "runs"
 PATCH_DIR = HERE / "patch"  # contains sitecustomize.py — see its own docstring
+PLACEHOLDER_GEM_GROUP = "1"
+_HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
+
+
+def _has_placeholder_gem_group(path: Path) -> bool:
+    """Return True when an existing STATE H5AD cache already uses constant ``gem_group == '1'``."""
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        if handle.read(len(_HDF5_MAGIC)) != _HDF5_MAGIC:
+            return True
+    backed = ad.read_h5ad(path, backed="r")
+    try:
+        if "gem_group" not in backed.obs.columns:
+            return False
+        values = set(backed.obs["gem_group"].astype(str).unique().tolist())
+        return values <= {PLACEHOLDER_GEM_GROUP}
+    finally:
+        backed.file.close()
 
 
 def _fit_hvg_mask(adata: ad.AnnData, fit_mask: np.ndarray, num_hvgs: int) -> np.ndarray:
@@ -256,13 +279,13 @@ def prepare_dataset(
     """
     fold_dir = dataset_dir / fold_id
     out_path = fold_dir / f"{cell_type}.h5ad"
-    if out_path.exists() and not force:
+    if _has_placeholder_gem_group(out_path) and not force:
         return out_path
 
     adata = ad.read_h5ad(raw)
     if perturbation_key not in adata.obs:
         raise ValueError(f"model view is missing obs[{perturbation_key!r}]")
-    adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
+    adata.obs["gem_group"] = PLACEHOLDER_GEM_GROUP
 
     dev_perts = {str(g) for g in fold["train"]} | {str(g) for g in fold["val"]}
     test_perts = {str(g) for g in fold["test"]}
@@ -304,7 +327,7 @@ def prepare_context_dataset(
     contexts = [str(context) for context in context_split["contexts"]]
     fold_dir = dataset_dir / fold_id
     outputs = [fold_dir / f"{context}.h5ad" for context in contexts]
-    if not force and all(path.exists() for path in outputs):
+    if not force and all(_has_placeholder_gem_group(path) for path in outputs):
         return outputs
 
     adata = ad.read_h5ad(raw)
@@ -312,7 +335,7 @@ def prepare_context_dataset(
         raise ValueError("context-transfer model view is missing obs['cell_type']")
     if perturbation_key not in adata.obs:
         raise ValueError(f"context-transfer model view is missing obs[{perturbation_key!r}]")
-    adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
+    adata.obs["gem_group"] = PLACEHOLDER_GEM_GROUP
     observed = set(adata.obs["cell_type"].astype(str))
     missing = sorted(set(contexts) - observed)
     if missing:
@@ -335,7 +358,7 @@ def prepare_context_dataset(
     hvg = hvg.toarray() if hasattr(hvg, "toarray") else np.asarray(hvg)
     labels = cell_types.to_numpy()
     for context, out_path in zip(contexts, outputs, strict=True):
-        if out_path.exists() and not force:
+        if _has_placeholder_gem_group(out_path) and not force:
             continue
         mask = labels == context
         subset = adata[mask].copy()
@@ -408,16 +431,15 @@ def main() -> None:
     )
     # training.val_freq is the *actual* checkpoint-cadence knob (every_n_train_steps=
     # val_freq in state's own ModelCheckpoint callback — see --ckpt-every-n-steps below),
-    # not just a validation-logging frequency. The Colab uses the library's own default
-    # (2000) as-is; set here to 272 (one full epoch's worth of steps in the validated pilot
-    # at cell_set_len=64) so
-    # EarlyStopping's `patience` means "N epochs with no improvement" the same way it does
-    # for PRESAGE/scGPT, not an arbitrary sub-epoch step count — see module docstring.
+    # not just a validation-logging frequency. When omitted, compute the exact one-epoch step
+    # count from the training split, cell_set_len, and batch_size (272 on the validated 50-cell
+    # K562 GWPS pilot, ~5 on sci-Plex3 context transfer) so EarlyStopping's `patience` means
+    # "N epochs with no improvement" across both large and small datasets.
     parser.add_argument(
         "--val-freq",
         type=int,
-        default=272,
-        help="training.val_freq (default: 272, the validated pilot's one-epoch cadence; see module docstring)",
+        default=None,
+        help="training.val_freq (default: exact one-epoch step count for the dataset/fold; see module docstring)",
     )
     parser.add_argument(
         "--early-stop-patience",
@@ -550,6 +572,27 @@ def main() -> None:
             fold_dataset_dir,
         )
 
+    if args.val_freq is None:
+        import tomllib
+
+        raw_backed = ad.read_h5ad(raw, backed="r")
+        try:
+            val_freq = state_steps_per_epoch(
+                raw_backed.obs,
+                tomllib.loads(toml_path.read_text()),
+                args.dataset,
+                perturbation_key=args.perturbation_key,
+                default_cell_type=args.cell_type,
+                cell_set_len=args.cell_set_len,
+                batch_size=args.batch_size,
+            )
+        finally:
+            raw_backed.file.close()
+    else:
+        val_freq = args.val_freq
+    if val_freq <= 0:
+        raise ValueError(f"--val-freq must be positive, got {val_freq}")
+
     data_manifest = args.data_manifest or raw.with_suffix(".manifest.json")
     if not data_manifest.is_file():
         data_manifest = split_manifest_path
@@ -571,7 +614,7 @@ def main() -> None:
             configuration={
                 "num_hvgs": args.num_hvgs,
                 "max_steps": args.max_steps,
-                "val_freq": args.val_freq,
+                "val_freq": val_freq,
                 "early_stop_patience": args.early_stop_patience,
                 "batch_size": args.batch_size,
                 "lr": args.lr,
@@ -599,7 +642,7 @@ def main() -> None:
         # module inherits it without a separate override.
         f"data.kwargs.num_workers={args.num_workers}",
         f"training.max_steps={args.max_steps}",
-        f"training.val_freq={args.val_freq}",
+        f"training.val_freq={val_freq}",
         f"training.batch_size={args.batch_size}",
         f"training.lr={args.lr}",
         f"training.train_seed={args.seed}",

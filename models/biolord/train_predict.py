@@ -17,6 +17,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from models.biolord.context_config import (
+    BestValidationStateTracker,
     assign_biolord_splits,
     relabel_biolord_predictions,
     select_heldout_controls,
@@ -118,6 +119,8 @@ def main() -> None:
             "prediction_population_size": args.prediction_population_size or "match-observed",
             "perturbation_key": args.perturbation_key,
             "context_key": args.context_key,
+            "enable_checkpointing": True,
+            "checkpoint_selection": "maximum val_biolord_metric",
         },
         inputs={"model_view_manifest": data_manifest, "split_manifest": args.split_manifest},
         command=[sys.executable, *sys.argv],
@@ -129,6 +132,22 @@ def main() -> None:
         return
 
     import biolord
+    from lightning.pytorch.callbacks import Callback
+    from scvi.train import SaveCheckpoint
+
+    class _BestValidationCallback(Callback):
+        def __init__(self, tracker: BestValidationStateTracker) -> None:
+            super().__init__()
+            self.tracker = tracker
+
+        def on_validation_end(self, trainer, pl_module) -> None:
+            if getattr(trainer, "sanity_checking", False):
+                return
+            self.tracker.update_from_metrics(
+                trainer.callback_metrics,
+                pl_module.module,
+                epoch=int(trainer.current_epoch),
+            )
 
     data = assign_biolord_splits(
         ad.read_h5ad(raw),
@@ -164,6 +183,18 @@ def main() -> None:
         valid_split="valid",
         test_split="test",
     )
+    # Pass SaveCheckpoint(mode="max") via callbacks so scvi.train.Trainer enables Lightning
+    # checkpointing on val_biolord_metric without triggering Biolord.train()'s unmodeled
+    # ModelCheckpoint(mode="min") bug, and restore the exact best module weights post-fit.
+    best_checkpoint_dir = handle.directory / "checkpoints" / "best"
+    save_checkpoint = SaveCheckpoint(
+        dirpath=str(best_checkpoint_dir),
+        filename="best",
+        monitor="val_biolord_metric",
+        mode="max",
+        save_top_k=1,
+    )
+    tracker = BestValidationStateTracker(monitor="val_biolord_metric", mode="max")
     model.train(
         max_epochs=args.max_epochs,
         accelerator="gpu" if torch.cuda.is_available() else "cpu",
@@ -172,12 +203,28 @@ def main() -> None:
         plan_kwargs=TRAINER_PARAMS,
         early_stopping=True,
         early_stopping_patience=args.early_stop_patience,
-        check_val_every_n_epoch=args.check_val_every_n_epoch,
+        check_val_every_n_epoch=min(args.check_val_every_n_epoch, max(1, args.max_epochs)),
         num_workers=1,
         enable_checkpointing=False,
+        default_root_dir=str(handle.directory),
+        callbacks=[save_checkpoint, _BestValidationCallback(tracker)],
     )
+    best_epoch, best_metric = tracker.restore(model.module)
+    print(f"restored best bioLORD checkpoint from epoch {best_epoch} (val_biolord_metric={best_metric:.6f})")
     checkpoint_dir = handle.directory / "checkpoints" / "model"
     model.save(checkpoint_dir, overwrite=True)
+    (checkpoint_dir / "best_checkpoint.json").write_text(
+        json.dumps(
+            {
+                "monitor": tracker.monitor,
+                "mode": tracker.mode,
+                "best_epoch": best_epoch,
+                "best_score": best_metric,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
 
     controls = select_heldout_controls(
         data,
