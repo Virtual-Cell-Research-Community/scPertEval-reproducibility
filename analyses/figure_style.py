@@ -36,10 +36,14 @@ TASK_COLORS = {
     "Genetic combination, Zero-shot": "#CC79A7",
     "Chemical single, Few-shot": "#D55E00",
     "Chemical single, Zero-shot": "#E69F00",
-    "Biological single, Few-shot": "#009E73",
+    "Chemical combination, Few-shot": "#8C3B00",
+    "Chemical combination, Zero-shot": "#B85D19",
+    "Biological single, Few-shot": "#006B4E",
     "Biological single, Zero-shot": "#009E73",
+    "Biological combination, Few-shot": "#2B5C4F",
+    "Biological combination, Zero-shot": "#528577",
 }
-"""Census task → colour. Combination and biological tasks occur with one target context only."""
+"""Census task → colour (hue by intervention modality/order, darker shade for few-shot than zero-shot)."""
 
 TARGET_CONTEXT_LINETYPES = {"Few-shot": "solid", "Zero-shot": "dashed"}
 

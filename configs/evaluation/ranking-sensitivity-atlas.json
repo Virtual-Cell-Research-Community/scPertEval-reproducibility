@@ -9,16 +9,16 @@
   "protocol_universe": {
     "eligibility_config": "configs/evaluation/atlas-protocol-eligibility.json",
     "eligible_families": "configs/evaluation/atlas-protocol-eligibility.csv",
-    "eligible_families_sha256": "27d781ac4b53464f50fadcd81d814b24e93f0d119af2913e1c7abb4ce504fe4b",
+    "eligible_families_sha256": "18678481340ade812c92f276845d79a0324b7c507701915ede0e0ddaa5813b35",
     "task_manifest": "configs/evaluation/atlas-task-protocol-manifest.csv",
-    "task_manifest_sha256": "0b832131b5c6a5926a5ff8d110d62a5560bb3eccd119c01350fd0c16ceba4a07",
-    "n_families": 122,
+    "task_manifest_sha256": "0e42d72241b6fad88f2431611f55be81af77430ab949247f49255c2cca247c8a",
+    "n_families": 124,
     "vote_weighting": "equal",
     "literature_frequency_used_only_for_eligibility": true,
     "n_protocols_by_task": {
-      "essential_perturbation_generalization": 122,
-      "genetic_context_transfer": 122,
-      "chemical_context_transfer": 111
+      "essential_perturbation_generalization": 124,
+      "genetic_context_transfer": 124,
+      "chemical_context_transfer": 110
     }
   },
   "tasks": [
@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-atlas-0b0fca9-scperteval-774e600/details",
-        "protocols": "all 115 families",
+        "path": "results/ranking-sensitivity-atlas-5ebed37-scperteval-be21d38/details",
+        "protocols": "all 124 families",
         "execution_host": "beauty"
       }
     ],
