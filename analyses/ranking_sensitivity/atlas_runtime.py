@@ -188,6 +188,30 @@ def direction_concordance(gt, prediction, ctx) -> float:
     return float(np.mean(np.sign(gt_arr[nonzero]) == np.sign(pred_arr[nonzero])))
 
 
+def _population_scale(fn):
+    """Attach scPertEval ``('population', 'perturbation', 'lower', 0.0)`` metadata to a wrapper."""
+    fn._scperteval_metric = ("population", "perturbation", "lower", 0.0)
+    return fn
+
+
+@_population_scale
+def _guarded_sinkhorn_w2(gt, prediction, ctx) -> float:
+    """Guard ``geomloss``'s ``log(diameter)`` crash when both populations collapse to one point."""
+    gt_arr = np.asarray(gt, dtype=np.float32)
+    pred_arr = np.asarray(prediction, dtype=np.float32)
+    if gt_arr.ndim != 2 or pred_arr.ndim != 2:
+        return float("nan")
+    if gt_arr.shape[0] == 0 or pred_arr.shape[0] == 0 or gt_arr.shape[1] == 0 or pred_arr.shape[1] != gt_arr.shape[1]:
+        return float("nan")
+    mins = np.minimum(gt_arr.min(axis=0), pred_arr.min(axis=0))
+    maxs = np.maximum(gt_arr.max(axis=0), pred_arr.max(axis=0))
+    if not (np.isfinite(mins).all() and np.isfinite(maxs).all()):
+        return float("nan")
+    if float(np.linalg.norm(maxs - mins)) == 0.0:
+        return 0.0
+    return float(metrics.sinkhorn_w2(gt, prediction, ctx))
+
+
 PROFILE_METRICS = {
     "MAE": metrics.mae,
     "clipped-r2": _guarded_clipped_r2,
@@ -203,7 +227,7 @@ PROFILE_METRICS = {
 POPULATION_METRICS = {
     "energy-distance": metrics.energy_distance,
     "mmd-rbf": metrics.unbiased_mmd_median,
-    "sinkhorn-divergence": metrics.sinkhorn_w2,
+    "sinkhorn-divergence": _guarded_sinkhorn_w2,
 }
 # Atlas DEG ranking basis -> scPertEval ``rank_by``. Blank ranking basis is only allowed when
 # ``feature_set != "DEG"``; unknown ("other") takes ``absolute_effect`` per eligibility config.

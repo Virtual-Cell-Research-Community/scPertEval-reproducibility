@@ -11,6 +11,7 @@ from scperteval.types import PerturbationDEResult
 from analyses.ranking_sensitivity.atlas_runtime import (
     PROFILE_METRICS,
     _de_signed_macro_f1,
+    _guarded_sinkhorn_w2,
     _guarded_weighted_r2,
     build_protocols,
     cosine,
@@ -256,6 +257,8 @@ def test_signed_macro_f1_direction_concordance_and_weighted_r2():
     assert np.isnan(direction_concordance(np.zeros(4), np.ones(4), None))
 
     assert np.isnan(_guarded_weighted_r2(np.zeros(4), np.ones(4), None))
+    # Identical zero-diameter point-mass populations return exact 0.0 instead of crashing geomloss log(0).
+    assert _guarded_sinkhorn_w2(np.zeros((25, 1), dtype=np.float32), np.zeros((25, 1), dtype=np.float32), None) == 0.0
 
 
 def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():
