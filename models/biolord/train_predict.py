@@ -203,7 +203,7 @@ def main() -> None:
         plan_kwargs=TRAINER_PARAMS,
         early_stopping=True,
         early_stopping_patience=args.early_stop_patience,
-        check_val_every_n_epoch=args.check_val_every_n_epoch,
+        check_val_every_n_epoch=min(args.check_val_every_n_epoch, max(1, args.max_epochs)),
         num_workers=1,
         enable_checkpointing=False,
         default_root_dir=str(handle.directory),

@@ -440,9 +440,10 @@ def test_state_val_freq_scales_from_sciplex3_to_large_gwps_and_respects_override
     chem_adata.write_h5ad(data_dir / "raw.h5ad")
     (data_dir / "raw.manifest.json").write_text(json.dumps({"output": {"sha256": "0" * 64}}) + "\n")
     pert_dir = tmp_path / "pert_data_root" / chemical["id"]
-    pert_dir.mkdir(parents=True)
+    pert_fold_dir = pert_dir / "holdout-a549"
+    pert_fold_dir.mkdir(parents=True)
     for ctx in chemical["contexts"]:
-        (pert_dir / f"{ctx}.h5ad").write_text("placeholder")
+        (pert_fold_dir / f"{ctx}.h5ad").write_text("placeholder")
 
     recorded_configs: list[dict] = []
 
