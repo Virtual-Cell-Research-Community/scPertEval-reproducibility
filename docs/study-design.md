@@ -169,9 +169,15 @@ The substantive panel for both context tracks is:
 - scDisInFact.
 
 The chemical track additionally includes trVAE and the simplified SAMS-VAE(S)
-variant from PerturBench. SAMS-VAE(S), rather than vanilla SAMS-VAE, is used
-because the published benchmark found the simplified variant less prone to mode
-collapse. Its joint chemical adapter must pass the same population-prediction
+variant from PerturBench (`disable_sparsity = true`, `disable_e_dist = true`,
+removing both the sparse mask and the variational global perturbation-effect
+prior of canonical SAMS-VAE). SAMS-VAE(S), rather than vanilla SAMS-VAE, is used
+because the published PerturBench study found the simplified variant less prone
+to mode collapse; its frozen hyperparameters follow PerturBench's published
+Optuna Bayesian HPO configuration tuned upstream on `sci-Plex3` (`Srivatsan20`)
+cell-line transfer without any new tuning on our 9-drug subset (disclosed
+explicitly alongside the other chemical baselines, which were not upstream-tuned
+on `sci-Plex3`). Its joint chemical adapter must pass the same population-prediction
 contract as the other models. trVAE's joint chemical smoke test
 completed readily, while the 480-perturbation genetic fold took about 70 minutes
 for one epoch before an arithmetic-preserving MMD-loop optimization and still
@@ -218,13 +224,31 @@ selection procedure:
 This keeps the test information identical while avoiding an artificial data
 penalty for methods that do not use early stopping. Each run manifest records
 which development rows were used for fitting and which, if any, were used for
-selection. In the context tracks, STATE, CPA, and bioLORD retain validation
-conditions for checkpoint selection, whereas fixed-budget scDisInFact and
-trVAE fit all treated cells from the training contexts. In perturbation
+selection. In the context tracks, STATE, CPA, bioLORD, and SAMS-VAE(S) retain
+validation conditions from the training contexts for early stopping or
+checkpoint selection; fixed-budget scDisInFact fits 100% of the development
+pool (all treated and control cells from the training contexts plus
+held-out-context controls), whereas fixed-budget trVAE receives that same full
+development pool without condition-level validation holdout at the adapter
+level but retains scArchon/trvaep's native `train_frac = 0.9` random 90/10
+internal cell split (`models/trvae/scarchon_patch.py`), fitting gradient
+updates on 90% of those cells and logging validation metrics on the remaining
+10% without early stopping (`early_patience = max_epochs + 1`). In perturbation
 generalization, GEARS and scLAMBDA run fixed epoch budgets but still select a
-validation checkpoint; PRESAGE and scGPT use validation-based early
-stopping; TabICLv2 uses equal modality fusion with no validation-based component
-selection and receives the full development pool as in-context examples.
+validation checkpoint; PRESAGE, scGPT, and TxPert-public use validation-based
+early stopping or checkpoint selection; TabICLv2 receives the full development
+pool (training plus validation perturbations) as in-context examples with no
+validation-based component selection (`ica_r2_threshold = 0.0`) and fuses
+predictions with equal `1/6` weight (`fusion_weighting_mode = "none"`) across
+six frozen PRESAGE-cache gene-embedding pickles
+(`other_embeddings/funk.cellprofiler.embeddings.pkl`,
+`other_embeddings/biogpt_emb_gene2biogpt.pkl`,
+`other_embeddings/esm_emb_gene2esm.pkl`,
+`pathway_embeddings/stringdb.human.medium.pkl`,
+`pathway_embeddings/stringdb.human.highest.pkl`, and
+`other_embeddings/CRISPRGeneEffectDepMap.pkl`), which gives STRING `2/6`
+(`33.3%`) total fusion weight across its medium- and highest-confidence human
+interaction networks.
 The expanded models follow their pinned published selection policies. GenePert
 uses the upstream L2-normalized GenePT-to-mean-expression ridge formulation with
 `alpha = 10` frozen from its K562 example before our fold outcomes are inspected.

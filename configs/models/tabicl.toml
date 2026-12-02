@@ -17,6 +17,23 @@ lockfile = "models/pixi.lock"
 [input]
 space = "normalize_total_10000_log1p"
 perturbation_conditioning = "six frozen gene-embedding modalities used as in-context examples"
+embedding_cache = "models/presage/cache/cache"
+modality_keys = [
+  "funk_cellprofiler",
+  "biogpt_gene2biogpt",
+  "esm_gene2esm",
+  "stringdb_human_medium",
+  "stringdb_human_highest",
+  "crispr_gene_effect_depmap",
+]
+embedding_pickles = [
+  "other_embeddings/funk.cellprofiler.embeddings.pkl",
+  "other_embeddings/biogpt_emb_gene2biogpt.pkl",
+  "other_embeddings/esm_emb_gene2esm.pkl",
+  "pathway_embeddings/stringdb.human.medium.pkl",
+  "pathway_embeddings/stringdb.human.highest.pkl",
+  "other_embeddings/CRISPRGeneEffectDepMap.pkl",
+]
 
 [output]
 native_prediction_space = "control-centered log1p delta"
@@ -29,7 +46,12 @@ prediction = "one centroid per held-out perturbation, archived in absolute log1p
 mode = "deterministic_in_context_inference"
 archival_seed = 42
 gradient_updates = 0
+development_pool = "train-plus-validation"
 fusion_weighting = "equal"
+fusion_weighting_mode = "none"
+per_modality_weight = "1/6"
+effective_source_weights = "STRING receives 2/6 (33.3%) total weight across stringdb.human.medium.pkl and stringdb.human.highest.pkl; funk.cellprofiler.embeddings.pkl, biogpt_emb_gene2biogpt.pkl, esm_emb_gene2esm.pkl, and CRISPRGeneEffectDepMap.pkl each receive 1/6 (16.7%)"
+ica_r2_threshold = 0.0
 validation_filtering = false
 
 [resources]

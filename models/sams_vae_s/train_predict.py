@@ -1,4 +1,11 @@
-"""Train the published PerturBench SAMS-VAE(S) on one chemical context fold."""
+"""Train PerturBench's published SciPlex3-tuned SAMS-VAE(S) on one chemical context fold.
+
+Note: ``PUBLISHED_CONFIGURATION`` below reproduces PerturBench's Optuna Bayesian HPO
+``best_params`` for ``Srivatsan20`` (``sci-Plex3``) covariate transfer with
+``disable_sparsity=True`` and ``disable_e_dist=True`` (deterministic non-sparse additive shift
+rather than Bereket & Karaletsos 2023's sparse variational ``SAMS-VAE``); see
+``configs/models/sams-vae-s.toml`` and ``docs/study-design.md``.
+"""
 
 from __future__ import annotations
 
