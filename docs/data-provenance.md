@@ -28,8 +28,9 @@ standardize perturbation fields, apply technical cell and gene QC, reproduce
 the historical CRISPRi residual-expression rule, score cell cycle using the
 pinned Regev gene list, and calculate the historical VST annotations. Nadig
 duplicate gene-symbol columns are merged; RPE1 deliberately records but does
-not filter on residual target expression. `X` is restored to integral raw
-counts before writing.
+not filter on single-cell `< 0.5` residual target expression so that its weaker
+KOX1 KRAB construct in p53-wildtype cells retains core essential ribosomal and
+chaperone targets. `X` is restored to integral raw counts before writing.
 
 ## sci-Plex3
 
@@ -37,8 +38,10 @@ The sci-Plex3 adapter combines the corrected scPerturb v1.4 count matrix with
 compound metadata from the original publication repository at immutable commit
 `6bab132d9f7efe677d4b02cdc1c56890ec946812`. It retains assigned observations
 and vehicle controls and derives canonical parent SMILES and InChIKeys without
-discarding the published strings. The upstream records do not specify a data
-license, so users must evaluate their intended reuse independently.
+discarding the published strings. Context-transfer preparation restricts
+observations to the 24-hour exposure timepoint (`time == 24`). The upstream
+records do not specify a data license, so users must evaluate their intended
+reuse independently.
 
 ## Frozen context-transfer cohorts
 

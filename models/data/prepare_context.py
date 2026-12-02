@@ -210,17 +210,30 @@ def _prepare_chemical_contexts(
     retain_counts_layer: bool,
 ) -> list[ad.AnnData]:
     drug_labels = {item["canonical_label"] for item in config["drugs"]}
+    expected_time = float(config.get("time_hours", 24))
     source = ad.read_h5ad(path, backed="r")
     try:
+        if "time" not in source.obs.columns:
+            raise ValueError("chemical context source is missing obs['time']")
+        source_time = pd.to_numeric(source.obs["time"].astype(str), errors="coerce")
+        if source_time.isna().any():
+            raise ValueError("chemical context source obs['time'] contains non-numeric values")
         source_context = source.obs["cell_line"].astype(str)
         source_perturbation = source.obs["perturbation"].astype(str)
         source_control = source.obs["is_control"].astype(bool)
         mask = (
-            source_context.isin(config["contexts"]) & (source_control | source_perturbation.isin(drug_labels))
+            source_context.isin(config["contexts"])
+            & (source_time == expected_time)
+            & (source_control | source_perturbation.isin(drug_labels))
         ).to_numpy()
     finally:
         source.file.close()
     selected = _load_rows(path, mask)
+    if selected.n_obs == 0:
+        raise ValueError(f"no chemical observations matched time == {expected_time:g}h")
+    selected_time = pd.to_numeric(selected.obs["time"].astype(str), errors="raise").to_numpy()
+    if not np.all(selected_time == expected_time):
+        raise ValueError(f"chemical context view retained observations with time != {expected_time:g}h")
     prepared = []
     for context in config["contexts"]:
         data = selected[selected.obs["cell_line"].astype(str) == context].copy()

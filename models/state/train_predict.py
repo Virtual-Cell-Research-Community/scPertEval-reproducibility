@@ -193,83 +193,154 @@ RUN_DIR = ROOT / "runs"
 PATCH_DIR = HERE / "patch"  # contains sitecustomize.py — see its own docstring
 
 
-def prepare_dataset(raw: Path, dataset_dir: Path, cell_type: str, num_hvgs: int) -> Path:
-    """Write our shared RAW smoke data in cell-load's expected form: a dataset directory
-    containing one h5ad, with obs['gem_group'] (cell-load's default batch_col — a single
-    placeholder value, we have no real batch/plate info) and obsm['X_hvg'] (HVGs computed
-    directly on the already-normalized data, no redundant normalize_total/log1p — see the
-    module docstring).
+def _fit_hvg_mask(adata: ad.AnnData, fit_mask: np.ndarray, num_hvgs: int) -> np.ndarray:
+    """Fit Scanpy Seurat HVGs strictly on the permitted non-test cell subset."""
+    if num_hvgs <= 0:
+        raise ValueError(f"num_hvgs must be positive, got {num_hvgs}")
+    fit_mask = np.asarray(fit_mask, dtype=bool)
+    if fit_mask.shape != (adata.n_obs,):
+        raise ValueError(f"fit_mask shape {fit_mask.shape} does not match n_obs={adata.n_obs}")
+    if not np.any(fit_mask):
+        raise ValueError("no permitted cells available to fit STATE HVGs")
 
-    out_path is fold-independent (nothing above depends on which fold is running) but this
-    used to unconditionally recompute and rewrite it on every single fold invocation —
-    redoing the real HVG-selection cost every time, and, worse, writing directly to a path
-    every fold shares: anndata's h5ad write isn't atomic, so a fold reading this file while
-    another fold's write is still in progress could see a truncated, unreadable file. Not
-    hypothetical: reproduced exactly this by accident, killing a job mid-write here. Now
-    skips rebuilding if out_path already exists, and writes via a temp-file-then-atomic-
-    rename when it does rebuild — through a tempfile.mkstemp()-claimed unique path, not a
-    fixed "out_path + suffix" one, so two folds racing on a cold cache can't both write
-    through the same temp path concurrently (which would reintroduce the exact corruption
-    this is meant to avoid, just one level down).
+    fit_adata = adata[fit_mask]
+    if hasattr(fit_adata.X, "toarray"):
+        variances = np.empty(fit_adata.n_vars, dtype=np.float64)
+        for start in range(0, fit_adata.n_vars, 1024):
+            end = min(start + 1024, fit_adata.n_vars)
+            block = fit_adata.X[:, start:end].toarray()
+            variances[start:end] = np.var(block, axis=0, dtype=np.float64)
+    else:
+        variances = np.var(np.asarray(fit_adata.X), axis=0, dtype=np.float64)
+
+    positive_var = variances > 0
+    if not np.any(positive_var):
+        raise ValueError("permitted STATE HVG fitting cells have no positive-variance genes")
+
+    candidates = fit_adata[:, positive_var].copy()
+    sc.pp.highly_variable_genes(candidates, n_top_genes=min(num_hvgs, candidates.n_vars))
+    selected = np.zeros(adata.n_vars, dtype=bool)
+    selected[np.flatnonzero(positive_var)] = candidates.var["highly_variable"].to_numpy(dtype=bool)
+    return selected
+
+
+def _atomic_write_h5ad(adata: ad.AnnData, out_path: Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_out_path = tempfile.mkstemp(dir=str(out_path.parent), prefix=out_path.name + ".", suffix=".tmp")
+    os.close(fd)  # just reserving a unique name; write_h5ad needs to open the path itself
+    try:
+        adata.write_h5ad(tmp_out_path)
+        os.replace(tmp_out_path, out_path)
+    finally:
+        if os.path.exists(tmp_out_path):
+            os.unlink(tmp_out_path)
+
+
+def prepare_dataset(
+    raw: Path,
+    dataset_dir: Path,
+    cell_type: str,
+    num_hvgs: int,
+    fold: dict[str, list[str]],
+    *,
+    fold_id: str = "fold-0",
+    perturbation_key: str = "perturbation",
+    force: bool = False,
+) -> Path:
+    """Write a fold-specific STATE dataset directory with leak-free obsm['X_hvg'].
+
+    HVGs are fitted strictly on ``train + val + control`` cells for the given fold,
+    excluding all held-out ``test`` perturbations, and written into an isolated
+    ``dataset_dir / fold_id`` directory via atomic rename so concurrent folds never race
+    or leak test-perturbation variance into each other.
     """
-    out_path = dataset_dir / f"{cell_type}.h5ad"
-    if out_path.exists():
+    fold_dir = dataset_dir / fold_id
+    out_path = fold_dir / f"{cell_type}.h5ad"
+    if out_path.exists() and not force:
         return out_path
 
     adata = ad.read_h5ad(raw)
+    if perturbation_key not in adata.obs:
+        raise ValueError(f"model view is missing obs[{perturbation_key!r}]")
     adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
 
-    sc.pp.highly_variable_genes(adata, n_top_genes=num_hvgs)
-    hvg = adata[:, adata.var["highly_variable"]].X
+    dev_perts = {str(g) for g in fold["train"]} | {str(g) for g in fold["val"]}
+    test_perts = {str(g) for g in fold["test"]}
+    if dev_perts & test_perts:
+        raise ValueError(f"fold development perturbations overlap held-out test set: {sorted(dev_perts & test_perts)}")
+
+    labels = adata.obs[perturbation_key].astype(str)
+    fit_mask = (labels.isin(dev_perts | {"control"}) & ~labels.isin(test_perts)).to_numpy()
+    hvg_mask = _fit_hvg_mask(adata, fit_mask, num_hvgs)
+    adata.var["highly_variable"] = hvg_mask
+    adata.var["state_fold_hvg"] = hvg_mask
+    hvg = adata[:, hvg_mask].X
     adata.obsm["X_hvg"] = hvg.toarray() if hasattr(hvg, "toarray") else np.asarray(hvg)
 
-    dataset_dir.mkdir(parents=True, exist_ok=True)
-    fd, tmp_out_path = tempfile.mkstemp(dir=str(dataset_dir), prefix=out_path.name + ".", suffix=".tmp")
-    os.close(fd)  # just reserving a unique name; write_h5ad needs to open the path itself
-    adata.write_h5ad(tmp_out_path)
-    os.replace(tmp_out_path, out_path)
+    _atomic_write_h5ad(adata, out_path)
     return out_path
 
 
 def prepare_context_dataset(
     raw: Path,
     dataset_dir: Path,
-    contexts: list[str],
+    context_split: dict,
+    fold: int,
     num_hvgs: int,
+    *,
+    perturbation_key: str = "perturbation",
+    force: bool = False,
 ) -> list[Path]:
-    """Write one STATE input file per context with a shared HVG representation."""
-    outputs = [dataset_dir / f"{context}.h5ad" for context in contexts]
-    if all(path.exists() for path in outputs):
+    """Write per-fold STATE context files whose shared HVG panel excludes held-out treated cells.
+
+    HVGs are fitted strictly on ``train_contexts`` cells plus ``test_context`` control cells
+    for the requested fold, never touching held-out ``test_context`` treated cells, and stored
+    under ``dataset_dir / fold_id`` via atomic rename.
+    """
+    if fold < 0 or fold >= len(context_split["folds"]):
+        raise ValueError(f"fold {fold} is outside the context split")
+    fold_spec = context_split["folds"][fold]
+    fold_id = str(fold_spec.get("id", f"fold-{fold}"))
+    contexts = [str(context) for context in context_split["contexts"]]
+    fold_dir = dataset_dir / fold_id
+    outputs = [fold_dir / f"{context}.h5ad" for context in contexts]
+    if not force and all(path.exists() for path in outputs):
         return outputs
 
     adata = ad.read_h5ad(raw)
     if "cell_type" not in adata.obs:
         raise ValueError("context-transfer model view is missing obs['cell_type']")
+    if perturbation_key not in adata.obs:
+        raise ValueError(f"context-transfer model view is missing obs[{perturbation_key!r}]")
     adata.obs["gem_group"] = adata.obs["batch"].astype(str).to_numpy() if "batch" in adata.obs else "1"
     observed = set(adata.obs["cell_type"].astype(str))
     missing = sorted(set(contexts) - observed)
     if missing:
         raise ValueError(f"context-transfer model view is missing contexts: {', '.join(missing)}")
 
-    sc.pp.highly_variable_genes(adata, n_top_genes=num_hvgs)
-    hvg = adata[:, adata.var["highly_variable"]].X
+    train_contexts = {str(context) for context in fold_spec["train_contexts"]}
+    test_context = str(fold_spec["test_context"])
+    if test_context in train_contexts:
+        raise ValueError(f"held-out test_context {test_context!r} must not appear in train_contexts")
+
+    cell_types = adata.obs["cell_type"].astype(str)
+    pert_labels = adata.obs[perturbation_key].astype(str)
+    is_control = pert_labels == "control"
+    fit_mask = (cell_types.isin(train_contexts) | ((cell_types == test_context) & is_control)).to_numpy()
+
+    hvg_mask = _fit_hvg_mask(adata, fit_mask, num_hvgs)
+    adata.var["highly_variable"] = hvg_mask
+    adata.var["state_fold_hvg"] = hvg_mask
+    hvg = adata[:, hvg_mask].X
     hvg = hvg.toarray() if hasattr(hvg, "toarray") else np.asarray(hvg)
-    dataset_dir.mkdir(parents=True, exist_ok=True)
-    labels = adata.obs["cell_type"].astype(str).to_numpy()
+    labels = cell_types.to_numpy()
     for context, out_path in zip(contexts, outputs, strict=True):
-        if out_path.exists():
+        if out_path.exists() and not force:
             continue
         mask = labels == context
         subset = adata[mask].copy()
         subset.obsm["X_hvg"] = hvg[mask]
-        fd, tmp_out_path = tempfile.mkstemp(
-            dir=str(dataset_dir),
-            prefix=out_path.name + ".",
-            suffix=".tmp",
-        )
-        os.close(fd)
-        subset.write_h5ad(tmp_out_path)
-        os.replace(tmp_out_path, out_path)
+        _atomic_write_h5ad(subset, out_path)
     return outputs
 
 
@@ -435,12 +506,22 @@ def main() -> None:
         context_split = None
         split_manifest_path = DATA_DIR / args.dataset / "split_manifest.json"
         fold_id = f"fold-{args.fold}"
-        prepare_dataset(raw, dataset_dir, args.cell_type, args.num_hvgs)
+        prepared_path = prepare_dataset(
+            raw,
+            dataset_dir,
+            args.cell_type,
+            args.num_hvgs,
+            fold,
+            fold_id=fold_id,
+            perturbation_key=args.perturbation_key,
+            force=args.force,
+        )
+        fold_dataset_dir = prepared_path.parent
         toml_path = build_toml(
             fold,
-            dataset_dir.parent / f"{args.dataset}_fold_{args.fold}.toml",
+            fold_dataset_dir / f"{args.dataset}_fold_{args.fold}.toml",
             args.dataset,
-            dataset_dir,
+            fold_dataset_dir,
             args.cell_type,
         )
     else:
@@ -451,13 +532,22 @@ def main() -> None:
             raise ValueError(f"fold {args.fold} is outside the context split")
         split_manifest_path = args.split_manifest
         fold_id = str(context_split["folds"][args.fold]["id"])
-        prepare_context_dataset(raw, dataset_dir, context_split["contexts"], args.num_hvgs)
+        outputs = prepare_context_dataset(
+            raw,
+            dataset_dir,
+            context_split,
+            args.fold,
+            args.num_hvgs,
+            perturbation_key=args.perturbation_key,
+            force=args.force,
+        )
+        fold_dataset_dir = outputs[0].parent
         toml_path = build_context_toml(
             context_split,
             args.fold,
-            dataset_dir.parent / f"{args.dataset}_fold_{args.fold}.toml",
+            fold_dataset_dir / f"{args.dataset}_fold_{args.fold}.toml",
             args.dataset,
-            dataset_dir,
+            fold_dataset_dir,
         )
 
     data_manifest = args.data_manifest or raw.with_suffix(".manifest.json")

@@ -436,8 +436,10 @@ def prepare_canonical_raw(
     )
     result.obs["perturbation"] = perturbation
     result.obs["is_control"] = control_mask
-    sc.pp.filter_cells(result, min_genes=min_genes)
-    sc.pp.filter_genes(result, min_cells=min_cells)
+    if min_genes > 0:
+        sc.pp.filter_cells(result, min_genes=min_genes)
+    if min_cells > 0:
+        sc.pp.filter_genes(result, min_cells=min_cells)
     if retain_counts_layer:
         result.layers["counts"] = result.X.copy()
     sc.pp.normalize_total(result, target_sum=target_sum)

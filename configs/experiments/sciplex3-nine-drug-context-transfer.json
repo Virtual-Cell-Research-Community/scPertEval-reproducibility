@@ -15,6 +15,7 @@
   "contexts": ["A549", "K562", "MCF7"],
   "dose_unit": "nM",
   "doses": [10.0, 100.0, 1000.0, 10000.0],
+  "time_hours": 24,
   "n_drugs": 9,
   "n_point_conditions": 36,
   "n_population_conditions": 33,
