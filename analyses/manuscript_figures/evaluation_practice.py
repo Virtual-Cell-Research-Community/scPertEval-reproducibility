@@ -45,7 +45,7 @@ DEFAULT_CENSUS = Path("figures/protocol-diversity/source-data")
 DEFAULT_OUTPUT = Path("figures/evaluation-practice")
 MIN_FACTOR_CONTRASTS = 10
 MIN_CENSUS_TASK_WORKS = 20
-FIGURE_HEIGHT_IN = 4.78
+FIGURE_HEIGHT_IN = 4.74
 
 
 # Shared data helpers --------------------------------------------------------------------------------
@@ -189,9 +189,10 @@ def draw_section_badge(
     h: float = 9.2,
     pad_x: float = 3.2,
     fontsize: float = 5.3,
+    fixed_w: float | None = None,
 ) -> float:
     st = stage_tokens(dark)[stage_key]
-    w = max(12.5, len(tag) * 3.3 + 2 * pad_x)
+    w = fixed_w if fixed_w is not None else max(12.5, len(tag) * 3.3 + 2 * pad_x)
     ax.add_patch(
         FancyBboxPatch(
             (x, cy - h / 2),
@@ -301,11 +302,10 @@ def draw_horizontal_flow(
             zorder=3,
         )
 
-        avail_h = (title_y - 6.5) - (box_y + 5.0)
-        step = avail_h / max(len(rows), 1)
-        top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 1.0
-
+        avail_h = (title_y - 6.5) - (box_y + 4.5)
         if rows and len(rows[0]) == 6:
+            step = avail_h / max(len(rows), 1)
+            top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 1.0
             dot_x = bx + 7.5
             task_x = dot_x + 5.8
             mod_num_r = bx + 90.0
@@ -337,7 +337,84 @@ def draw_horizontal_flow(
                 ax.text(arr_x, ry, "\u2192", ha="center", va="center", fontsize=fs, family=fam, color=c["muted"], zorder=3)
                 ax.text(pair_num_r, ry, pair_num, ha="right", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
                 ax.text(pair_lbl_l, ry, "pairs", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
+        elif rows and len(rows[0]) == 5:
+            step = min(10.5, avail_h / max(len(rows), 1))
+            top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 0.8
+            dot_x = bx + 7.5
+            task_x = dot_x + 5.6
+            works_num_r = bx + box_w - 79.0
+            works_lbl_l = works_num_r + 2.2
+            arr_x = works_lbl_l + 20.5
+            pairs_num_r = arr_x + 25.0
+            pairs_lbl_l = pairs_num_r + 2.2
+            fs = SMALL_SIZE - 0.55
+            for r_idx, (t_name, w_num, pair_num, dot_col, dot_fill) in enumerate(rows):
+                ry = top_row_y - r_idx * step
+                ax.scatter(
+                    [dot_x],
+                    [ry],
+                    s=12.0,
+                    facecolors=dot_col if dot_fill else card_bg,
+                    edgecolors=dot_col,
+                    linewidths=0.9,
+                    zorder=4,
+                )
+                ax.text(task_x, ry, t_name, ha="left", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
+                ax.text(works_num_r, ry, w_num, ha="right", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
+                ax.text(works_lbl_l, ry, "works", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
+                ax.text(arr_x, ry, "\u2192", ha="center", va="center", fontsize=fs, family=fam, color=c["muted"], zorder=3)
+                ax.text(pairs_num_r, ry, pair_num, ha="right", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
+                ax.text(pairs_lbl_l, ry, "pairs", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
+        elif rows and len(rows[0]) == 3 and rows[0][0] == "__LOGO__":
+            _, top_pair, logo_path = rows[0]
+            num, lbl = top_pair
+            num_w = len(num) * 3.55
+            lbl_w = len(lbl) * 3.15
+            block_w = num_w + 4.0 + lbl_w
+            split_x = bx + (box_w - block_w) / 2 + num_w
+            text_y = title_y - 11.2
+            ax.text(
+                split_x,
+                text_y,
+                num,
+                ha="right",
+                va="center",
+                fontsize=SMALL_SIZE - 0.15,
+                fontweight="bold",
+                family=fam,
+                color=c["foreground"],
+                zorder=3,
+            )
+            ax.text(
+                split_x + 3.6,
+                text_y,
+                lbl,
+                ha="left",
+                va="center",
+                fontsize=SMALL_SIZE - 0.15,
+                family=fam,
+                color=c["foreground"],
+                zorder=3,
+            )
+            if Path(logo_path).exists():
+                img = plt.imread(str(logo_path))
+                aspect = img.shape[1] / img.shape[0]
+                max_h = max(14.0, (text_y - 5.5) - (box_y + 3.5))
+                max_w = box_w - 14.0
+                lh = min(max_h, max_w / aspect)
+                lw = lh * aspect
+                cx = bx + box_w / 2
+                cy = box_y + 3.5 + ((text_y - 5.5) - (box_y + 3.5)) / 2
+                ax.imshow(
+                    img,
+                    extent=(cx - lw / 2, cx + lw / 2, cy - lh / 2, cy + lh / 2),
+                    aspect="auto",
+                    interpolation="antialiased",
+                    zorder=4,
+                )
         else:
+            step = min(13.5, avail_h / max(len(rows), 1))
+            top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 1.0
             num_w = max((len(num) for num, _ in rows), default=0) * 3.55
             lbl_w = max((max(len(part) for part in lbl.split("\n")) for _, lbl in rows), default=0) * 3.15
             block_w = num_w + 4.5 + lbl_w
@@ -350,19 +427,19 @@ def draw_horizontal_flow(
                     num,
                     ha="right",
                     va="center",
-                    fontsize=SMALL_SIZE,
+                    fontsize=SMALL_SIZE - 0.15,
                     fontweight="bold",
                     family=fam,
                     color=c["foreground"],
                     zorder=3,
                 )
                 ax.text(
-                    split_x + 4.2,
+                    split_x + 4.0,
                     ry,
                     lbl,
                     ha="left",
                     va="center",
-                    fontsize=SMALL_SIZE,
+                    fontsize=SMALL_SIZE - 0.15,
                     linespacing=1.12,
                     family=fam,
                     color=c["foreground"],
@@ -390,14 +467,14 @@ def _draw_verdict_badge(ax: Any, vx: float, cy: float, vw: float, vh: float, *, 
         bfill = "#1E2530" if dark else "#F3F5F8"
         bedge = "#64748B" if dark else "#94A3B8"
         bink = "#E2E8F0" if dark else "#334155"
-        btxt, bweight = "Agree", "normal"
-        icon_dx, txt_dx = -10.5, 3.8
+        btxt, bweight = "Shared", "normal"
+        icon_dx, txt_dx = -11.5, 3.8
     else:
         bfill = "#F3F4F6" if dark else "#1E293B"
         bedge = bfill
         bink = "#0E1117" if dark else "#FFFFFF"
-        btxt, bweight = "Disagree", "bold"
-        icon_dx, txt_dx = -14.2, 4.0
+        btxt, bweight = "Not shared", "bold"
+        icon_dx, txt_dx = -16.0, 3.6
 
     ax.add_patch(
         FancyBboxPatch(
@@ -411,14 +488,14 @@ def _draw_verdict_badge(ax: Any, vx: float, cy: float, vw: float, vh: float, *, 
             zorder=3,
         )
     )
-    draw_icon(ax, vx + vw / 2 + icon_dx, cy, 4.4, 4.6, agree=agree, color=bink)
+    draw_icon(ax, vx + vw / 2 + icon_dx, cy, 4.1, 4.3, agree=agree, color=bink)
     ax.text(
         vx + vw / 2 + txt_dx,
         cy,
         btxt,
         ha="center",
         va="center",
-        fontsize=SMALL_SIZE - 0.45,
+        fontsize=SMALL_SIZE - 0.65,
         fontweight=bweight,
         family=fam,
         color=bink,
@@ -456,9 +533,27 @@ def evaluation_practice_figure(
     card_bg = "#141923" if dark else "#FFFFFF"
     unshared_ink = "#CBD5E1" if dark else "#475569"
 
-    # 1. Panel A: Census workflow
-    wf_pt = 55.0
+    # 1. Panel A: Census workflow (Box 3 integrates the 6-task legend with per-task counts)
+    wf_pt = 80.0
     wf_bottom = 1.0 - (3.0 + wf_pt) / height_pt
+    task_summary_df = pd.read_csv(census / "task-summary.csv")
+    shown_tasks_df = task_summary_df[task_summary_df["papers"] >= MIN_CENSUS_TASK_WORKS].copy()
+    ordered_tasks = task_order(census_df["group"])
+    shown_by_group = shown_tasks_df.set_index("group")
+    task_rows_a = []
+    for t_name in ordered_tasks:
+        n_w = int(shown_by_group.loc[t_name, "papers"]) if t_name in shown_by_group.index else 0
+        n_p = n_w * (n_w - 1) // 2
+        task_rows_a.append(
+            (
+                t_name,
+                f"{n_w}",
+                f"{n_p:,}",
+                TASK_COLORS[t_name],
+                t_name.endswith("Few-shot"),
+            )
+        )
+
     boxes_a = [
         (
             f"Literature corpus ({numbers['works']} works)",
@@ -477,19 +572,15 @@ def evaluation_practice_figure(
             ],
         ),
         (
-            "Within-task census (B\u2013D)",
-            [
-                (f"{numbers['census_tasks']}", f"tasks (with at least {MIN_TASK_PAPERS} works)"),
-                (f"{numbers['min_works']}\u2013{numbers['max_works']}", "works per task"),
-                (f"{numbers['min_pairs']:,}\u2013{numbers['max_pairs']:,}", f"work pairs per task ({numbers['total_pairs']:,})"),
-            ],
+            f"Within-task comparison ({numbers['census_tasks']} tasks, \u2265{MIN_TASK_PAPERS} works; B\u2013D)",
+            task_rows_a,
         ),
     ]
     draw_horizontal_flow(
         fig,
         (0.0, wf_bottom, 1.0, wf_pt / height_pt),
         boxes_a,
-        box_weights=[0.87, 0.88, 1.25],
+        box_weights=[0.76, 0.78, 1.46],
         dark=dark,
         tag="A",
         tag_x=tag_x,
@@ -521,19 +612,19 @@ def evaluation_practice_figure(
         color=c["foreground"],
     )
 
-    leg_left_frac = 0.742
+    leg_left_frac = 0.746
     leg_right_frac = 0.992
 
     stub_x = 2.0
-    stub_w = 37.5
+    stub_w = 36.0
     cols_spec = [
-        ("2.2", "Feature selection\n& weighting", "representation", 60.0),
-        ("2.3", "Embedding &\nenrichment", "representation", 44.0),
-        ("2.4", "Population\nsummarization", "representation", 44.5),
-        ("2.5", "Perturbation\neffect isolation", "representation", 48.5),
-        ("3", "Metric", "metrics", 39.0),
+        ("3.2", "Feature selection\n& weighting", "representation", 58.0),
+        ("3.3", "Embedding &\nenrichment", "representation", 43.0),
+        ("3.4", "Population\nsummarization", "representation", 43.5),
+        ("3.5", "Perturbation\neffect isolation", "representation", 47.5),
+        ("4", "Metric", "metrics", 41.5),
     ]
-    col_gap = 2.8
+    col_gap = 2.6
     cur_x = stub_x + stub_w + 2.0
     col_bounds: list[tuple[str, str, str, float, float]] = []
     for sec, title, st_key, cw in cols_spec:
@@ -541,8 +632,8 @@ def evaluation_practice_figure(
         cur_x += cw + col_gap
 
     div_x = cur_x + 0.5
-    full_x = div_x + 3.8
-    full_w = 40.0
+    full_x = div_x + 3.6
+    full_w = 42.0
 
     verdict_y = 9.0
     rule_y = 19.0
@@ -714,22 +805,22 @@ def evaluation_practice_figure(
     agree_ink = "#E2E8F0" if dark else "#334155"
     ax_b.add_patch(FancyBboxPatch((lx, y_i2 - 4.6), 15.5, 9.2, boxstyle="round,pad=0,rounding_size=1.8", facecolor=agree_bg, edgecolor=c["muted"], linewidth=0.6, zorder=3))
     draw_icon(ax_b, lx + 7.75, y_i2, 3.9, 4.1, agree=True, color=agree_ink)
-    ax_b.text(lx + 19.5, y_i2, "Agree: at least one shared\nchoice across protocols", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, linespacing=1.08, family=fam, color=c["foreground"])
+    ax_b.text(lx + 19.5, y_i2, "Shared: at least one shared\nchoice across protocols", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, linespacing=1.08, family=fam, color=c["foreground"])
 
     y_i3 = leg_y + leg_h - 59.0
     dis_bg = "#F3F4F6" if dark else "#1E293B"
     dis_ink = "#0E1117" if dark else "#FFFFFF"
     ax_b.add_patch(FancyBboxPatch((lx, y_i3 - 4.6), 15.5, 9.2, boxstyle="round,pad=0,rounding_size=1.8", facecolor=dis_bg, edgecolor=dis_bg, linewidth=0.6, zorder=3))
     draw_icon(ax_b, lx + 7.75, y_i3, 3.9, 4.1, agree=False, color=dis_ink)
-    ax_b.text(lx + 19.5, y_i3, "Disagree: not a single\nshared choice or protocol\n(counted in C)", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, linespacing=1.08, family=fam, color=c["foreground"])
+    ax_b.text(lx + 19.5, y_i3, "Not shared: no shared\nchoice or protocol\n(counted in C)", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, linespacing=1.08, family=fam, color=c["foreground"])
 
     y_i4 = leg_y + 8.0
     draw_vertical_dots(ax_b, lx + 7.75, y_i4, color=c["muted"])
     ax_b.text(lx + 19.5, y_i4, "Further protocols in work", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, family=fam, color=c["foreground"])
 
-    # 3. Bottom Row: Panel C (Census disagreement) + Panel D (Disentangled marginal prevalence)
+    # 3. Bottom Row: Panel C (Survey comparison) + Panel D (Disentangled marginal prevalence)
     cd_top = schem_bottom - 9.0 / height_pt
-    cd_bottom = 52.0 / height_pt
+    cd_bottom = 29.0 / height_pt
     cd_h = cd_top - cd_bottom
 
     x0_c_plot = 0.278
@@ -743,21 +834,21 @@ def evaluation_practice_figure(
         spine.set_visible(False)
 
     y_map = {
-        "fsw": 5.95,
-        "emb": 4.95,
-        "pop": 3.95,
-        "eff": 2.75,
-        "met": 1.45,
+        "fsw": 6.15,
+        "emb": 5.15,
+        "pop": 4.15,
+        "eff": 2.95,
+        "met": 1.38,
         "full": 0.0,
     }
-    y_min_c, y_max_c = -0.55, 6.55
+    y_min_c, y_max_c = -0.55, 6.75
 
     c_rows = [
-        ("fsw", "2.2", "representation", "Feature selection & weighting"),
-        ("emb", "2.3", "representation", "Embedding & enrichment"),
-        ("pop", "2.4", "representation", "Population summarization"),
-        ("eff", "2.5", "representation", "Perturbation effect isolation"),
-        ("met", "3", "metrics", "Metric"),
+        ("fsw", "3.2", "representation", "Feature selection & weighting"),
+        ("emb", "3.3", "representation", "Embedding & enrichment"),
+        ("pop", "3.4", "representation", "Population summarization"),
+        ("eff", "3.5", "representation", "Perturbation effect isolation"),
+        ("met", "4", "metrics", "Metric"),
         ("full", "", "", "All choices (full protocol)"),
     ]
 
@@ -809,7 +900,7 @@ def evaluation_practice_figure(
         else:
             ax_c_lbl.text(bx_c - 3.2, yp, label, ha="right", va="center", fontsize=BASE_SIZE - 0.45, fontweight="bold", family=fam, color=c["foreground"])
 
-    y_min_d = 0.85
+    y_min_d = 0.22
     d_frac_bottom = cd_bottom + cd_h * (y_min_d - y_min_c) / (y_max_c - y_min_c)
     d_frac_h = (cd_bottom + cd_h) - d_frac_bottom
 
@@ -826,28 +917,38 @@ def evaluation_practice_figure(
 
     palettes = {
         "representation": [("#6D4C9E", "#FFFFFF"), ("#9577C3", "#FFFFFF"), ("#C7B8E0", "#1E293B")],
-        "metrics": [("#1F6FA8", "#FFFFFF"), ("#5596C9", "#FFFFFF")],
+        "metrics": [
+            ("#1F6FA8", "#FFFFFF"),
+            ("#4B8EC2", "#FFFFFF"),
+            ("#7AB0DA", "#1E293B"),
+            ("#A9CCE9", "#1E293B"),
+            ("#CFE3F4", "#1E293B"),
+        ],
     }
     other_style = ("#2A3240", "#CBD5E1") if dark else ("#E6EBF1", "#475569")
 
-    def _draw_stacked_bar(y_center: float, segs: list[tuple[str, float]], st_key: str, bh: float, *, sub_lbl: str = "") -> None:
-        if sub_lbl:
-            ax_d.text(
-                -0.018,
-                y_center,
-                sub_lbl,
-                ha="right",
-                va="center",
-                fontsize=SMALL_SIZE - 0.95,
-                family=fam,
-                color=c["muted"],
-                clip_on=False,
-            )
+    def _draw_stacked_bar(
+        y_center: float,
+        segs: list[tuple[str, float]],
+        st_key: str,
+        bh: float,
+        *,
+        sub_lbl: str = "",
+        skip_none_prefix: bool = False,
+    ) -> None:
         pal = palettes[st_key]
         lx_bar = 0.0
-        for s_idx, (s_lbl, frac) in enumerate(segs):
+        color_idx = 0
+        bar_start_x = 0.0
+        for s_lbl, frac in segs:
+            if skip_none_prefix and s_lbl == "None" and lx_bar == 0.0:
+                lx_bar += frac
+                bar_start_x = lx_bar
+                continue
             is_other = s_lbl.startswith("Other")
-            fill, ink = other_style if is_other else pal[min(s_idx, len(pal) - 1)]
+            fill, ink = other_style if is_other else pal[min(color_idx, len(pal) - 1)]
+            if not is_other:
+                color_idx += 1
             ax_d.add_patch(
                 Rectangle(
                     (lx_bar, y_center - bh / 2),
@@ -889,55 +990,120 @@ def evaluation_practice_figure(
                 )
             lx_bar += frac
 
+        if sub_lbl:
+            ax_d.text(
+                bar_start_x - 0.018,
+                y_center,
+                sub_lbl,
+                ha="right",
+                va="center",
+                fontsize=SMALL_SIZE - 0.95,
+                family=fam,
+                color=c["muted"],
+                clip_on=False,
+            )
+
     for bar_key, st_key in (("fsw", "representation"), ("emb", "representation"), ("pop", "representation"), ("met", "metrics")):
         if bar_key in marginals:
             _draw_stacked_bar(y_map[bar_key], marginals[bar_key], st_key, 0.62)
+    # Clean non-crossing 2-tier callouts below the Metric bar for R^2, Top-k overlap, and MAE
+    if "met" in marginals:
+        met_pos: dict[str, tuple[float, float]] = {}
+        acc_m = 0.0
+        for seg, frac in marginals["met"]:
+            met_pos[seg] = (acc_m + frac / 2.0, frac)
+            acc_m += frac
+        bar_bot_m = y_map["met"] - 0.31
+        tier1_y = bar_bot_m - 0.25
+        tier2_y = bar_bot_m - 0.63
+        met_col = stages["metrics"]["accent"]
+        met_txt = stages["metrics"]["accent_text"]
+        if "R\u00b2" in met_pos:
+            mx, mf = met_pos["R\u00b2"]
+            ax_d.plot([mx, mx, mx - 0.04], [bar_bot_m - 0.02, tier1_y, tier1_y], color=met_col, linewidth=0.65, zorder=4)
+            ax_d.text(mx - 0.055, tier1_y, f"R\u00b2 {mf:.0%}", ha="right", va="center", fontsize=SMALL_SIZE - 1.05, family=fam, color=met_txt, zorder=4)
+        if "MAE" in met_pos:
+            mx, mf = met_pos["MAE"]
+            ax_d.plot([mx, mx, mx + 0.04], [bar_bot_m - 0.02, tier1_y, tier1_y], color=met_col, linewidth=0.65, zorder=4)
+            ax_d.text(mx + 0.055, tier1_y, f"MAE {mf:.0%}", ha="left", va="center", fontsize=SMALL_SIZE - 1.05, family=fam, color=met_txt, zorder=4)
+        if "Top-k overlap" in met_pos:
+            mx, mf = met_pos["Top-k overlap"]
+            ax_d.plot([mx, mx], [bar_bot_m - 0.02, tier2_y + 0.16], color=met_col, linewidth=0.65, zorder=4)
+            ax_d.text(mx, tier2_y, f"Top-k overlap {mf:.0%}", ha="center", va="center", fontsize=SMALL_SIZE - 1.05, family=fam, color=met_txt, zorder=4)
     if "eff_op" in marginals:
         _draw_stacked_bar(y_map["eff"] + 0.30, marginals["eff_op"], "representation", 0.50, sub_lbl="Operator")
     if "eff_ref" in marginals:
-        _draw_stacked_bar(y_map["eff"] - 0.30, marginals["eff_ref"], "representation", 0.50, sub_lbl="Reference")
-    ax_d.plot([-0.158, -0.168, -0.168, -0.158], [y_map["eff"] + 0.46, y_map["eff"] + 0.46, y_map["eff"] - 0.46, y_map["eff"] - 0.46], color=c["muted"], linewidth=0.65, clip_on=False)
+        _draw_stacked_bar(
+            y_map["eff"] - 0.30,
+            marginals["eff_ref"],
+            "representation",
+            0.50,
+            sub_lbl="Reference",
+            skip_none_prefix=True,
+        )
+        # Subtle dotted guide showing that Reference applies to the non-None portion of Operator
+        none_frac = next((frac for seg, frac in marginals["eff_ref"] if seg == "None"), 0.0)
+        if none_frac > 0.0:
+            ax_d.plot(
+                [none_frac, none_frac],
+                [y_map["eff"] + 0.05, y_map["eff"] - 0.05],
+                color=c["muted"],
+                linewidth=0.65,
+                linestyle=":",
+                zorder=4,
+            )
+        # Callout for narrow Training perturbations slice right underneath the Reference bar
+        acc = 0.0
+        for seg, frac in marginals["eff_ref"]:
+            if seg == "Training perturbations" and frac > 0.0:
+                mid_x = acc + frac / 2.0
+                bar_bot_y = y_map["eff"] - 0.30 - 0.25
+                lbl_y = bar_bot_y - 0.36
+                ax_d.plot(
+                    [mid_x, mid_x, mid_x - 0.04],
+                    [bar_bot_y - 0.02, lbl_y, lbl_y],
+                    color=stages["representation"]["accent"],
+                    linewidth=0.65,
+                    zorder=4,
+                )
+                ax_d.text(
+                    mid_x - 0.055,
+                    lbl_y,
+                    f"Training perturbations {frac:.0%}",
+                    ha="right",
+                    va="center",
+                    fontsize=SMALL_SIZE - 1.05,
+                    family=fam,
+                    color=stages["representation"]["accent_text"],
+                    zorder=4,
+                )
+            acc += frac
 
-    c_title_y = (52.0 - 12.5) / height_pt
-    d_title_y = d_frac_bottom - 12.5 / height_pt
-    fig.text(x0_c_plot + c_width / 2, c_title_y, "Pairs of works that disagree", ha="center", va="top", fontsize=BASE_SIZE - 0.2, family=fam, color=c["foreground"])
+    c_title_y = (29.0 - 11.5) / height_pt
+    d_title_y = d_frac_bottom - 11.5 / height_pt
     fig.text(
-        x0_d_plot + d_width / 2,
-        d_title_y,
-        f"Prevalence across {n_reported:,} reported protocols\n(grey: other choices)",
+        x0_c_plot + c_width / 2,
+        c_title_y,
+        "Pairs of works with no\nshared choice or protocol",
         ha="center",
         va="top",
         fontsize=BASE_SIZE - 0.25,
-        linespacing=1.12,
+        linespacing=1.10,
+        family=fam,
+        color=c["foreground"],
+    )
+    fig.text(
+        x0_d_plot + d_width / 2,
+        d_title_y,
+        f"Prevalence across {n_reported:,} reported protocols",
+        ha="center",
+        va="top",
+        fontsize=BASE_SIZE - 0.25,
         family=fam,
         color=c["foreground"],
     )
     for tag, xp in (("C", tag_x), ("D", x0_d_plot - 0.056)):
         fig.text(xp, cd_top + 2.0 / height_pt, tag, fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
-
-    # Horizontal 2 x 3 bottom task legend
-    leg_bot_h_pt = 26.0
-    ax_bot_leg = fig.add_axes((0.08, 2.0 / height_pt, 0.84, leg_bot_h_pt / height_pt))
-    ax_bot_leg.set_facecolor(card_bg)
-    for spine in ax_bot_leg.spines.values():
-        spine.set_visible(False)
-    ax_bot_leg.set_xticks([])
-    ax_bot_leg.set_yticks([])
-    blw = 0.84 * width_pt
-    ax_bot_leg.set_xlim(0, blw)
-    ax_bot_leg.set_ylim(0, leg_bot_h_pt)
-    ax_bot_leg.add_patch(Rectangle((0, 0.5), blw, leg_bot_h_pt - 1.0, facecolor=card_bg, edgecolor=c["muted"], linewidth=0.5))
-
-    for idx, t in enumerate(tasks):
-        col_i = idx % 3
-        row_i = idx // 3
-        ix = 8.0 + col_i * (blw / 3.0)
-        iy = 18.2 if row_i == 0 else 7.5
-        col = TASK_COLORS[t]
-        face = col if t.endswith("Few-shot") else card_bg
-        ax_bot_leg.plot([ix, ix + 10.5], [iy, iy], color=col, linewidth=0.9, zorder=2)
-        ax_bot_leg.scatter([ix + 5.25], [iy], s=13, facecolors=face, edgecolors=col, linewidths=0.85, zorder=3)
-        ax_bot_leg.text(ix + 14.0, iy, t, ha="left", va="center", fontsize=SMALL_SIZE - 0.45, family=fam, color=c["foreground"])
 
     return fig
 

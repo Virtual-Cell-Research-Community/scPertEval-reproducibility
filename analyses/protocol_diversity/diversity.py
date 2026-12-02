@@ -386,6 +386,8 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
             return "NONE"
         if r == "control":
             return "CTRL"
+        if r == "training_perturbations":
+            return "TRAIN"
         return "OTHER"
 
     specs: list[tuple[str, Counter[str], list[tuple[str, set[str]]], str]] = [
@@ -411,13 +413,19 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
         (
             "eff_ref",
             Counter(_ref(p) for p in protos),
-            [("None", {"NONE"}), ("Control", {"CTRL"})],
+            [("None", {"NONE"}), ("Control", {"CTRL"}), ("Training perturbations", {"TRAIN"})],
             "Other",
         ),
         (
             "met",
             Counter("__".join(c.split("__")[6:]) for c in cols),
-            [("Pearson", {"pearson"}), ("MSE", {"squared-error"})],
+            [
+                ("Pearson", {"pearson"}),
+                ("MSE", {"squared-error"}),
+                ("R\u00b2", {"r2"}),
+                ("Top-k overlap", {"topk-overlap"}),
+                ("MAE", {"MAE"}),
+            ],
             "Other metrics",
         ),
     ]
