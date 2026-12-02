@@ -60,6 +60,17 @@ def evaluate_prediction(
     unclipped native point predictions directly while ``SC`` and ``DE`` protocols evaluate the
     lifted population. Native population models use their retained cells for all representations.
     """
+    def _align_genes(adata: ad.AnnData, label: str) -> ad.AnnData:
+        if not adata.var_names.is_unique:
+            raise ValueError(f"{label} H5AD has duplicate gene identifiers")
+        genes = list(map(str, adata.var_names))
+        if set(genes) != set(truth_genes):
+            raise ValueError(f"{label} and prepared truth do not contain the same unique gene set")
+        return adata[:, truth_genes].copy() if genes != truth_genes else adata
+
+    truth_genes = list(map(str, prepared._ds.var_names))
+    prediction = _align_genes(prediction, "prediction")
+
     labels = prediction.obs["perturbation"].astype(str)
     observed = sorted(labels.unique().tolist())
     expected = sorted(map(str, expected_units))
@@ -70,8 +81,9 @@ def evaluate_prediction(
 
     centroid_source = prediction
     if profile_prediction is not None:
-        profile_labels = profile_prediction.obs["perturbation"].astype(str)
-        centroid_source = profile_prediction[profile_labels.isin(expected)].copy()
+        aligned_profile = _align_genes(profile_prediction, "profile prediction")
+        profile_labels = aligned_profile.obs["perturbation"].astype(str)
+        centroid_source = aligned_profile[profile_labels.isin(expected)].copy()
         observed_profile = sorted(centroid_source.obs["perturbation"].astype(str).unique().tolist())
         if observed_profile != expected:
             missing_profile = sorted(set(expected) - set(observed_profile))

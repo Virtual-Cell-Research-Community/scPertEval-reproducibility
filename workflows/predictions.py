@@ -13,6 +13,12 @@ import scipy.sparse as sp
 
 from workflows.preparation_utils import file_checksum
 
+EVALUATION_TRANSFORMS = (
+    "identity",
+    "normalize-total-10000-log1p",
+    "renormalize-log1p-to-10000",
+)
+
 
 def ordered_strings_sha256(values: list[str]) -> str:
     """Hash an ordered sequence of identifiers."""
@@ -140,6 +146,8 @@ def validate_prediction_h5ad(
         truth_genes = list(map(str, truth.var_names))
         if set(pred_genes) != set(truth_genes) or len(pred_genes) != len(truth_genes):
             raise ValueError("prediction and truth H5ADs do not contain the same unique gene set")
+        if pred_genes != truth_genes:
+            raise ValueError("prediction and truth H5ADs do not share the exact gene order")
         if "perturbation" not in prediction.obs:
             raise ValueError("prediction H5AD is missing obs['perturbation']")
         labels = prediction.obs["perturbation"].astype(str)
@@ -211,6 +219,10 @@ def build_prediction_manifest(
     dataset_id: str | None = None,
 ) -> dict:
     """Validate an artifact and return its schema-v1 archival manifest."""
+    if evaluation_transform not in EVALUATION_TRANSFORMS:
+        raise ValueError(
+            f"evaluation transform {evaluation_transform!r} is not implemented; expected {list(EVALUATION_TRANSFORMS)}"
+        )
     split = json.loads(split_manifest_path.read_text())
     n_obs, n_vars, genes = validate_prediction_h5ad(
         prediction_path,
@@ -305,15 +317,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--evaluation-transform",
-        choices=[
-            "identity",
-            "log1p",
-            "normalize-total-10000-log1p",
-            "renormalize-log1p-to-10000",
-            "add-held-out-context-control",
-            "add-held-out-context-control-then-log1p",
-            "add-held-out-context-control-then-normalize-total-10000-log1p",
-        ],
+        choices=list(EVALUATION_TRANSFORMS),
         default="identity",
     )
     parser.add_argument("--output", type=Path)

@@ -8,12 +8,12 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from scipy.stats import hypergeom, spearmanr
 from scperteval.blocks import spaces
 from scperteval.blocks.de import mejia_weights
 from scperteval.blocks.spaces import FeatureSpace, SubsetSpace, resolve_space
 from scperteval.protocols import metrics
-from scperteval.types import Protocol
+from scperteval.types import MetricOutcome, Protocol
 
 from .cross_perturbation import decompose
 from .retrieval import PerUnitDEGUnion, retrieval_rank
@@ -196,19 +196,235 @@ TARGET_POLICIES = {
     "exclude_own_target",
 }
 
+_DE_RANKINGS = ("absolute_effect", "significance")
+
+
+def _de_scale(fn):
+    """Attach scPertEval ``('de', 'perturbation', 'higher', 1.0)`` metadata to a DE wrapper."""
+    fn._scperteval_metric = ("de", "perturbation", "higher", 1.0)
+    return fn
+
+
+def _de_ranking_scores(result, rank_by: str = "significance") -> np.ndarray:
+    """Tie-preserving non-negative per-gene DE ranking scores (``0.0`` = zero DE evidence).
+
+    For ``rank_by="significance"``, encodes ``(pvalue_adj ASC, |statistic| DESC)`` as dense
+    descending group scores shifted so null genes (``pvalue_adj >= 1.0`` and ``|statistic| == 0``)
+    receive ``0.0`` and strictly stronger levels receive ``1.0, 2.0, ...``. For
+    ``rank_by="absolute_effect"``, ranks by ``|effect_size|`` when present on ``result`` (falling
+    back to ``|statistic|`` when ``effect_size`` is ``None``).
+    """
+    if rank_by not in _DE_RANKINGS:
+        raise ValueError(f"unknown rank_by {rank_by!r}; expected {list(_DE_RANKINGS)}")
+    if not hasattr(result, "statistic"):
+        return np.asarray(result, dtype=float)
+    if rank_by == "absolute_effect":
+        eff = getattr(result, "effect_size", None)
+        values = eff if eff is not None else result.statistic
+        return np.abs(np.asarray(values, dtype=float))
+    abs_stat = np.abs(np.asarray(result.statistic, dtype=float))
+    if abs_stat.size == 0:
+        return abs_stat
+    padj = np.asarray(result.pvalue_adj, dtype=float)
+    order = np.lexsort((-abs_stat, padj))
+    padj_s = padj[order]
+    abs_s = abs_stat[order]
+    changed = np.empty(order.size, dtype=bool)
+    changed[0] = False
+    changed[1:] = (padj_s[1:] != padj_s[:-1]) | (abs_s[1:] != abs_s[:-1])
+    group = np.cumsum(changed)
+    max_group = int(group[-1])
+    null_tail = bool(padj_s[-1] >= 1.0 and abs_s[-1] == 0.0)
+    offset = 0.0 if null_tail else 1.0
+    scores = np.empty(order.size, dtype=float)
+    scores[order] = (max_group - group).astype(float) + offset
+    return scores
+
+
+def _de_top_weights(scores: np.ndarray, k: int) -> np.ndarray:
+    """Order-invariant top-``k`` inclusion probabilities in ``[0, 1]``.
+
+    Constant or non-positive score vectors (e.g. ``no-change`` where ``statistic == 0`` and
+    ``pvalue_adj == 1`` for every gene) carry no predicted DE ranking signal and yield an all-zero
+    weight vector (empty predicted positive set) rather than selecting ``var_names[:k]``. When
+    fewer than ``k`` genes have strictly positive signal, only those positive-signal genes are
+    selected. When positive scores tie across the ``k``-th cutoff, the remaining ``k - |strict|``
+    slots are shared uniformly across the tied boundary group.
+    """
+    n = len(scores)
+    weights = np.zeros(n, dtype=float)
+    if n == 0 or k <= 0:
+        return weights
+    if (n > 1 and np.ptp(scores) == 0) or not np.any(scores > 0):
+        return weights
+    positive = scores > 0
+    n_pos = int(positive.sum())
+    eff_k = min(k, n)
+    if n_pos <= eff_k:
+        weights[positive] = 1.0
+        return weights
+    threshold = float(np.partition(scores, -eff_k)[-eff_k])
+    strict = scores > threshold
+    tied = scores == threshold
+    remaining = eff_k - int(strict.sum())
+    weights[strict] = 1.0
+    weights[tied] = remaining / int(tied.sum())
+    return weights
+
+
+def _de_pred_weights(
+    prediction,
+    *,
+    padj: float | None = 0.05,
+    top_k: int | None = None,
+    rank_by: str = "significance",
+) -> np.ndarray:
+    """Predicted positive DEG inclusion weights without ``var_names`` tie-breaking."""
+    if top_k is not None:
+        scores = _de_ranking_scores(prediction, rank_by)
+        return _de_top_weights(scores, min(top_k, len(scores)))
+    if padj is None:
+        return np.ones(len(prediction.pvalue_adj), dtype=float)
+    return (np.asarray(prediction.pvalue_adj, dtype=float) < padj).astype(float)
+
+
+def _soft_binary_f1(truth: np.ndarray, pred_weights: np.ndarray, *, positive: bool = True) -> float:
+    t = truth.astype(float) if positive else (1.0 - truth.astype(float))
+    p = pred_weights if positive else (1.0 - pred_weights)
+    tp = float(np.dot(t, p))
+    denom = float(t.sum() + p.sum())
+    return 0.0 if denom == 0.0 else (2.0 * tp) / denom
+
+
+@_de_scale
+def de_overlap(gt, prediction, ctx, k: int = 50, *, rank_by: str = "significance"):
+    """Order-invariant top-``k`` DE overlap guarding zero/constant predictions and boundary ties."""
+    if k <= 0:
+        raise ValueError("k must be positive")
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_scores = _de_ranking_scores(gt, rank_by)
+    pred_scores = _de_ranking_scores(prediction, rank_by)
+    eff_k = min(k, truth_scores.size)
+    if eff_k == 0:
+        return MetricOutcome(float("nan"), "empty_gene_space")
+    w_truth = _de_top_weights(truth_scores, eff_k)
+    denom = float(w_truth.sum())
+    if denom == 0.0:
+        return MetricOutcome(float("nan"), "constant_ground_truth_de_statistic")
+    w_pred = _de_top_weights(pred_scores, eff_k)
+    return float(np.dot(w_truth, w_pred) / denom)
+
+
+@_de_scale
+def de_overlap_at_truth_size(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order-invariant overlap between truth positive DEGs and top-``N`` predicted DEGs."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    n = int(truth_pos.sum())
+    if n == 0:
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    if n == truth_pos.size:
+        return MetricOutcome(float("nan"), "single_ground_truth_class")
+    w_pred = _de_top_weights(_de_ranking_scores(prediction, rank_by), n)
+    return float(np.dot(truth_pos.astype(float), w_pred) / n)
+
+
+@_de_scale
+def de_recall(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order-invariant recall of predicted positive DEGs against ground-truth positive DEGs."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    w_pred = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    return float(np.dot(truth_pos.astype(float), w_pred) / float(truth_pos.sum()))
+
+
+@_de_scale
+def de_precision(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order-invariant precision of predicted positive DEGs against ground-truth positive DEGs."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    w_pred = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    predicted = float(w_pred.sum())
+    if predicted == 0.0:
+        return 0.0
+    denom = float(min(top_k, truth_pos.size)) if top_k is not None else predicted
+    return float(np.dot(truth_pos.astype(float), w_pred) / denom)
+
+
+@_de_scale
+def de_f1(gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"):
+    """Order-invariant binary F1 score of predicted positive DEGs against ground-truth positive DEGs."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    w_pred = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    return _soft_binary_f1(truth_pos, w_pred)
+
+
+@_de_scale
+def de_jaccard(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order-invariant Jaccard similarity between ground-truth and predicted positive DEG sets."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    w_pred = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    tied = (w_pred > 0.0) & (w_pred < 1.0)
+    if not tied.any():
+        inter = float(np.dot(truth_pos.astype(float), w_pred))
+        union = float(truth_pos.sum() + w_pred.sum() - inter)
+        return 1.0 if union == 0.0 else inter / union
+    strict = w_pred == 1.0
+    b = int(tied.sum())
+    r = round(float(w_pred[tied].sum()))
+    t_a = int(np.logical_and(truth_pos, strict).sum())
+    t_b = int(np.logical_and(truth_pos, tied).sum())
+    m = int(truth_pos.sum())
+    k_eff = int(strict.sum()) + r
+    h = np.arange(max(0, r - (b - t_b)), min(r, t_b) + 1)
+    probs = hypergeom.pmf(h, b, t_b, r)
+    inter = t_a + h
+    union = m + k_eff - inter
+    ratios = np.where(union == 0, 1.0, inter / union)
+    return float(np.dot(probs, ratios))
+
+
 DE_METRICS = {
     "auprc": metrics.de_auprc,
     "average-precision": metrics.de_auprc,
     "auroc": metrics.de_auroc,
-    "class-precision": metrics.de_precision,
+    "class-precision": de_precision,
     "deg-identification-auprc": metrics.de_auprc,
-    "deg-set-precision": metrics.de_precision,
-    "deg-set-intersection": metrics.de_recall,
+    "deg-set-precision": de_precision,
+    "deg-set-intersection": de_recall,
     "direction-concordance": metrics.de_direction_concordance,
-    "f1": metrics.de_f1,
-    "jaccard": metrics.de_jaccard,
+    "f1": de_f1,
+    "jaccard": de_jaccard,
     "macro-f1": metrics.de_macro_f1,
-    "set-overlap-at-truth-size": metrics.de_overlap_at_truth_size,
+    "set-overlap-at-truth-size": de_overlap_at_truth_size,
     "spearman": metrics.de_spearman,
 }
 
@@ -282,7 +498,7 @@ def _de_metric(row: pd.Series):
     rank = str(row["feature_ranking_basis"])
     rank_by = DEG_RANK_BY[rank]
     if family in {"set-overlap-at-n", "topk-overlap"}:
-        return partial(metrics.de_overlap, k=top_k or 50, rank_by=rank_by)
+        return partial(de_overlap, k=top_k or 50, rank_by=rank_by)
     metric = DE_METRICS.get(family)
     if metric is None:
         raise ValueError(f"{family_id}: unsupported DE metric {family!r}")

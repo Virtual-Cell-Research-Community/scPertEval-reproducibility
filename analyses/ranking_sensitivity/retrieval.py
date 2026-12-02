@@ -3,9 +3,10 @@
 scPertEval's :func:`~scperteval.protocols.metrics.rank_retrieval` orders candidates by squared
 Euclidean distance only. The Atlas retrieval families additionally use L1 (MAE) and cosine
 distances, and some families remove the query perturbation's own target gene before computing
-distances. :func:`retrieval_rank` reproduces ``rank_retrieval`` exactly — distance-matrix
-orientation, tie-breaking noise, normalization — and only generalizes the distance and the
-query-specific gene mask, so the scPertEval pin does not change.
+distances. :func:`retrieval_rank` preserves ``rank_retrieval``'s distance-matrix orientation and
+``n - 1`` normalization (matching it identically whenever candidate distances are distinct), while
+replacing seeded tie-breaking jitter with the exact, permutation-invariant analytical mid-rank so
+constant baselines score identically ``0.5`` even on small galleries.
 
 Retrieval is dataset-scope: every perturbation of the fold is stacked into one candidate matrix, so
 all views must share one gene axis. Per-perturbation spaces such as ``spaces.own_target()`` would
@@ -90,15 +91,18 @@ def retrieval_rank(
     ``D[i, j] = d(P_i, G_j)`` between predicted and observed centroids. By default each observed
     perturbation is the query and its own prediction is ranked among all predictions (column-wise);
     ``transpose=True`` makes each prediction the query and ranks its matching observed profile among
-    all observed profiles. Exact ties are broken by the same seeded ``[0, 1e-12)`` noise as
-    ``rank_retrieval`` and ranks are normalized by ``n - 1``, so 0 is a perfect top-1 retrieval.
+    all observed profiles. Exact ties receive the analytical expected mid-rank
+    ``(n_strictly_better + 0.5 * (n_equal - 1)) / (n - 1)``, so 0 is a perfect top-1 retrieval and
+    constant predictions score ``0.5`` without row-order Monte Carlo jitter.
 
     ``exclude_query_target`` removes the query perturbation's own target gene(s) from every distance
     that query computes (the Virtual Cell Challenge PDS convention). A query whose target is not
     measured is undefined (``target_gene_not_measured``) but remains a candidate for other queries.
     Centroids lie on the full gene axis unless ``gene_space`` names the dataset-wide panel they were
     sliced to; a measured target outside that panel has nothing to remove, so its query stays defined.
-    With cosine distance, an observed profile with zero norm is undefined (``constant_truth``).
+    With cosine distance, an observed profile with zero norm on its evaluated gene panel (checked
+    after ``exclude_query_target``) is undefined (``constant_truth``), and a prediction with zero
+    norm on its evaluated panel carries no direction and receives the non-informative mid-rank ``0.5``.
     """
     G = np.vstack(gt).astype(np.float64, copy=False)
     P = np.vstack(prediction).astype(np.float64, copy=False)
@@ -108,6 +112,7 @@ def retrieval_rank(
         raise ValueError("retrieval rank received non-finite centroids")
     n = G.shape[0]
     undefined: list[str | None] = [None] * n
+    zero_prediction = np.zeros(n, dtype=bool)
 
     if exclude_query_target:
         perturbations = list(ctx.perturbations)
@@ -130,21 +135,34 @@ def retrieval_rank(
             if genes.size == 0:
                 undefined[index] = "target_gene_not_measured"
             on_panel = position[genes]
-            excluded.append(on_panel[on_panel >= 0])
+            excluded_genes = on_panel[on_panel >= 0]
+            excluded.append(excluded_genes)
+            if distance == "cosine":
+                keep = np.ones(panel.size, dtype=bool)
+                keep[excluded_genes] = False
+                if np.linalg.norm(G[index, keep]) == 0:
+                    undefined[index] = undefined[index] or "constant_truth"
+                elif np.linalg.norm(P[index, keep]) == 0:
+                    zero_prediction[index] = True
         D = _query_masked_distances(P, G, excluded, distance, transpose=transpose)
     else:
         D = pairwise_distances(P, G, distance)
+        if distance == "cosine":
+            for index in np.flatnonzero(np.linalg.norm(G, axis=1) == 0):
+                undefined[index] = undefined[index] or "constant_truth"
+            zero_prediction = np.linalg.norm(P, axis=1) == 0
 
-    if distance == "cosine":
-        for index in np.flatnonzero(np.linalg.norm(G, axis=1) == 0):
-            undefined[index] = undefined[index] or "constant_truth"
-
-    # Identical to scperteval.protocols.metrics.rank_retrieval from here on.
     if transpose:
         D = D.T
-    noise = np.random.default_rng(42).uniform(0, 1e-12, size=D.shape)
-    ranks = np.argsort(np.argsort(D + noise, axis=0), axis=0)
-    values = np.diag(ranks).astype(np.float64) / max(n - 1, 1)
+    if n <= 1:
+        values = np.zeros(n, dtype=np.float64)
+    else:
+        diag = np.diag(D)
+        strictly_better = (D < diag[None, :]).sum(axis=0)
+        equal = (D == diag[None, :]).sum(axis=0)
+        values = (strictly_better + 0.5 * (equal - 1)) / (n - 1)
+        if distance == "cosine" and zero_prediction.any():
+            values = np.where(zero_prediction, 0.5, values)
     return [
         MetricOutcome(float(value)) if reason is None else MetricOutcome(float("nan"), reason)
         for value, reason in zip(values, undefined, strict=True)

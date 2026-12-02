@@ -28,6 +28,12 @@ research artifacts.
   scPertEval DE implementation without changing the benchmark environment.
 - `analyses/ranking_sensitivity/` — figures built from retained benchmark
   predictions and tidy evaluation results.
+- `analyses/manuscript_figures/` — composite publication figures and tables
+  rendered solely from exported source-data CSVs (`figures/*/source-data/`).
+- `figures/` — rendered manuscript figures, manifests, and figure-specific
+  `source-data/*.csv` exports (`figures/protocol-diversity/source-data/`,
+  `figures/ranking-sensitivity-atlas/source-data/`, and
+  `figures/protocol-behavior-manuscript/`).
 - `configs/` — versioned dataset, model, and experiment declarations.
 - `data/` — download and raw-to-analysis workflow documentation; generated data
   are ignored.

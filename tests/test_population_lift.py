@@ -95,6 +95,11 @@ def test_point_predictions_lift_to_deterministic_centroid_preserving_populations
     )
     assert np.asarray(first.X).min() >= 0
 
+    reordered_point = point[:, ["b", "a"]].copy()
+    lifted_from_reordered = lift_prediction_population(truth, reordered_point, split, 0, seed=42)
+    assert list(lifted_from_reordered.var_names) == ["a", "b"]
+    np.testing.assert_allclose(lifted_from_reordered.X, first.X)
+
 
 def test_waterfilling_projection_avoids_downregulated_variance_collapse() -> None:
     """L2 water-filling avoids the O(target^2) multiplicative variance collapse on knockdowns."""

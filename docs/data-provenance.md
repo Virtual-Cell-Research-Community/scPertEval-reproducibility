@@ -26,7 +26,11 @@ annotations can differ at machine precision.
 The Replogle and Nadig adapters start from scPerturb v1.4 raw-count H5ADs. They
 standardize perturbation fields, apply technical cell and gene QC, reproduce
 the historical CRISPRi residual-expression rule, score cell cycle using the
-pinned Regev gene list, and calculate the historical VST annotations. Nadig
+pinned Regev gene list, and calculate the historical VST annotations (including
+the historically misnamed `var["mean_log1p_norm_count"]` column, which records
+pre-`log1p` median-total-normalized mean counts and is kept unchanged solely to
+preserve the exact reference-output byte sizes and SHA-256 checksums, while
+remaining unused by downstream workflows). Nadig
 duplicate gene-symbol columns are merged; RPE1 deliberately records but does
 not filter on single-cell `< 0.5` residual target expression so that its weaker
 KOX1 KRAB construct in p53-wildtype cells retains core essential ribosomal and
