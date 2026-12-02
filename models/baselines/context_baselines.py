@@ -35,7 +35,7 @@ def _context_linear_prediction(
     model_conditions: list[str],
     ridge: float,
 ) -> list[np.ndarray]:
-    """Joint ridge model using condition identity and observed control-state PCs."""
+    """Joint ridge model of control-centered deltas over conditions and control-state PCs."""
     contexts = data.obs["context"].astype(str).to_numpy()
     perturbations = data.obs["model_perturbation"].astype(str).to_numpy()
     control_means = {
@@ -64,7 +64,7 @@ def _context_linear_prediction(
             row[1 + condition_index] = 1.0
             row[1 + n_conditions :] = context_scores
             design_rows.append(row)
-            response_rows.append(_mean(data.X[condition_mask]))
+            response_rows.append(_mean(data.X[condition_mask]) - control_means[context])
 
     design = np.vstack(design_rows)
     response = np.vstack(response_rows)
@@ -79,7 +79,7 @@ def _context_linear_prediction(
         row[0] = 1.0
         row[1 + condition_index] = 1.0
         row[1 + n_conditions :] = test_scores
-        predictions.append((row @ coefficients).astype(np.float32))
+        predictions.append((control_means[test_context] + (row @ coefficients)).astype(np.float32))
     return predictions
 
 

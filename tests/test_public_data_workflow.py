@@ -55,6 +55,9 @@ from models.genepert.train_predict import (
 from models.sams_vae_s.train_predict import context_split_masks, encoded_arrays
 from models.scdisinfact.context_config import (
     build_prediction_adata,
+    convert_native_prediction_adata_to_panel_log1p,
+    heldout_control_panel_totals,
+    scale_predictions_to_panel_log1p,
     select_scdisinfact_training_data,
 )
 from models.scdisinfact.context_config import select_heldout_controls as select_scdisinfact_controls
@@ -81,8 +84,13 @@ from models.trvae.context_config import select_heldout_controls as select_trvae_
 from models.trvae.context_config import select_trvae_training_data
 from models.trvae.scarchon_patch import eligible_mmd_groups
 from models.txpert_public.train_predict import (
+    _split_data as split_txpert_data,
+)
+from models.txpert_public.train_predict import (
+    build_control_batch_queries,
     cache_matched_average_controls,
-    to_txpert_log1p_4000,
+    checkpoint_callback_kwargs,
+    predict_test_centroids,
     txpert_annotations,
 )
 from workflows import data as data_workflow
@@ -197,28 +205,140 @@ def test_esm2_generator_reproduces_longest_canonical_sequence_and_atomic_cache(t
     assert _load_cached(cache, expected_dimension=2) is None
 
 
-def test_txpert_native_scale_and_annotations_round_trip_to_shared_view() -> None:
+def test_txpert_shared_view_leak_free_centroids_and_checkpoint_cadence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = tomllib.loads((ROOT / "configs" / "models" / "txpert-public.toml").read_text())
+    assert manifest["capability"] == "point"
+    assert manifest["input"]["space"] == "normalize_total_10000_log1p"
+    assert manifest["output"]["space"] == "normalize_total_10000_log1p"
+    assert manifest["output"]["evaluation_transform"] == "identity"
+    assert manifest["training"]["checkpoint_every_n_epochs"] == 1
+
+    ckpt_kwargs = checkpoint_callback_kwargs(tmp_path)
+    assert ckpt_kwargs["every_n_epochs"] == 1
+    assert ckpt_kwargs["monitor"] == "val_pearson_delta"
+    assert ckpt_kwargs["mode"] == "max"
+    assert ckpt_kwargs["save_top_k"] == 1
+
     counts = np.asarray([[1.0, 3.0], [2.0, 2.0]], dtype=np.float32)
     shared = np.log1p(counts * 2_500.0)
-    native = to_txpert_log1p_4000(shared)
-    np.testing.assert_allclose(np.expm1(native).sum(axis=1), 4_000.0, rtol=1e-5)
-
-    prediction = AnnData(X=native, obs={"perturbation": ["A", "B"]})
+    legacy_4k = np.log1p(np.expm1(shared) * 0.4).astype(np.float32)
+    prediction = AnnData(X=legacy_4k, obs={"perturbation": ["A", "B"]})
     restored = apply_prediction_evaluation_transform(prediction, "renormalize-log1p-to-10000")
     np.testing.assert_allclose(restored.X, shared, rtol=1e-5)
 
     annotated = AnnData(
-        X=sp.csr_matrix(np.eye(2)),
-        obs={
-            "perturbation": ["A", "control"],
-            "is_control": [False, True],
-            "batch": pd.Categorical([1, 2]),
-        },
+        X=sp.csr_matrix(
+            np.asarray(
+                [
+                    [1.0, 2.0],
+                    [3.0, 4.0],
+                    [1.0, 2.0],
+                    [10.0, 20.0],
+                    [5.0, 6.0],
+                    [7.0, 8.0],
+                    [999.0, 999.0],
+                    [888.0, 888.0],
+                ],
+                dtype=np.float32,
+            )
+        ),
+        obs=pd.DataFrame(
+            {
+                "perturbation": ["control", "control", "control", "control", "A", "B", "C", "C"],
+                "is_control": [True, True, True, True, False, False, False, False],
+                "batch": ["b1", "b1", "b1", "b2", "b1", "b1", "b2", "b2"],
+            },
+            index=[f"cell-{i}" for i in range(8)],
+        ),
+        var=pd.DataFrame(index=["G1", "G2"]),
     )
     txpert_annotations(annotated)
-    assert annotated.obs["condition"].tolist() == ["A+ctrl", "ctrl"]
-    assert annotated.obs["condition_name"].tolist() == ["K562_A+ctrl_1+1", "K562_ctrl_1+1"]
-    assert annotated.obs["control"].tolist() == [0, 1]
+    assert annotated.obs["condition"].tolist()[:5] == ["ctrl", "ctrl", "ctrl", "ctrl", "A+ctrl"]
+    assert annotated.obs["condition_name"].tolist()[4] == "K562_A+ctrl_1+1"
+    assert annotated.obs["control"].tolist()[:5] == [1, 1, 1, 1, 0]
+
+    fold = {"train": ["A"], "val": ["B"], "test": ["C"]}
+    train, validation, controls, development = split_txpert_data(annotated, fold)
+    assert set(train.obs["perturbation"]) == {"A"}
+    assert set(validation.obs["perturbation"]) == {"B"}
+    assert set(controls.obs["perturbation"]) == {"control"}
+    assert "C" not in set(development.obs["perturbation"])
+
+    means, weights, cell_lines, batches = build_control_batch_queries(controls)
+    assert batches == ["b1", "b2"]
+    assert cell_lines == ["K562", "K562"]
+    np.testing.assert_allclose(weights, [0.75, 0.25])
+    np.testing.assert_allclose(means, [[5.0 / 3.0, 8.0 / 3.0], [10.0, 20.0]], rtol=1e-6)
+
+    class FakeTensor:
+        def __init__(self, array: np.ndarray) -> None:
+            self.array = np.asarray(array, dtype=np.float32)
+
+        def detach(self) -> FakeTensor:
+            return self
+
+        def cpu(self) -> FakeTensor:
+            return self
+
+        def numpy(self) -> np.ndarray:
+            return self.array
+
+    class FakeInferenceMode:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    fake_torch = ModuleType("torch")
+    fake_torch.float32 = np.float32  # type: ignore[attr-defined]
+    fake_torch.as_tensor = lambda arr, dtype=None, device=None: FakeTensor(arr)  # type: ignore[attr-defined]
+    fake_torch.zeros = lambda shape, dtype=None, device=None: FakeTensor(np.zeros(shape, dtype=np.float32))  # type: ignore[attr-defined]
+    fake_torch.inference_mode = FakeInferenceMode  # type: ignore[attr-defined]
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    class FakeTxPertPredictor:
+        def eval(self) -> None:
+            return None
+
+        def to(self, _device: str) -> None:
+            return None
+
+        def sample_inference(self, cntr: FakeTensor, pert_idxs: list[list[int]], _p: FakeTensor, _ct: list[str]):
+            shift = np.asarray([[float(idx[0] + 1), float(2 * (idx[0] + 1))] for idx in pert_idxs], dtype=np.float32)
+            return FakeTensor(cntr.array + shift)
+
+    pert2id = {"A": 0, "B": 1, "C": 2, "ctrl": 3}
+    centroids = predict_test_centroids(
+        FakeTxPertPredictor(),
+        controls,
+        ["C"],
+        pert2id,
+        device="cpu",
+        batch_size=1,
+    )
+    assert centroids.shape == (1, 2)
+    assert centroids.obs["perturbation"].tolist() == ["C"]
+    expected_centroid = 0.75 * (means[0] + np.array([3.0, 6.0])) + 0.25 * (means[1] + np.array([3.0, 6.0]))
+    np.testing.assert_allclose(centroids.X[0], expected_centroid, rtol=1e-6)
+
+    # Corrupting held-out test treated cells (batch and expression) cannot alter TxPert splits or centroids.
+    corrupted = annotated.copy()
+    test_mask = corrupted.obs["perturbation"] == "C"
+    corrupted.obs.loc[test_mask, "batch"] = "b1"
+    _, _, controls_after, development_after = split_txpert_data(corrupted, fold)
+    centroids_after = predict_test_centroids(
+        FakeTxPertPredictor(),
+        controls_after,
+        ["C"],
+        pert2id,
+        device="cpu",
+        batch_size=2,
+    )
+    np.testing.assert_allclose(development_after.X.toarray(), development.X.toarray())
+    np.testing.assert_allclose(centroids_after.X, centroids.X, rtol=1e-6)
 
 
 def test_txpert_caches_exact_batch_matched_average_controls() -> None:
@@ -2173,6 +2293,93 @@ def test_genetic_context_view_freezes_model_and_evaluation_condition_ids(tmp_pat
     )
 
 
+def test_context_linear_baseline_models_control_centered_deltas_and_preserves_heldout_control_mean() -> None:
+    # Training controls vary only along gene-0, while held-out context-c has large baseline shifts
+    # along genes 1..5 that are strictly orthogonal to the training control-state PC subspace.
+    control_by_context = {
+        "context-a": np.array([1.0, 0.5, 1.0, 1.5, 2.0, 2.5], dtype=np.float32),
+        "context-b": np.array([3.0, 0.5, 1.0, 1.5, 2.0, 2.5], dtype=np.float32),
+        "context-c": np.array([2.0, 10.0, 20.0, 30.0, 40.0, 50.0], dtype=np.float32),
+    }
+    delta_by_condition = {
+        "G1": np.array([0.4, -0.2, 0.8, 0.0, 1.2, -0.5], dtype=np.float32),
+        "G2": np.array([-0.3, 0.7, -0.4, 0.9, -0.6, 1.1], dtype=np.float32),
+    }
+    context_modulation = np.array([0.1, 0.2, -0.1, 0.3, -0.2, 0.4], dtype=np.float32)
+
+    def make_dataset(*, zero_deltas: bool, heldout_treated_shift: float = 0.0) -> AnnData:
+        rows = []
+        matrices = []
+        for context in ["context-a", "context-b", "context-c"]:
+            ctrl = control_by_context[context]
+            score = float(ctrl[0] - 2.0)  # centered along the 1D training control-state subspace
+            for perturbation in ["control", "G1", "G2"]:
+                for rep in range(2):
+                    if perturbation == "control":
+                        expr = ctrl
+                    elif context == "context-c":
+                        # Held-out treated cells must never be read by any context baseline.
+                        expr = ctrl + heldout_treated_shift
+                    elif zero_deltas:
+                        expr = ctrl
+                    else:
+                        expr = ctrl + delta_by_condition[perturbation] + score * context_modulation
+                    matrices.append(expr)
+                    rows.append(
+                        {
+                            "context": context,
+                            "model_perturbation": perturbation,
+                            "cell": f"{context}-{perturbation}-{rep}",
+                        }
+                    )
+        obs = pd.DataFrame(rows).set_index("cell")
+        return AnnData(
+            X=np.vstack(matrices).astype(np.float32),
+            obs=obs,
+            var=pd.DataFrame(index=[f"gene-{i}" for i in range(6)]),
+        )
+
+    split = {
+        "id": "linear-delta-test",
+        "contexts": ["context-a", "context-b", "context-c"],
+        "perturbations": ["G1", "G2"],
+        "folds": [
+            {
+                "id": "holdout-c",
+                "test_context": "context-c",
+                "train_contexts": ["context-a", "context-b"],
+            }
+        ],
+    }
+
+    zero_data = make_dataset(zero_deltas=True, heldout_treated_shift=999.0)
+    zero_preds = predict_context_baselines(zero_data, split, 0, capability="point", linear_ridge=1.0)
+    np.testing.assert_allclose(zero_preds["linear"].X[0], control_by_context["context-c"], atol=1e-5)
+    np.testing.assert_allclose(zero_preds["linear"].X[1], control_by_context["context-c"], atol=1e-5)
+    np.testing.assert_allclose(zero_preds["linear"].X, zero_preds["no-change"].X, atol=1e-5)
+
+    # With tiny ridge and test_context at the mean of training control PCs (score == 0),
+    # linear recovers control_means[test_context] + delta_p == fold-mean, invariant to held-out treated cells.
+    active_a = make_dataset(zero_deltas=False, heldout_treated_shift=-500.0)
+    active_b = make_dataset(zero_deltas=False, heldout_treated_shift=500.0)
+    preds_a = predict_context_baselines(active_a, split, 0, capability="point", linear_ridge=1e-8)
+    preds_b = predict_context_baselines(active_b, split, 0, capability="point", linear_ridge=1e-8)
+    np.testing.assert_allclose(preds_a["linear"].X, preds_b["linear"].X, atol=1e-6)
+    np.testing.assert_allclose(preds_a["linear"].X, preds_a["fold-mean"].X, atol=1e-4)
+
+    # Shifting test_context along the training control-state PC modulates deltas via context_scores.
+    shifted = active_a.copy()
+    c_ctrl_mask = (shifted.obs["context"] == "context-c") & (shifted.obs["model_perturbation"] == "control")
+    shifted_ctrl = control_by_context["context-c"].copy()
+    shifted_ctrl[0] = 4.0  # score = +2.0 along training control PC
+    shifted.X[c_ctrl_mask.to_numpy()] = shifted_ctrl
+    shifted_preds = predict_context_baselines(shifted, split, 0, capability="point", linear_ridge=1e-8)
+    expected_g1 = shifted_ctrl + delta_by_condition["G1"] + 2.0 * context_modulation
+    expected_g2 = shifted_ctrl + delta_by_condition["G2"] + 2.0 * context_modulation
+    np.testing.assert_allclose(shifted_preds["linear"].X[0], expected_g1, atol=1e-4)
+    np.testing.assert_allclose(shifted_preds["linear"].X[1], expected_g2, atol=1e-4)
+
+
 def test_sciplex_context_view_applies_frozen_global_gene_panel(tmp_path: Path) -> None:
     rng = np.random.default_rng(12)
     genes = [f"gene-{index}" for index in range(220)]
@@ -2582,6 +2789,113 @@ def test_scdisinfact_context_helpers_keep_native_counts_and_package_predictions(
         "normalize-total-10000-log1p",
     )
     np.testing.assert_allclose(np.expm1(evaluated.X).sum(axis=1), 10_000, rtol=1e-5)
+
+
+def test_scdisinfact_panel_scaling_matches_full_transcriptome_10k_truth_without_leaking_treatments(
+    tmp_path: Path,
+) -> None:
+    manifest = tomllib.loads((ROOT / "configs" / "models" / "scdisinfact.toml").read_text())
+    assert manifest["output"]["space"] == "log1p_expression"
+    assert manifest["output"]["evaluation_transform"] == "identity"
+
+    split = {
+        "perturbations": ["G1", "G2"],
+        "folds": [
+            {
+                "id": "holdout-b",
+                "test_context": "context-b",
+                "train_contexts": ["context-a"],
+            }
+        ],
+    }
+    # Full transcriptome has 6 genes: panel genes G1..G3 carry only 20%..30% of total UMIs,
+    # while off-panel genes O1..O3 carry 70%..80% of total UMIs.
+    rows = []
+    full_counts_list = []
+    for context in ["context-a", "context-b"]:
+        for label in ["control", "G1", "G2"]:
+            for idx in range(2):
+                panel = np.array([2 + idx, 3 + idx, 5], dtype=np.int32)
+                off_panel = np.array([10 + 3 * idx, 15, 15], dtype=np.int32)
+                full_counts_list.append(np.concatenate([panel, off_panel]))
+                rows.append(
+                    {
+                        "context": context,
+                        "model_perturbation": label,
+                        "perturbation": "non-targeting" if label == "control" else label,
+                        "is_control": label == "control",
+                        "cell": f"{context}-{label}-{idx}",
+                    }
+                )
+    obs = pd.DataFrame(rows).set_index("cell")
+    full_source = AnnData(
+        X=sp.csr_matrix(np.vstack(full_counts_list)),
+        obs=obs,
+        var=pd.DataFrame(index=["G1", "G2", "G3", "O1", "O2", "O3"]),
+    )
+    full_raw = prepare_canonical_raw(full_source, min_genes=1, min_cells=1, target_sum=10_000)
+    panel_genes = ["G1", "G2", "G3"]
+    raw_panel = full_raw[:, panel_genes].copy()
+    counts_panel = full_source[:, panel_genes].copy()
+
+    # Corrupt all held-out treated cells in raw.h5ad to prove scaling never reads them.
+    raw_corrupted = raw_panel.copy()
+    raw_dense = raw_corrupted.X.toarray()
+    treated_holdout = (raw_corrupted.obs["context"] == "context-b") & (
+        raw_corrupted.obs["model_perturbation"] != "control"
+    )
+    raw_dense[treated_holdout.to_numpy()] = np.nan
+    raw_corrupted.X = sp.csr_matrix(raw_dense)
+    raw_path = tmp_path / "raw.h5ad"
+    raw_corrupted.write_h5ad(raw_path)
+
+    # Request population_size=3 (> 2 unique held-out controls) to exercise replacement sampling + backed read.
+    controls = select_scdisinfact_controls(counts_panel, split, 0, population_size=3, seed=7)
+    backed_raw = ad.read_h5ad(raw_path, backed="r")
+    try:
+        panel_totals = heldout_control_panel_totals(backed_raw, controls)
+    finally:
+        backed_raw.file.close()
+
+    assert panel_totals.shape == (3,)
+    assert np.all(panel_totals < 3_500.0)
+
+    # Suppose scDisInFact outputs Softplus-drifted count predictions proportional to each control's counts.
+    ctrl_counts = controls.X.toarray().astype(np.float32)
+    native = {
+        "G1": ctrl_counts * 1.37,
+        "G2": ctrl_counts[:, ::-1] * 0.83,
+    }
+    scaled = scale_predictions_to_panel_log1p(native, panel_totals)
+    packaged = build_prediction_adata(
+        scaled,
+        counts_panel.var,
+        test_context="context-b",
+        population_size=3,
+        controls=controls,
+        panel_target_sums=panel_totals,
+    )
+    # Also test postprocessing conversion from an archived raw-count AnnData.
+    raw_packaged = build_prediction_adata(
+        native,
+        counts_panel.var,
+        test_context="context-b",
+        population_size=3,
+    )
+    converted = convert_native_prediction_adata_to_panel_log1p(raw_packaged, controls, panel_totals)
+    np.testing.assert_allclose(packaged.X, converted.X, rtol=1e-6)
+
+    # Every predicted row's expm1 sum matches its sampled held-out control's exact panel sum (< 3,500, not 10,000),
+    # and G1 (whose relative panel proportions equal the source controls) matches raw.h5ad control rows identically.
+    g1_rows = packaged[packaged.obs["model_perturbation"] == "G1"]
+    np.testing.assert_allclose(np.expm1(g1_rows.X).sum(axis=1), panel_totals, rtol=1e-5)
+    expected_raw_controls = np.vstack(
+        [raw_panel[name].X.toarray().ravel() for name in controls.obs["source_obs_name"].astype(str)]
+    )
+    np.testing.assert_allclose(g1_rows.X, expected_raw_controls, rtol=1e-5)
+
+    g2_rows = packaged[packaged.obs["model_perturbation"] == "G2"]
+    np.testing.assert_allclose(np.expm1(g2_rows.X).sum(axis=1), panel_totals, rtol=1e-5)
 
 
 def test_scdisinfact_joint_mmd_uses_a_reference_present_in_the_minibatch() -> None:

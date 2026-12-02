@@ -20,6 +20,6 @@ ridge = 0.1
 seed = 42
 
 [context_prediction]
-description = "Joint ridge model over perturbation identities and training-context control-state PCs"
+description = "Joint ridge model of control-centered perturbation deltas over condition identities and training-context control-state PCs, added to the observed held-out context control mean"
 ridge = 1.0
 held_out_information = "control cells only"

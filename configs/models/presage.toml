@@ -19,9 +19,11 @@ space = "normalize_total_10000_log1p"
 perturbation_conditioning = "joint pathway and gene-embedding model across training perturbations"
 
 [output]
-space = "control-centered log1p delta"
-evaluation_transform = "add_control_mean"
-prediction = "one centroid per held-out perturbation, archived in absolute log1p expression"
+native_prediction_space = "control-centered log1p delta"
+adapter_postprocess = "add_control_mean"
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "one centroid per held-out perturbation, archived in absolute log1p expression after adding the dataset control mean in the adapter"
 
 [training]
 seeds = [42]
