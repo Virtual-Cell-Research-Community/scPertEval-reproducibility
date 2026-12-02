@@ -102,18 +102,18 @@ def _gwps_commands(view: dict[str, Any], repository_root: Path, data_root: Path)
     return tuple(map(tuple, (prepare, split)))
 
 
-def _perturbation_command(
+def _perturbation_commands(
     view: dict[str, Any],
     repository_root: Path,
     data_root: Path,
-) -> tuple[str, ...]:
-    """Prepare one frozen single-context perturbation view without model-specific splitting."""
+) -> tuple[tuple[str, ...], ...]:
+    """Prepare one frozen single-context perturbation view and its checksummed split manifest."""
     dataset_id = str(view["inputs"][0])
     expected_output = repository_root / "models" / "data" / str(view["id"]) / "raw.h5ad"
     declared_output = (repository_root / view["output"]).resolve()
     if expected_output.resolve() != declared_output:
         raise ValueError(f"perturbation builder output must be models/data/<view id>/raw.h5ad: {view['output']}")
-    command = [
+    prepare = [
         sys.executable,
         "-m",
         "models.data.prepare_data",
@@ -131,8 +131,19 @@ def _perturbation_command(
         str(view.get("cell_type", "K562")),
     ]
     if view.get("control_value") is not None:
-        command.extend(["--control-value", str(view["control_value"])])
-    return tuple(command)
+        prepare.extend(["--control-value", str(view["control_value"])])
+    split_id = str(view.get("split_id") or f"{view['id']}-unseen-perturbation-5-fold")
+    split = [
+        sys.executable,
+        "-m",
+        "models.data.prepare_split",
+        str(repository_root / view["output"]),
+        "--dataset-id",
+        str(view["id"]),
+        "--split-id",
+        split_id,
+    ]
+    return tuple(map(tuple, (prepare, split)))
 
 
 def build_steps(
@@ -160,14 +171,18 @@ def build_steps(
         steps.append(PreparationStep(str(dataset_id), "canonical", (command,), (output,)))
 
     for view in config["views"]:
-        outputs = [repository_root / view["output"]]
+        view_output = repository_root / view["output"]
+        outputs = [view_output]
         if view.get("counts_output"):
             outputs.append(repository_root / view["counts_output"])
         if view["builder"] == "gwps":
+            outputs.append(view_output.parent / "split_manifest.json")
             commands = _gwps_commands(view, repository_root, data_root)
         elif view["builder"] == "perturbation":
-            commands = (_perturbation_command(view, repository_root, data_root),)
+            outputs.append(view_output.parent / "split_manifest.json")
+            commands = _perturbation_commands(view, repository_root, data_root)
         elif view["builder"] == "context":
+            outputs.append(view_output.with_suffix(".manifest.json"))
             commands = (_context_command(view, repository_root, data_root),)
         else:
             raise ValueError(f"unknown protocol-data view builder: {view['builder']}")

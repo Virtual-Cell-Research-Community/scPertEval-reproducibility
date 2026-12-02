@@ -50,7 +50,7 @@ from plotnine import (
     theme_void,
 )
 
-from analyses.figure_style import SMALL_SIZE, TASK_COLORS, TEXT_WIDTH_IN, colors, font_family, paper_theme
+from analyses.figure_style import LIGHT, SMALL_SIZE, TASK_COLORS, TEXT_WIDTH_IN, colors, font_family, paper_theme
 
 UNITS = [
     "Perturbation K562 essential",
@@ -213,6 +213,7 @@ def table_plot(
     fill_scale: Any,
     label: Any,
     ink_threshold: float,
+    symmetric_ink: bool = True,
     fill_transform=lambda v: v,
     dark: bool = False,
 ) -> Any:
@@ -237,7 +238,11 @@ def table_plot(
     value_frame["y"] = value_frame["protocol"].map(y_of)
     value_frame["fill"] = fill_transform(value_frame["value"].astype(float))
     value_frame["label"] = value_frame["value"].map(label)
-    value_frame["ink"] = np.where(np.abs(value_frame["fill"]) > ink_threshold, "#FFFFFF", c["foreground"])
+    fill_values = value_frame["fill"].to_numpy(dtype=float)
+    dark_tile = (np.abs(fill_values) if symmetric_ink else fill_values) > ink_threshold
+    # Value tiles use fixed light midpoint/low fills (#F2F2F2 / #FFFFFF) in both light and dark
+    # themes, so light tiles must always render dark ink rather than dark-mode foreground (#F3F4F6).
+    value_frame["ink"] = np.where(dark_tile, "#FFFFFF", LIGHT["foreground"])
     headers = pd.DataFrame(
         [{"x": layout[k][0], "label": title} for k, title, _ in CONFIG_COLUMNS]
         + [{"x": layout[col][0], "label": value_labels[col]} for col in value_columns]
@@ -290,8 +295,9 @@ def drf_table(source: Path, *, statistic: str = "mean", dark: bool = False) -> A
         fill_scale=scale_fill_gradient2(
             low=DIVERGING[0], mid=DIVERGING[1], high=DIVERGING[2], midpoint=0, limits=(-1, 1)
         ),
-        label=lambda v: f"{v:+.2f}",
+        label=lambda v: "–" if not np.isfinite(v) else f"{v:+.2f}",
         ink_threshold=0.55,
+        symmetric_ink=True,
         dark=dark,
     ) + theme(figure_size=(TEXT_WIDTH_IN, 4.6))
 
@@ -304,8 +310,9 @@ def timing_table(source: Path, *, dark: bool = False) -> Any:
         values,
         value_labels=labels,
         fill_scale=scale_fill_gradient(low="#FFFFFF", high="#3F4858", limits=(-1, 4)),
-        label=lambda v: f"{v:.2f}" if v < 1 else f"{v:.1f}" if v < 100 else f"{v:,.0f}",
+        label=lambda v: "–" if not np.isfinite(v) else f"{v:.2f}" if v < 1 else f"{v:.1f}" if v < 100 else f"{v:,.0f}",
         ink_threshold=2.4,
+        symmetric_ink=False,
         fill_transform=lambda v: np.log10(v.clip(lower=0.1)),
         dark=dark,
     ) + theme(figure_size=(TEXT_WIDTH_IN, 4.6))
