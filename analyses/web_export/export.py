@@ -46,6 +46,7 @@ from analyses.manuscript_figures.ranking_supplement import (
 from analyses.protocol_diversity.figure import MIN_TASK_PAPERS, task_order
 from analyses.ranking_sensitivity.atlas_analysis import _factor_level
 from analyses.ranking_sensitivity.atlas_figures import BASELINES, MODEL_COLORS, MODEL_LABELS
+from analyses.ranking_sensitivity.atlas_runtime import build_protocol
 from analyses.ranking_sensitivity.cross_perturbation import RETRIEVAL_PREDICTED_QUERY, decompose
 from analyses.vocabulary import ATLAS_AXES, AXIS_LABELS, BENCHMARK_TASKS, CENSUS_TASKS, RANKING_FACTORS
 
@@ -382,7 +383,7 @@ def explorer_payload(ranking: Path, eligibility: Path = ELIGIBILITY) -> dict[str
                 {
                     "id": protocol,
                     "choices": {choice: choice_label(choice, family) for choice in EXPLORER_CHOICES},
-                    "better": _direction(by_aggregation["mean"]),
+                    "better": build_protocol(pd.Series({**family.to_dict(), "family_id": protocol})).better,
                     "works": int(family["independent_work_count"]),
                     **by_aggregation,
                 }

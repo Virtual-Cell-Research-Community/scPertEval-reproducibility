@@ -10,16 +10,17 @@ import numpy as np
 import pandas as pd
 from scipy.stats import hypergeom, spearmanr
 from scperteval.blocks import spaces
-from scperteval.blocks.de import mejia_weights
+from scperteval.blocks.de import effect_values, mejia_weights
 from scperteval.blocks.spaces import FeatureSpace, SubsetSpace, resolve_space
 from scperteval.protocols import metrics
 from scperteval.types import MetricOutcome, Protocol
 
+from .atlas_protocol_audit import RETRIEVAL_GROUPS
 from .cross_perturbation import decompose
 from .retrieval import PerUnitDEGUnion, retrieval_rank
 
 DEFAULT_ELIGIBILITY = Path("configs/evaluation/atlas-protocol-eligibility.csv")
-N_ELIGIBLE_FAMILIES = 115
+N_ELIGIBLE_FAMILIES = 124
 """Expected size of the frozen executable family table."""
 RETRIEVAL_HVG_K = 4000
 RETRIEVAL_UNION_DEGS = PerUnitDEGUnion(padj=0.05, top_k=25, rank_by="absolute_effect", reference="control")
@@ -70,6 +71,13 @@ def _guarded_explained_variance(gt, prediction, ctx) -> float:
     if not _has_ground_truth_variance(gt):
         return float("nan")
     return float(metrics.explained_variance(gt, prediction, ctx))
+
+
+@_scale("higher", 1.0)
+def _guarded_weighted_r2(gt, prediction, ctx, exp: float = 2.0, *, reference: str = "all_perturbed") -> float:
+    if not _has_ground_truth_variance(gt):
+        return float("nan")
+    return float(metrics.weighted_r2(gt, prediction, ctx, exp=exp, reference=reference))
 
 
 _guarded_r2._scperteval_metric = metrics.r2._scperteval_metric  # type: ignore[attr-defined]
@@ -165,10 +173,26 @@ def weighted_pearson(gt, prediction, ctx, exp: float = 2.0) -> float:
     return float(np.sum(w * d_gt * d_pred) / np.sqrt(var_gt * var_pred))
 
 
+@_scale("higher", 1.0)
+def direction_concordance(gt, prediction, ctx) -> float:
+    """Fraction of genes with nonzero ground-truth shift whose predicted sign matches."""
+    gt_arr = np.asarray(gt, dtype=np.float64)
+    pred_arr = np.asarray(prediction, dtype=np.float64)
+    if gt_arr.size == 0 or pred_arr.shape != gt_arr.shape:
+        return float("nan")
+    if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
+        return float("nan")
+    nonzero = gt_arr != 0.0
+    if not np.any(nonzero):
+        return float("nan")
+    return float(np.mean(np.sign(gt_arr[nonzero]) == np.sign(pred_arr[nonzero])))
+
+
 PROFILE_METRICS = {
     "MAE": metrics.mae,
     "clipped-r2": _guarded_clipped_r2,
     "cosine": cosine,
+    "direction-concordance": direction_concordance,
     "explained-variance": _guarded_explained_variance,
     "pearson": pearson,
     "r2": _guarded_r2,
@@ -181,12 +205,11 @@ POPULATION_METRICS = {
     "mmd-rbf": metrics.unbiased_mmd_median,
     "sinkhorn-divergence": metrics.sinkhorn_w2,
 }
-# Atlas DEG ranking basis -> scPertEval ``rank_by``. An unspecified ("") or unknown ("other") basis
-# takes the canonical ranking (``canonical_parameters.deg_rank_by`` in the eligibility config).
+# Atlas DEG ranking basis -> scPertEval ``rank_by``. Blank ranking basis is only allowed when
+# ``feature_set != "DEG"``; unknown ("other") takes ``absolute_effect`` per eligibility config.
 DEG_RANK_BY = {
     "significance": "significance",
     "effect": "absolute_effect",
-    "": "absolute_effect",
     "other": "absolute_effect",
 }
 
@@ -219,9 +242,7 @@ def _de_ranking_scores(result, rank_by: str = "significance") -> np.ndarray:
     if not hasattr(result, "statistic"):
         return np.asarray(result, dtype=float)
     if rank_by == "absolute_effect":
-        eff = getattr(result, "effect_size", None)
-        values = eff if eff is not None else result.statistic
-        return np.abs(np.asarray(values, dtype=float))
+        return np.abs(effect_values(result))
     abs_stat = np.abs(np.asarray(result.statistic, dtype=float))
     if abs_stat.size == 0:
         return abs_stat
@@ -412,18 +433,58 @@ def de_jaccard(
     return float(np.dot(probs, ratios))
 
 
+@_de_scale
+def _de_signed_macro_f1(
+    gt,
+    prediction,
+    ctx,
+    *,
+    padj: float | None = 0.05,
+    top_k: int | None = None,
+    rank_by: str = "significance",
+):
+    """Three-class signed DEG Macro-F1 across {-1 (down), 0 (non-DEG), +1 (up)}."""
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    t_sign = np.sign(effect_values(gt))
+    p_sign = np.sign(effect_values(prediction))
+    t_up = (truth_pos & (t_sign > 0)).astype(float)
+    t_down = (truth_pos & (t_sign < 0)).astype(float)
+    t_zero = 1.0 - t_up - t_down
+    present = [(t_c, cls) for cls, t_c in ((-1, t_down), (0, t_zero), (1, t_up)) if t_c.sum() > 0]
+    if len(present) < 2:
+        return MetricOutcome(float("nan"), "single_ground_truth_class")
+    w_pos = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
+    p_up = np.where(p_sign > 0, w_pos, 0.0)
+    p_down = np.where(p_sign < 0, w_pos, 0.0)
+    p_zero = 1.0 - p_up - p_down
+    p_by_cls = {-1: p_down, 0: p_zero, 1: p_up}
+    f1_values: list[float] = []
+    for t_c, cls in present:
+        p_c = p_by_cls[cls]
+        tp = float(np.dot(t_c, p_c))
+        denom = float(t_c.sum() + p_c.sum())
+        f1_values.append(0.0 if denom == 0.0 else (2.0 * tp) / denom)
+    return float(np.mean(f1_values))
+
+
 DE_METRICS = {
     "auprc": metrics.de_auprc,
     "average-precision": metrics.de_auprc,
     "auroc": metrics.de_auroc,
     "class-precision": de_precision,
+    "class-recall": de_recall,
     "deg-identification-auprc": metrics.de_auprc,
     "deg-set-precision": de_precision,
     "deg-set-intersection": de_recall,
     "direction-concordance": metrics.de_direction_concordance,
     "f1": de_f1,
     "jaccard": de_jaccard,
-    "macro-f1": metrics.de_macro_f1,
+    "macro-f1": _de_signed_macro_f1,
     "set-overlap-at-truth-size": de_overlap_at_truth_size,
     "spearman": metrics.de_spearman,
 }
@@ -456,17 +517,24 @@ def _target_operation(space: SubsetSpace, operation: str) -> SubsetSpace:
     return space
 
 
+def _deg_rank_by(family_id: str, rank: str) -> str:
+    if rank not in DEG_RANK_BY:
+        raise ValueError(f"{family_id}: unsupported DEG ranking basis {rank!r}")
+    return DEG_RANK_BY[rank]
+
+
 def gene_space(row: pd.Series) -> SubsetSpace:
     """Resolve one row's truth-derived gene universe and target policy."""
+    family_id = str(row["family_id"])
     feature_set = str(row["feature_set"]).lower()
     if feature_set not in {"all", "deg", "hvg", "heg"}:
-        raise ValueError(f"{row['family_id']}: unsupported feature set {row['feature_set']!r}")
+        raise ValueError(f"{family_id}: unsupported feature set {row['feature_set']!r}")
     rank = str(row["feature_ranking_basis"])
-    rank_by = DEG_RANK_BY[rank]
     top_k = _canonical_k(row)
     if feature_set == "all":
         base = spaces.full()
     elif feature_set == "deg":
+        rank_by = _deg_rank_by(family_id, rank)
         base = spaces.degs(padj=0.05, top_k=top_k, rank_by=rank_by, reference="control")
     elif feature_set == "hvg":
         base = spaces.hvg(top_k or 2000)
@@ -494,18 +562,29 @@ def _de_metric(row: pd.Series):
     """
     family_id = str(row["family_id"])
     family = str(row["metric_family"])
+    feature_set = str(row["feature_set"]).lower()
     top_k = _canonical_k(row)
     rank = str(row["feature_ranking_basis"])
-    rank_by = DEG_RANK_BY[rank]
     if family in {"set-overlap-at-n", "topk-overlap"}:
-        return partial(de_overlap, k=top_k or 50, rank_by=rank_by)
+        if top_k is None:
+            raise ValueError(f"{family_id}: {family} requires a finite integer canonical_feature_k")
+        rank_by = _deg_rank_by(family_id, rank)
+        return partial(de_overlap, k=top_k, rank_by=rank_by)
     metric = DE_METRICS.get(family)
     if metric is None:
         raise ValueError(f"{family_id}: unsupported DE metric {family!r}")
-    kwargs: dict[str, object] = {"padj": 0.05, "top_k": top_k, "rank_by": rank_by}
+    if feature_set == "deg":
+        rank_by = _deg_rank_by(family_id, rank)
+    elif rank == "":
+        rank_by = "significance"
+    else:
+        rank_by = _deg_rank_by(family_id, rank)
+    if family == "direction-concordance" and feature_set != "deg":
+        return partial(metric, padj=None, top_k=None, rank_by=rank_by)
     if family == "spearman":
-        kwargs["degs_only"] = str(row["feature_set"]).lower() == "deg"
-    return partial(metric, **kwargs)
+        degs_only = feature_set == "deg"
+        return partial(metric, degs_only=degs_only, padj=0.05, top_k=top_k if degs_only else None, rank_by=rank_by)
+    return partial(metric, padj=0.05, top_k=top_k if feature_set == "deg" else None, rank_by=rank_by)
 
 
 def _de_space(row: pd.Series) -> SubsetSpace:
@@ -573,10 +652,39 @@ def _retrieval_protocol(row: pd.Series) -> Protocol:
     )
 
 
+def _weighted_profile_metric(row: pd.Series):
+    """Resolve continuous feature-weighted profile metrics declared in the Atlas."""
+    family_id = str(row["family_id"])
+    metric_family = str(row["metric_family"])
+    if (
+        str(row["population"]) != "PBULK"
+        or metric_family not in {"squared-error", "r2"}
+        or str(row.get("weight_source", "")) != "DE_statistic"
+        or str(row.get("weight_reference", "")) not in {"pert-rest", "perturbation-versus-rest"}
+        or str(row.get("weight_transform", ""))
+        not in {
+            "abs-minmax-square-sum-normalize",
+            "abs-minmax-square",
+            "absolute t-score; min-max normalize; square; sum-normalize",
+        }
+        or str(row["feature_set"]).lower() != "all"
+        or str(row["target_operation"]) != "no_target_operation"
+    ):
+        raise ValueError(f"{family_id}: unsupported continuous weighting specification")
+    if metric_family == "squared-error":
+        return partial(metrics.weighted_mse, exp=2.0, reference="all_perturbed")
+    return partial(_guarded_weighted_r2, exp=2.0, reference="all_perturbed")
+
+
 def build_protocol(row: pd.Series) -> Protocol:
     """Build one fully concrete protocol from its frozen semantic row."""
     family_id = str(row["family_id"])
-    if str(row.get("cross_perturbation_group", "")) == "identity_matching":
+    weighting = str(row.get("weighting", "uniform") or "uniform")
+    if weighting not in {"uniform", "continuous"}:
+        raise ValueError(f"{family_id}: unsupported feature weighting {weighting!r}")
+    if str(row.get("cross_perturbation_group", "")) in RETRIEVAL_GROUPS:
+        if weighting != "uniform":
+            raise ValueError(f"{family_id}: weighted retrieval is not supported")
         if str(row["population"]) != "PBULK":
             raise ValueError(f"{family_id}: retrieval requires pseudobulk profiles")
         return _retrieval_protocol(row)
@@ -586,9 +694,12 @@ def build_protocol(row: pd.Series) -> Protocol:
     centering = "control_mean" if str(row["centering"]) == "control-centered" else None
 
     if population == "PBULK":
-        metric = PROFILE_METRICS.get(metric_family)
-        if metric is None:
-            raise ValueError(f"{family_id}: unsupported profile metric {metric_family!r}")
+        if weighting == "continuous":
+            metric = _weighted_profile_metric(row)
+        else:
+            metric = PROFILE_METRICS.get(metric_family)
+            if metric is None:
+                raise ValueError(f"{family_id}: unsupported profile metric {metric_family!r}")
         lower = metric_family in {"MAE", "squared-error"}
         return Protocol(
             family_id,
@@ -600,6 +711,8 @@ def build_protocol(row: pd.Series) -> Protocol:
             perfect=0.0 if lower else 1.0,
             group="atlas-profile",
         )
+    if weighting != "uniform":
+        raise ValueError(f"{family_id}: continuous weighting is only supported on PBULK profiles")
     if population == "SC":
         metric = POPULATION_METRICS.get(metric_family)
         if metric is None:

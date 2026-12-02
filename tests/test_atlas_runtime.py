@@ -10,6 +10,8 @@ from scperteval.types import PerturbationDEResult
 
 from analyses.ranking_sensitivity.atlas_runtime import (
     PROFILE_METRICS,
+    _de_signed_macro_f1,
+    _guarded_weighted_r2,
     build_protocols,
     cosine,
     de_f1,
@@ -18,6 +20,7 @@ from analyses.ranking_sensitivity.atlas_runtime import (
     de_overlap_at_truth_size,
     de_precision,
     de_recall,
+    direction_concordance,
     load_eligible_families,
     pearson,
     spearman,
@@ -30,9 +33,9 @@ from analyses.ranking_sensitivity.atlas_runtime import (
 def test_every_eligible_family_resolves_to_one_concrete_protocol():
     families = load_eligible_families()
     protocols = build_protocols()
-    assert len(protocols) == 115
+    assert len(protocols) == 124
     assert [protocol.name for protocol in protocols] == families["family_id"].tolist()
-    assert len({protocol.name for protocol in protocols}) == 115
+    assert len({protocol.name for protocol in protocols}) == 124
     assert all(not protocol.parameterised for protocol in protocols)
 
 
@@ -52,7 +55,7 @@ def test_target_policy_is_part_of_the_executable_panel():
     # Retrieval families resolve target policies on the shared gene axis (tests/test_retrieval.py).
     direct = families[families["cross_perturbation_group"] == ""]
     target_rows = direct[direct["target_operation"] != "no_target_operation"]
-    assert len(target_rows) == 5
+    assert len(target_rows) == 7
     for family_id, row in target_rows.iterrows():
         protocol = protocols[family_id]
         operation = row["target_operation"]
@@ -65,18 +68,27 @@ def test_de_metric_parameters_preserve_the_frozen_family_semantics():
     families = load_eligible_families().set_index("family_id")
     protocols = {protocol.name: protocol for protocol in build_protocols()}
 
-    auroc = protocols["atlas-536de444734a"]
-    assert auroc.metric.func is metrics.de_auroc
-    assert auroc.metric.keywords == {"padj": 0.05, "top_k": 50, "rank_by": "significance"}
+    auprc = protocols["atlas-08a204c0f5f1"]
+    assert auprc.metric.func is metrics.de_auprc
+    assert auprc.metric.keywords == {"padj": 0.05, "top_k": 100, "rank_by": "absolute_effect"}
     # A classifier needs both positive and negative genes; the DEG selector therefore belongs to
     # the pure metric rather than pre-filtering its universe to positives only.
-    assert auroc.space.cache_key == spaces.full().cache_key
+    assert auprc.space.cache_key == spaces.full().cache_key
 
-    spearman = protocols["atlas-aa0897b93146"]
-    assert spearman.metric.func is metrics.de_spearman
-    assert spearman.metric.keywords["degs_only"] is True
-    assert spearman.metric.keywords["top_k"] == 2000
-    assert families.loc[spearman.name, "feature_set"] == "DEG"
+    auroc_all = protocols["atlas-428776a58af6"]
+    assert auroc_all.metric.func is metrics.de_auroc
+    assert auroc_all.metric.keywords == {"padj": 0.05, "top_k": None, "rank_by": "significance"}
+
+    spearman_deg = protocols["atlas-e2f6bd496766"]
+    assert spearman_deg.metric.func is metrics.de_spearman
+    assert spearman_deg.metric.keywords["degs_only"] is True
+    assert spearman_deg.metric.keywords["top_k"] is None
+    assert families.loc[spearman_deg.name, "feature_set"] == "DEG"
+
+    wmse = protocols["atlas-e54e61617f0d"]
+    wr2 = protocols["atlas-4bae328e3151"]
+    assert wmse.metric.func is metrics.weighted_mse
+    assert wr2.metric.func is _guarded_weighted_r2
 
 
 def test_namespaced_genetic_context_uses_the_bare_model_target_column():
@@ -223,3 +235,134 @@ def test_de_topk_boundary_ties_are_permutation_invariant_and_mathematically_cons
         assert de_overlap(gt_p, pred_p, None, k=2, rank_by=rank_by) == pytest.approx(0.75)
         assert de_f1(gt_p, pred_p, None, top_k=2, rank_by=rank_by) == pytest.approx(0.75)
         assert de_jaccard(gt_p, pred_p, None, top_k=2, rank_by=rank_by) == pytest.approx(2.0 / 3.0)
+
+
+def test_signed_macro_f1_direction_concordance_and_weighted_r2():
+    signed_gt = PerturbationDEResult(
+        np.array([5.0, -5.0, 0.1, -0.1]),
+        np.array([0.001, 0.001, 0.8, 0.8]),
+        np.array([0.001, 0.001, 0.8, 0.8]),
+    )
+    flipped_pred = PerturbationDEResult(
+        np.array([-5.0, 5.0, 0.1, -0.1]),
+        np.array([0.001, 0.001, 0.8, 0.8]),
+        np.array([0.001, 0.001, 0.8, 0.8]),
+    )
+    assert _de_signed_macro_f1(signed_gt, signed_gt, None, padj=0.05) == pytest.approx(1.0)
+    assert _de_signed_macro_f1(signed_gt, flipped_pred, None, padj=0.05) == pytest.approx(1.0 / 3.0)
+
+    assert direction_concordance(np.array([1.0, -2.0, 0.0]), np.array([0.5, -1.0, 4.0]), None) == pytest.approx(1.0)
+    assert direction_concordance(np.array([1.0, -2.0]), np.array([-0.5, 0.0]), None) == pytest.approx(0.0)
+    assert np.isnan(direction_concordance(np.zeros(4), np.ones(4), None))
+
+    assert np.isnan(_guarded_weighted_r2(np.zeros(4), np.ones(4), None))
+
+
+def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():
+    """No two protocols in the canonical 124-family universe produce identical score vectors."""
+    import anndata as ad
+    import pandas as pd
+
+    from analyses.ranking_sensitivity.prediction_runtime import evaluate_prediction, prepare_prediction_fold
+
+    rng = np.random.default_rng(999)
+    n_genes = 4200
+    genes = [f"G{i}" for i in range(n_genes)]
+    perts = [f"G{i}" for i in range(6)] + [f"CHEM_{i}" for i in range(4)]
+
+    ctrl_means = rng.uniform(1.0, 4.0, size=n_genes)
+    ctrl_stds = rng.uniform(0.2, 0.8, size=n_genes)
+    ctrl_stds[:3] = 3.5
+    ctrl_stds[3:6] = 0.02
+    ctrl = np.clip(rng.normal(ctrl_means, ctrl_stds, size=(60, n_genes)), 0.0, None)
+
+    obs_rows, obs_labels = [ctrl], ["control"] * 60
+    pred_rows, pred_labels, prof_rows = [], [], []
+    for idx, pert in enumerate(perts):
+        n_cells = 45
+        effect = np.zeros(n_genes)
+        n_aff = 2600 if idx < 2 else (200 + idx * 25)
+        aff_idx = rng.choice(n_genes, size=n_aff, replace=False)
+        effect[aff_idx] = rng.normal(0.0, 2.0, size=n_aff)
+        high_var = aff_idx[: n_aff // 2]
+        base = np.clip(rng.normal(ctrl_means, ctrl_stds, size=(n_cells, n_genes)), 0.0, None)
+        noise = rng.normal(0, 0.10, size=(n_cells, n_genes))
+        noise[:, high_var] = rng.normal(0, 2.2, size=(n_cells, len(high_var)))
+        x_obs = np.clip(base + effect + noise, 0, None)
+        if pert.startswith("G"):
+            x_obs[:, int(pert[1:])] = 0.01
+        obs_rows.append(x_obs)
+        obs_labels.extend([pert] * n_cells)
+
+        other_effect = rng.normal(0, 1.4, size=n_genes)
+        mix = 0.10 * effect + 0.90 * other_effect
+        p_base = np.clip(rng.normal(ctrl_means, ctrl_stds, size=(n_cells, n_genes)), 0.0, None)
+        p_noise = rng.normal(0, 0.5, size=(n_cells, n_genes))
+        p_noise[:, high_var] = rng.normal(0, 1.8, size=(n_cells, len(high_var)))
+        x_pred = np.clip(p_base + mix + p_noise, 0, None)
+        if pert.startswith("G"):
+            x_pred[:, int(pert[1:])] = 45.0 + 20.0 * idx
+        pred_rows.append(x_pred)
+        pred_labels.extend([pert] * n_cells)
+        prof_rows.append(x_pred.mean(axis=0) + rng.normal(-2.0, 3.0, size=n_genes))
+
+    truth = ad.AnnData(
+        X=np.vstack(obs_rows).astype(np.float32),
+        obs=pd.DataFrame({"perturbation": obs_labels}),
+        var=pd.DataFrame(index=genes),
+    )
+    pred = ad.AnnData(
+        X=np.vstack(pred_rows).astype(np.float32),
+        obs=pd.DataFrame({"perturbation": pred_labels}),
+        var=pd.DataFrame(index=genes),
+    )
+    prof = ad.AnnData(
+        X=np.vstack(prof_rows).astype(np.float32),
+        obs=pd.DataFrame({"perturbation": perts}),
+        var=pd.DataFrame(index=genes),
+    )
+
+    protocols = build_protocols()
+    fold = prepare_prediction_fold(
+        truth,
+        task="essential_perturbation_generalization",
+        fold_label="fold-0",
+        protocols=protocols,
+        minimum_cells=20,
+        workers=2,
+    )
+    df_pop = evaluate_prediction(
+        fold,
+        pred,
+        task="essential_perturbation_generalization",
+        fold_label="fold-0",
+        model="m_pop",
+        training_seed=42,
+        expected_units=perts,
+        protocols=protocols,
+    )
+    df_pt = evaluate_prediction(
+        fold,
+        pred,
+        profile_prediction=prof,
+        task="essential_perturbation_generalization",
+        fold_label="fold-0",
+        model="m_pt",
+        training_seed=42,
+        expected_units=perts,
+        protocols=protocols,
+    )
+    piv = pd.concat([df_pop, df_pt], ignore_index=True).pivot(
+        index="protocol_id", columns=["model", "evaluation_unit"], values="score"
+    )
+
+    duplicates = []
+    names = sorted(piv.index)
+    for idx, p1 in enumerate(names):
+        v1 = piv.loc[p1].to_numpy(float)
+        for p2 in names[idx + 1 :]:
+            v2 = piv.loc[p2].to_numpy(float)
+            m1, m2 = np.isfinite(v1), np.isfinite(v2)
+            if np.array_equal(m1, m2) and m1.any() and np.allclose(v1[m1], v2[m2], rtol=1e-6, atol=1e-6):
+                duplicates.append((p1, p2))
+    assert duplicates == []

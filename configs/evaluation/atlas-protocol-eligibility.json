@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "atlas-protocol-eligibility",
   "atlas": {
-    "revision": "5e33d89a6b54e36a64acf69c94e0ae7ba5f6383c",
+    "revision": "5ebed37b625336b9b787dff81936d73bfe510faa",
     "source_path": "data/protocols.csv",
     "minimum_independent_works": 2,
     "required_columns": [
@@ -82,7 +82,7 @@
     "retrieval": {
       "candidate_set": "every evaluation unit of the task fold",
       "normalization": "zero-based rank of the matching candidate divided by (n_candidates - 1); 0 is a perfect top-1 retrieval",
-      "tie_breaking": "uniform noise in [0, 1e-12) from numpy default_rng(42), identical to scperteval.protocols.metrics.rank_retrieval",
+      "tie_breaking": "exact analytical mid-rank (n_strictly_better + 0.5 * (n_equal - 1)) / (n_candidates - 1); zero-norm cosine predictions receive 0.5",
       "distance_by_metric": {
         "MSE": "squared_euclidean",
         "rmse": "squared_euclidean",
@@ -191,14 +191,22 @@
     ],
     "cross_perturbation_groups": {
       "included": [
+        "perturbation_discrimination",
         "identity_matching"
       ],
       "excluded": {
         "effect_size": "cross_perturbation_effect_size_out_of_scope",
-        "pooled_response": "pooled_response_out_of_scope"
+        "pooled_response": "pooled_response_out_of_scope",
+        "axis:across_conditions_per_feature": "across_conditions_per_feature_out_of_scope",
+        "axis:across_features_per_cell": "paired_cell_comparison_out_of_scope",
+        "axis:other": "comparison_axis_out_of_scope",
+        "axis:unresolved": "comparison_axis_out_of_scope"
       },
       "unlisted_reason": "cross_perturbation_group_out_of_scope",
       "additional_feature_sets": {
+        "perturbation_discrimination": [
+          "Other"
+        ],
         "identity_matching": [
           "Other"
         ]
@@ -250,6 +258,23 @@
       "post_hoc_note": "Decided after model ranks over the prespecified 101-family universe had been inspected.",
       "prespecified_universe_commit": "aadbe9479076c9303301f721994e83448e09a948",
       "prespecified_n_families": 101
+    },
+    "operational_canonicalization": {
+      "decided_on": "2026-12-02",
+      "post_hoc": true,
+      "rules": [
+        "DE representations always compare perturbed and control populations against control without centroid subtraction, so DE centering normalizes to uncentered and reference_population to control.",
+        "Direct and perturbation-discrimination retrieval PBULK protocols using translation-invariant L1/L2 distances (MAE, squared-error, transposed-retrieval-rank-MSE, transposed-retrieval-rank-MAE, retrieval-rank-rmse) satisfy (P - c) - (G - c) = P - G under fold control-mean subtraction, so control-centered normalizes to uncentered with reference_population == none.",
+        "Uncentered PBULK/SC representations use no reference population, so reference_population normalizes to none.",
+        "Full-universe panels (feature_set == All) already include every measured gene on the fold axis, so All + force_include_target normalizes to All + no_target_operation for both direct and dataset-wide retrieval protocols.",
+        "HVG and HEG panels with unspecified k (feature_k_bin == '') normalize to the canonical default bins (>1000 -> 2000 for HVG; 251-1000 -> 1000 for HEG).",
+        "Fixed-k DEG panels with unspecified ('') or unknown ('other') ranking basis normalize to 'effect' (canonical_parameters.deg_rank_by == absolute_effect).",
+        "DE set-overlap-at-truth-size with blank feature_k_bin normalizes to 'truth-set-sized' (with blank/other ranking basis normalized to 'effect').",
+        "Full-universe DE classifiers (auroc, auprc, f1, macro-f1, deg-set-precision) annotated with feature_set == DEG and blank feature_k_bin normalize to feature_set == All.",
+        "Thresholded all-significant-DEG sets (feature_set == DEG with blank feature_k_bin) normalize feature_ranking_basis to 'significance'.",
+        "DE topk-overlap annotated with feature_set == All and blank feature_k_bin normalizes to top-100 effect-ranked DEGs (feature_set == DEG, feature_ranking_basis == effect, feature_k_bin == 51-250).",
+        "Context-level split sampling annotations (evaluation_sampling == 'other' on non-pooled per-condition evaluations) and preprocessed expression-matrix universe descriptors (feature_universe_set in {All, HVG}) normalize to blank on the standardized benchmark folds, while curated feature universes remain excluded."
+      ]
     }
   },
   "outputs": {

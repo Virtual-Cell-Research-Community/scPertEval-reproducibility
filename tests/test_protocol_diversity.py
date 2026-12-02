@@ -48,6 +48,8 @@ def test_protocol_prefix_keeps_cross_perturbation_suffix_at_full_level():
 
 
 def test_feature_selection_merges_target_policy_on_genetic_tasks_only():
+    from analyses.protocol_diversity.diversity import task_summary
+
     a = "PBULK__GEX__control-centered__All__target-ordinary__uniform__pearson"
     b = "PBULK__GEX__control-centered__All__target-not_applicable__uniform__pearson"
     c = "PBULK__GEX__control-centered__All__target-exclude_own_target__uniform__pearson"
@@ -58,6 +60,11 @@ def test_feature_selection_merges_target_policy_on_genetic_tasks_only():
     table = single_axis_agreement(groups).set_index(["group", "axis"])["pair_sharing"]
     assert table[("Genetic single, Few-shot", "feature_selection")] == 0.0
     assert table[("Chemical single, Zero-shot", "feature_selection")] == 1.0
+    summary = task_summary(groups).set_index("group")
+    assert summary.loc["Chemical single, Zero-shot", "protocols"] == 1
+    assert summary.loc["Chemical single, Zero-shot", "pair_sharing"] == 1.0
+    assert summary.loc["Genetic single, Few-shot", "protocols"] == 2
+    assert summary.loc["Genetic single, Few-shot", "pair_sharing"] == 0.0
 
 
 def test_pair_sharing():
