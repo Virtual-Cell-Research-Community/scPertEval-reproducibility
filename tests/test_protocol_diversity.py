@@ -42,7 +42,22 @@ def test_sparse_strata_are_excluded():
 
 def test_protocol_prefix_keeps_cross_perturbation_suffix_at_full_level():
     assert protocol_prefix(COLUMN, 1) == "PBULK"
-    assert protocol_prefix(COLUMN + "__hit_retrieval", 7) == COLUMN + "__hit_retrieval"
+    assert protocol_prefix(COLUMN, 4, "Genetic single, Few-shot") == "PBULK__GEX__control-centered__All__target-unspecified"
+    assert protocol_prefix(COLUMN, 4, "Chemical single, Zero-shot") == "PBULK__GEX__control-centered__All"
+    assert protocol_prefix(COLUMN + "__hit_retrieval", 6) == COLUMN + "__hit_retrieval"
+
+
+def test_feature_selection_merges_target_policy_on_genetic_tasks_only():
+    a = "PBULK__GEX__control-centered__All__target-ordinary__uniform__pearson"
+    b = "PBULK__GEX__control-centered__All__target-not_applicable__uniform__pearson"
+    c = "PBULK__GEX__control-centered__All__target-exclude_own_target__uniform__pearson"
+    groups = {
+        "Genetic single, Few-shot": {"p1": {a}, "p2": {c}},
+        "Chemical single, Zero-shot": {"p1": {a}, "p2": {b}},
+    }
+    table = single_axis_agreement(groups).set_index(["group", "axis"])["pair_sharing"]
+    assert table[("Genetic single, Few-shot", "feature_selection")] == 0.0
+    assert table[("Chemical single, Zero-shot", "feature_selection")] == 1.0
 
 
 def test_pair_sharing():

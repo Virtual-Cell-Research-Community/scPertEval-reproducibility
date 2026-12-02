@@ -212,22 +212,28 @@ def ranking_payload(ranking: Path) -> dict[str, Any]:
         )
 
     factors["n_winner_changes"] = _counts(factors["n_winner_changes"])
+    factors["n_matched_contrasts"] = factors["n_matched_contrasts"].astype(int)
     factor_rows = []
     choices = list(dict.fromkeys(RANKING_FACTORS.values()))
-    lookup = factors.assign(choice=factors["factor"].map(RANKING_FACTORS)).set_index(["choice", "task"])
+    pooled_factors = (
+        factors.assign(choice=factors["factor"].map(RANKING_FACTORS))
+        .groupby(["choice", "task"], as_index=True)[["n_matched_contrasts", "n_winner_changes"]]
+        .sum()
+    )
     for choice in choices:
         for task in BENCHMARK_TASKS:
-            if (choice, task) not in lookup.index:
+            if (choice, task) not in pooled_factors.index:
                 continue
-            row = lookup.loc[(choice, task)]
+            row = pooled_factors.loc[(choice, task)]
             n = int(row["n_matched_contrasts"])
+            k = int(row["n_winner_changes"])
             factor_rows.append(
                 {
                     "choice": choice,
                     "task": task,
                     "matched_pairs": n,
-                    "winner_changes": int(row["n_winner_changes"]),
-                    "rate": float(row["winner_change_rate"]),
+                    "winner_changes": k,
+                    "rate": float(k / n) if n else 0.0,
                     "shown": n >= MIN_FACTOR_CONTRASTS,
                 }
             )

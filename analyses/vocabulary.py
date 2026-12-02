@@ -26,18 +26,17 @@ ATLAS_AXES = (
     "embedding",
     "effect_isolation",
     "feature_selection",
-    "target_gene_policy",
     "feature_weighting",
     "metric",
 )
-"""Evaluation choices in the order of the ``__``-separated Atlas matrix column."""
+"""Evaluation choices of the literature census, in taxonomy order (target-gene handling is part of feature selection)."""
 
 RANKING_FACTORS = {
     "evaluation_family": "representation",
     "expression_space": "embedding",
     "centering": "effect_isolation",
     "feature_panel": "feature_selection",
-    "target_policy": "target_gene_policy",
+    "target_policy": "feature_selection",
     "weighting": "feature_weighting",
     "score_function": "metric",
     "cross_perturbation": "cross_perturbation",

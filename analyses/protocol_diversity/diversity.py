@@ -110,11 +110,39 @@ def task_label(context: Mapping[str, str]) -> str | None:
     return f"{intervention}, {tcd}"
 
 
-def protocol_prefix(column: str, level: int) -> str:
-    """Protocol identity using the first ``level`` axes; the last level is the full column."""
+def has_target_gene(group: str | None) -> bool:
+    """Whether ``group`` perturbs target genes (false for chemical or biological tasks)."""
+
+    if group is None:
+        return True
+    return not group.startswith(("Chemical ", "Biological "))
+
+
+RAW_MATRIX_SLOTS = 7
+"""Number of ``__``-separated base slots in an Atlas ``matrix_column`` before any metric suffix."""
+
+
+def choice_parts(column: str, group: str | None = None) -> tuple[str, ...]:
+    """Project a 7-slot Atlas ``matrix_column`` onto the 6 taxonomy choices in :data:`AXES`.
+
+    Raw slots 3 (base feature panel) and 4 (target-gene handling) together form ``feature_selection``
+    on genetic tasks; non-genetic tasks have no perturbed target gene, so ``feature_selection`` uses
+    raw slot 3 alone there.
+    """
 
     parts = column.split("__")
-    return column if level >= len(AXES) else "__".join(parts[:level])
+    if len(parts) < RAW_MATRIX_SLOTS:
+        return tuple(parts)
+    feature = f"{parts[3]}__{parts[4]}" if has_target_gene(group) else parts[3]
+    return (parts[0], parts[1], parts[2], feature, parts[5], "__".join(parts[6:]))
+
+
+def protocol_prefix(column: str, level: int, group: str | None = None) -> str:
+    """Protocol identity using the first ``level`` axes; the last level is the full column."""
+
+    if level >= len(AXES):
+        return column
+    return "__".join(choice_parts(column, group)[:level])
 
 
 def papers_by_task(atlas: AtlasInputs, by_dataset: bool = False) -> dict[str, dict[str, set[str]]]:
@@ -185,7 +213,7 @@ def consensus_decay(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFram
     records = []
     for group, papers in groups.items():
         for level in range(1, len(AXES) + 1):
-            coarse = {p: {protocol_prefix(c, level) for c in cols} for p, cols in papers.items()}
+            coarse = {p: {protocol_prefix(c, level, group) for c in cols} for p, cols in papers.items()}
             records.append(
                 {
                     "group": group,
@@ -199,11 +227,10 @@ def consensus_decay(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFram
     return pd.DataFrame.from_records(records)
 
 
-def axis_value(column: str, axis: int) -> str:
+def axis_value(column: str, axis: int, group: str | None = None) -> str:
     """Value of one taxonomy axis; the metric axis keeps the cross-perturbation suffix."""
 
-    parts = column.split("__")
-    return "__".join(parts[axis:]) if axis == len(AXES) - 1 else parts[axis]
+    return choice_parts(column, group)[axis]
 
 
 def single_axis_agreement(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
@@ -215,7 +242,7 @@ def single_axis_agreement(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.Da
     records = []
     for group, papers in groups.items():
         for i, axis in enumerate(AXES):
-            values = {p: {axis_value(c, i) for c in cols} for p, cols in papers.items()}
+            values = {p: {axis_value(c, i, group) for c in cols} for p, cols in papers.items()}
             records.append(
                 {
                     "group": group,
@@ -264,3 +291,162 @@ def task_summary(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
             }
         )
     return pd.DataFrame.from_records(records).sort_values("papers", ascending=False, ignore_index=True)
+
+
+def _pop_summarization_choice(protocol: Mapping[str, str]) -> str:
+    """Population summarization mode across all reported protocols (Fig. 1 section 2.4)."""
+    pop = protocol["population"]
+    if pop != "DE":
+        return pop
+    obs = json.loads(protocol["observed_representation"]) if protocol.get("observed_representation") else {}
+    inp = obs.get("input_state", {}).get("population", "DE")
+    return inp if inp in ("PBULK", "SC") else "OTHER_DE"
+
+
+def _effect_isolation_choice(protocol: Mapping[str, str]) -> str:
+    """Perturbation effect isolation (contrast operator + reference, Fig. 1 section 2.5)."""
+    pop = protocol["population"]
+    ref = protocol["reference_population"]
+    cent = protocol["centering"]
+    return f"DE:{ref}" if pop == "DE" else f"{cent}:{ref}"
+
+
+def taxonomy_choice_agreement(atlas: AtlasInputs, groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
+    """Single-choice and full-protocol pair sharing aligned with Figure 1 sections 2.2–2.5 and 3."""
+    proto_by_id = {row["protocol_id"]: row for row in atlas.protocols}
+    task_work_protos: dict[str, dict[str, list[dict[str, str]]]] = defaultdict(lambda: defaultdict(list))
+    for ctx in atlas.contexts:
+        t = task_label(ctx)
+        if t is not None and t in groups and ctx["protocol_id"] in proto_by_id:
+            task_work_protos[t][ctx["work_id"]].append(proto_by_id[ctx["protocol_id"]])
+
+    records = []
+    for group, papers in groups.items():
+        is_gen = has_target_gene(group)
+        fsw = {
+            w: {
+                (
+                    f"{c.split('__')[3]}__{c.split('__')[4]}__{c.split('__')[5]}"
+                    if is_gen
+                    else f"{c.split('__')[3]}__{c.split('__')[5]}"
+                )
+                for c in cols
+            }
+            for w, cols in papers.items()
+        }
+        emb = {w: {c.split("__")[1] for c in cols} for w, cols in papers.items()}
+        pop = {}
+        for w, plist in task_work_protos[group].items():
+            vals = {_pop_summarization_choice(pr) for pr in plist if _pop_summarization_choice(pr) != "OTHER_DE"}
+            if vals:
+                pop[w] = vals
+        eff = {w: {_effect_isolation_choice(pr) for pr in plist} for w, plist in task_work_protos[group].items()}
+        met = {w: {"__".join(c.split("__")[6:]) for c in cols} for w, cols in papers.items()}
+
+        for axis, mapped in [
+            ("fsw", fsw),
+            ("emb", emb),
+            ("pop", pop),
+            ("eff", eff),
+            ("met", met),
+            ("full", papers),
+        ]:
+            records.append(
+                {
+                    "group": group,
+                    "axis": axis,
+                    "distinct_values": len(set().union(*mapped.values())) if mapped else 0,
+                    "pair_sharing": pair_sharing(mapped),
+                }
+            )
+    return pd.DataFrame.from_records(records)
+
+
+def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
+    """Marginal prevalence of each evaluation choice across all reported protocols (Fig. 2D)."""
+    from collections import Counter
+
+    active_works = {ctx["work_id"] for ctx in atlas.contexts}
+    protos = [row for row in atlas.protocols if row["work_id"] in active_works]
+    cols = [row["matrix_column"] for row in protos]
+    total = len(protos)
+
+    def _op(p: Mapping[str, str]) -> str:
+        if p["population"] == "DE":
+            return "DE"
+        if p["centering"] in ("control-centered", "pert-centered"):
+            return "CENT"
+        if p["centering"] == "uncentered" and p["reference_population"] == "none":
+            return "NONE"
+        return "OTHER"
+
+    def _ref(p: Mapping[str, str]) -> str:
+        r = p["reference_population"]
+        if r == "none":
+            return "NONE"
+        if r == "control":
+            return "CTRL"
+        return "OTHER"
+
+    specs: list[tuple[str, Counter[str], list[tuple[str, set[str]]], str]] = [
+        (
+            "fsw",
+            Counter(c.split("__")[3].split("-")[0] for c in cols),
+            [("DEGs", {"DEG"}), ("All genes", {"All"}), ("HVGs", {"HVG"})],
+            "Other",
+        ),
+        ("emb", Counter(c.split("__")[1] for c in cols), [("Gene expression", {"GEX"})], "Other"),
+        (
+            "pop",
+            Counter(_pop_summarization_choice(p) for p in protos),
+            [("Pseudobulk", {"PBULK"}), ("Single-cell", {"SC"})],
+            "Other",
+        ),
+        (
+            "eff_op",
+            Counter(_op(p) for p in protos),
+            [("None", {"NONE"}), ("Centering", {"CENT"}), ("DE test", {"DE"})],
+            "Other",
+        ),
+        (
+            "eff_ref",
+            Counter(_ref(p) for p in protos),
+            [("None", {"NONE"}), ("Control", {"CTRL"})],
+            "Other",
+        ),
+        (
+            "met",
+            Counter("__".join(c.split("__")[6:]) for c in cols),
+            [("Pearson", {"pearson"}), ("MSE", {"squared-error"})],
+            "Other metrics",
+        ),
+    ]
+    records = []
+    for bar, counter, top_map, other_lbl in specs:
+        used = 0
+        for order, (label, keys) in enumerate(top_map):
+            cnt = sum(counter[k] for k in keys)
+            used += cnt
+            records.append(
+                {
+                    "bar": bar,
+                    "order": order,
+                    "segment": label,
+                    "count": cnt,
+                    "total": total,
+                    "fraction": cnt / total if total else 0.0,
+                }
+            )
+        rem = total - used
+        if rem > 0:
+            records.append(
+                {
+                    "bar": bar,
+                    "order": len(top_map),
+                    "segment": other_lbl,
+                    "count": rem,
+                    "total": total,
+                    "fraction": rem / total if total else 0.0,
+                }
+            )
+    return pd.DataFrame.from_records(records)

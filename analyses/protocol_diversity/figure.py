@@ -51,6 +51,7 @@ from analyses.protocol_diversity.diversity import (
     all_papers,
     consensus_decay,
     corpus_summary,
+    marginal_choice_prevalence,
     pair_sharing_within,
     papers_by_task,
     pinned_atlas_revision,
@@ -58,6 +59,7 @@ from analyses.protocol_diversity.diversity import (
     read_atlas,
     single_axis_agreement,
     task_summary,
+    taxonomy_choice_agreement,
 )
 from analyses.vocabulary import ATLAS_AXES, AXIS_LABELS
 
@@ -226,24 +228,31 @@ def legend_band() -> Any:
 
 
 def add_task_legend(
-    figure: Any, tasks: list[str], *, dark: bool, top: float | None = None, frame: bool = True, gap_pt: float = 9.0
+    figure: Any,
+    tasks: list[str],
+    *,
+    dark: bool,
+    top: float | None = None,
+    anchor: tuple[float, float] | None = None,
+    loc: str = "upper center",
+    ncol: int = 3,
+    frame: bool = True,
+    gap_pt: float = 9.0,
 ) -> None:
-    """One legend for both census panels, centred under them in the band kept by :func:`legend_band`.
-
-    Plotnine would centre a bottom legend under one panel, where it does not fit, and a legend beside
-    the panels would narrow every panel aligned with them.
-    """
+    """Task legend for census panels: centred under two panels by default, or placed at ``anchor``."""
 
     from matplotlib.lines import Line2D
 
-    if top is None:
-        figure.savefig(io.BytesIO(), dpi=figure.dpi)  # run the Plotnine layout so that the axis titles are placed
-        titles = [t for t in figure.texts if t.get_text() in (SINGLE_CHOICE_TITLE, COMBINED_TITLE)]
-        if len(titles) != 2:
-            raise ValueError("the census axis titles were not found in the figure")
-        top = min(t.get_window_extent().y0 for t in titles) / (figure.get_figheight() * figure.dpi) - gap_pt / (
-            figure.get_figheight() * 72
-        )
+    if anchor is None:
+        if top is None:
+            figure.savefig(io.BytesIO(), dpi=figure.dpi)  # run the Plotnine layout so that the axis titles are placed
+            titles = [t for t in figure.texts if t.get_text() in (SINGLE_CHOICE_TITLE, COMBINED_TITLE)]
+            if not titles:
+                raise ValueError("the census axis titles were not found in the figure")
+            top = min(t.get_window_extent().y0 for t in titles) / (figure.get_figheight() * figure.dpi) - gap_pt / (
+                figure.get_figheight() * 72
+            )
+        anchor = (0.5, top)
     background = colors(dark)["background"]
     handles = [
         Line2D(
@@ -261,9 +270,9 @@ def add_task_legend(
     legend = figure.legend(
         handles,
         tasks,
-        loc="upper center",
-        bbox_to_anchor=(0.5, top),
-        ncol=3,
+        loc=loc,
+        bbox_to_anchor=anchor,
+        ncol=ncol,
         frameon=frame,
         fancybox=False,
         edgecolor=colors(dark)["muted"],
@@ -272,7 +281,7 @@ def add_task_legend(
         prop={"family": font_family(), "size": SMALL_SIZE},
         handlelength=1.6,
         columnspacing=1.4,
-        labelspacing=0.3,
+        labelspacing=0.35,
         borderaxespad=0,
         borderpad=0.6 if frame else 0,
     )
@@ -398,6 +407,8 @@ def write_source_data(atlas_repo: Path, revision: str | None, output: Path) -> N
         "task-summary.csv": summary,
         "consensus-decay.csv": consensus_decay(groups),
         "single-choice-agreement.csv": single_axis_agreement(groups),
+        "taxonomy-choice-agreement.csv": taxonomy_choice_agreement(atlas, groups),
+        "marginal-choice-prevalence.csv": marginal_choice_prevalence(atlas),
         "rank-frequency.csv": rank_frequency(groups),
         "pair-sharing-by-year.csv": pair_sharing_within(
             groups, {p["work_id"]: p["year"] for p in atlas.papers}, "year"

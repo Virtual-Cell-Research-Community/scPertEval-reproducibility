@@ -4,38 +4,46 @@ Composite figures for the Metrics Paper, built only from the exported source
 data of the underlying analyses. Shared style, colours and labels come from
 `analyses/figure_style.py` and `analyses/vocabulary.py`.
 
-## Fig. 2: evaluation practice (`evaluation_practice.py`)
+## Fig. 2: literature census (`evaluation_practice.py`)
 
-Evaluation practice differs across papers, and the differences change model
-rankings.
+Evaluation practice differs widely across the literature.
 
 | Panel | Content | Source data |
 |---|---|---|
-| a | Workflow: literature corpus → taxonomy annotation → census, and → scPertEval implementation → ranking sensitivity | `corpus-summary.csv`, `task-summary.csv`, `winner-shares.csv`, `configs/evaluation/atlas-protocol-scope-audit.csv` |
-| b | Paper pairs that disagree on each evaluation choice alone, and on the full protocol | `single-choice-agreement.csv`, `consensus-decay.csv` |
-| c | Paper pairs that disagree on any of the evaluation choices combined so far (taxonomy order; last row = full protocol) | `consensus-decay.csv` |
-| d | Protocol pairs selecting different winning models, one column per benchmark task (named by its census task, in the column order of e) | `task-protocol-disagreement.csv` |
-| e | Winner-change rate when one evaluation choice changes (cells with < 10 matched contrasts left empty) | `factor-sensitivity.csv` |
+| A | Workflow: literature corpus → taxonomy annotation → within-task census | `corpus-summary.csv`, `task-summary.csv` |
+| B | Schematic comparison of two works reporting multiple evaluation protocols | — |
+| C | Pairs of works within each task that disagree on each evaluation choice or on the full protocol | `taxonomy-choice-agreement.csv` |
+| D | Marginal prevalence across the 1,384 reported protocols (2.5 split into operator & reference) | `marginal-choice-prevalence.csv` |
 
 Regenerate the census source data first (`analyses/protocol_diversity`), then,
 from the repository root:
 
 ```bash
-uv run python -m analyses.manuscript_figures.evaluation_practice \
-  --ranking /path/to/figures/ranking-sensitivity-atlas/source-data
+uv run python -m analyses.manuscript_figures.evaluation_practice
 ```
 
 Writes `figures/evaluation-practice/evaluation-practice-{light,dark}.{png,pdf,svg}`
-and `figure-manifest.json` (the workflow numbers and SHA-256 of every input).
-The light PDF is the manuscript asset.
+and `figure-manifest.json`. The light PDF is the manuscript asset (`fig-evaluation-practice.pdf`).
 
-Panel a is drawn with Matplotlib after the Plotnine layout has run, so that the
-workflow can use the full text width instead of being aligned to the panels
-below. Plotnine gives every row of a composition the same panel height, so panel
-a is not a spacer row: panels b and c reserve a top margin as tall as the
-workflow needs. Each workflow box is as tall as its rows, and its numbers are
-right-aligned in one column. Panels b and c share one task legend, drawn with
-Matplotlib under both panels in a band they keep free at their bottom.
+## Fig. 3: ranking sensitivity (`ranking_sensitivity.py`)
+
+Evaluation choices change which model performs best.
+
+| Panel | Content | Source data |
+|---|---|---|
+| A | Workflow: recurring literature protocols → scPertEval implementation → benchmark tasks & pairs | `corpus-summary.csv`, `winner-shares.csv`, `task-protocol-disagreement.csv`, `configs/evaluation/atlas-protocol-scope-audit.csv` |
+| B | All protocol pairs selecting a different winning model, per benchmark task | `task-protocol-disagreement.csv` |
+| C | Single-choice pairs selecting a different winning model (`3 × 5` matrix aligned with B) | `factor-sensitivity.csv`, `concrete-factor-contrasts.csv` |
+| D | Selected single-choice option pairs across the three tasks | `concrete-factor-contrasts.csv` |
+| E | Two model rank-reversal bump plots | `bump-plot-source.csv` |
+
+```bash
+uv run python -m analyses.manuscript_figures.ranking_sensitivity \
+  --ranking /path/to/figures/ranking-sensitivity-atlas/source-data
+```
+
+Writes `figures/ranking-sensitivity/ranking-sensitivity-{light,dark}.{png,pdf,svg}`
+and `figure-manifest.json`. The light PDF is the manuscript asset (`fig-ranking-sensitivity.pdf`).
 
 ## Supplementary ranking figures (`ranking_supplement.py`)
 

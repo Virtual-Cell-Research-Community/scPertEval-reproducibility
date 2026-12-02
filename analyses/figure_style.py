@@ -20,7 +20,7 @@ from plotnine import element_blank, element_line, element_rect, element_text, th
 from analyses.vocabulary import BENCHMARK_TASKS, CENSUS_TASKS
 
 TEXT_WIDTH_IN = 16.5 / 2.54
-"""MetricHub ``main.tex`` text width (16.5 cm)."""
+"""MetricsPaper ``main.tex`` text width (16.5 cm)."""
 
 BASE_SIZE = 7.0
 TAG_SIZE = 9.0
@@ -45,6 +45,74 @@ TARGET_CONTEXT_LINETYPES = {"Few-shot": "solid", "Zero-shot": "dashed"}
 
 BENCHMARK_TASK_COLORS = {task: TASK_COLORS[CENSUS_TASKS[task]] for task in BENCHMARK_TASKS}
 """Benchmark task id → the colour of the census task it belongs to."""
+
+STAGE_TOKENS_LIGHT = {
+    "representation": {
+        "accent": "#6D4C9E",
+        "accent_text": "#4C3275",
+        "badge_text": "#FFFFFF",
+        "pill_border": "#C9BBE0",
+        "chip_bg": "#F3EFF9",
+    },
+    "metrics": {
+        "accent": "#1F6FA8",
+        "accent_text": "#175582",
+        "badge_text": "#FFFFFF",
+        "pill_border": "#B5D2E8",
+        "chip_bg": "#EDF5FB",
+    },
+    "cross_perturbation": {
+        "accent": "#1B7F6B",
+        "accent_text": "#136050",
+        "badge_text": "#FFFFFF",
+        "pill_border": "#ACD8CE",
+        "chip_bg": "#E9F6F3",
+    },
+    "reporting": {
+        "accent": "#B4691E",
+        "accent_text": "#854B12",
+        "badge_text": "#FFFFFF",
+        "pill_border": "#E2C5A1",
+        "chip_bg": "#F7EFE3",
+    },
+}
+"""Figure 1 taxonomy stage palette (light mode), synchronized with MetricsPaper design tokens."""
+
+STAGE_TOKENS_DARK = {
+    "representation": {
+        "accent": "#A78BD6",
+        "accent_text": "#D5C5F0",
+        "badge_text": "#0E1820",
+        "pill_border": "#4D4173",
+        "chip_bg": "#23233A",
+    },
+    "metrics": {
+        "accent": "#5CAEE0",
+        "accent_text": "#A9D8F5",
+        "badge_text": "#0E1820",
+        "pill_border": "#2E5B7D",
+        "chip_bg": "#1A3246",
+    },
+    "cross_perturbation": {
+        "accent": "#4DC2A8",
+        "accent_text": "#9DE2D2",
+        "badge_text": "#0E1820",
+        "pill_border": "#296157",
+        "chip_bg": "#183430",
+    },
+    "reporting": {
+        "accent": "#E0A455",
+        "accent_text": "#F2CCA0",
+        "badge_text": "#0E1820",
+        "pill_border": "#634C2C",
+        "chip_bg": "#2F271C",
+    },
+}
+"""Figure 1 taxonomy stage palette (dark mode), synchronized with MetricsPaper design tokens."""
+
+
+def stage_tokens(dark: bool = False) -> dict[str, dict[str, str]]:
+    return STAGE_TOKENS_DARK if dark else STAGE_TOKENS_LIGHT
 
 
 def colors(dark: bool = False) -> dict[str, str]:

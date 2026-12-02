@@ -225,14 +225,22 @@ def _winner_share_plot(shares: pd.DataFrame, *, dark: bool, tag: str | None = No
 
 
 def _factor_data(factors: pd.DataFrame) -> pd.DataFrame:
-    displayed = factors[factors["n_matched_contrasts"] >= MIN_FACTOR_CONTRASTS].copy()
-    factor_order = [factor for factor in FACTOR_LABELS if factor in set(displayed["factor"])]
-    complete = pd.MultiIndex.from_product([factor_order, TASK_ORDER], names=["factor", "task"]).to_frame(index=False)
-    rows = complete.merge(displayed, on=["factor", "task"], how="left", validate="one_to_one")
-    rows["factor_label"] = rows["factor"].map(FACTOR_LABELS)
+    cleaned = factors.assign(
+        choice=factors["factor"].map(RANKING_FACTORS),
+        n_matched_contrasts=factors["n_matched_contrasts"].astype(int),
+        n_winner_changes=factors["n_winner_changes"].replace({"True": 1, "False": 0, True: 1, False: 0}).astype(int),
+    )
+    pooled = cleaned.groupby(["choice", "task"], as_index=False)[["n_matched_contrasts", "n_winner_changes"]].sum()
+    pooled["winner_change_rate"] = pooled["n_winner_changes"] / pooled["n_matched_contrasts"]
+    displayed = pooled[pooled["n_matched_contrasts"] >= MIN_FACTOR_CONTRASTS].copy()
+    choices = list(dict.fromkeys(RANKING_FACTORS.values()))
+    choice_order = [ch for ch in choices if ch in set(displayed["choice"])]
+    complete = pd.MultiIndex.from_product([choice_order, TASK_ORDER], names=["choice", "task"]).to_frame(index=False)
+    rows = complete.merge(displayed, on=["choice", "task"], how="left", validate="one_to_one")
+    rows["factor_label"] = rows["choice"].map(axis_label)
     rows["task_label"] = rows["task"].map(TASK_LABELS)
     rows["factor_label"] = pd.Categorical(
-        rows["factor_label"], [FACTOR_LABELS[factor] for factor in factor_order[::-1]], ordered=True
+        rows["factor_label"], [axis_label(ch) for ch in choice_order[::-1]], ordered=True
     )
     rows["task_label"] = rows["task"].map(SHORT_TASK_LABELS)
     rows["task_label"] = pd.Categorical(
