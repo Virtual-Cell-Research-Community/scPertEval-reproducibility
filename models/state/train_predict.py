@@ -632,6 +632,14 @@ def main() -> None:
         return
     run_output_dir = handle.directory
     run_name = run_output_dir.name
+    if args.force and not args.postprocess_existing and run_output_dir.is_dir():
+        for child in run_output_dir.iterdir():
+            if child.name == "resolved-run.json":
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
 
     train_overrides = [
         f"data.kwargs.toml_config_path={toml_path}",
@@ -655,7 +663,7 @@ def main() -> None:
         # real batch structure its True was meant to capture.
         "model=pertsets",
         "use_wandb=false",
-        "overwrite=false",
+        f"overwrite={'true' if args.force else 'false'}",
         f"output_dir={run_output_dir.parent}",
         f"name={run_name}",
     ]
@@ -671,7 +679,7 @@ def main() -> None:
     pred_path = run_output_dir / "eval_best.ckpt" / "adata_pred.h5ad"
     if args.postprocess_existing and not pred_path.is_file():
         raise FileNotFoundError(f"incomplete run has no STATE predictions to post-process: {pred_path}")
-    if not pred_path.is_file():
+    if not args.postprocess_existing and (args.force or not pred_path.is_file()):
         subprocess.run(["state", "tx", "train", *train_overrides], check=True, env=train_env)
 
         # state tx predict deserializes this saved PerturbationDataModule config (a plain dict —
