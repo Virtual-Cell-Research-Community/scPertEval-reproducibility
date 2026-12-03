@@ -676,11 +676,14 @@ def main() -> None:
     train_env = os.environ.copy()
     train_env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PATCH_DIR), train_env.get("PYTHONPATH")]))
     train_env["STATE_EARLY_STOP_PATIENCE"] = str(args.early_stop_patience)
+    state_bin = str(Path(sys.executable).with_name("state"))
+    if not Path(state_bin).is_file():
+        state_bin = "state"
     pred_path = run_output_dir / "eval_best.ckpt" / "adata_pred.h5ad"
     if args.postprocess_existing and not pred_path.is_file():
         raise FileNotFoundError(f"incomplete run has no STATE predictions to post-process: {pred_path}")
     if not args.postprocess_existing and (args.force or not pred_path.is_file()):
-        subprocess.run(["state", "tx", "train", *train_overrides], check=True, env=train_env)
+        subprocess.run([state_bin, "tx", "train", *train_overrides], check=True, env=train_env)
 
         # state tx predict deserializes this saved PerturbationDataModule config (a plain dict —
         # cell_load's own PerturbationDataModule.save_state()/load_state()) rather than
@@ -699,7 +702,7 @@ def main() -> None:
 
         subprocess.run(
             [
-                "state",
+                state_bin,
                 "tx",
                 "predict",
                 "--output-dir",
