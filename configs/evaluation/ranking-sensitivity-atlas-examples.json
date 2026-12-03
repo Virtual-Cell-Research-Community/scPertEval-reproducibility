@@ -16,9 +16,9 @@
       "rationale": "Chemical context-transfer example contrasting pseudobulk Pearson with population MMD on all genes."
     },
     {
-      "comparison_id": "chemical_context_transfer|aggregation|atlas-9d5a81b78415",
+      "comparison_id": "chemical_context_transfer|aggregation|atlas-e54e61617f0d",
       "rationale": "Chemical context-transfer example contrasting mean and median perturbation aggregation."
     }
   ],
-  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes."
+  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes. 2026-12-03: after the sci-Plex 3 24h filter and Atlas 5ebed37/scPertEval be21d38 rerun, top-50 DEG R2 (atlas-9d5a81b78415) no longer reversed winners between mean and median on chemical context transfer; replaced by all-genes pseudobulk MSE (atlas-e54e61617f0d)."
 }
