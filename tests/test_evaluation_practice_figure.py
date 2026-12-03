@@ -212,8 +212,15 @@ def test_census_and_ranking_figures_render_from_source_data(tmp_path: Path):
     try:
         assert len([ax for ax in fig2.axes if ax.get_visible()]) >= 5
         assert len([ax for ax in fig3.axes if ax.get_visible()]) >= 6
-        fig2_texts = [t.get_text() for ax in fig2.axes for t in ax.texts]
+        fig2_texts = [t.get_text() for ax in fig2.axes for t in ax.texts] + [t.get_text() for t in fig2.texts]
+        fig3_texts = [t.get_text() for ax in fig3.axes for t in ax.texts] + [t.get_text() for t in fig3.texts]
         assert "None 40%" in fig2_texts
+        assert "Literature corpus (3 studies)" in fig2_texts
+        assert "Study A" in fig2_texts
+        assert "Study-pair comparison" in fig2_texts
+        assert "Pairs of studies with no\nshared choice or protocol" in fig2_texts
+        assert "in at least 2 studies" in fig3_texts
+        assert not any("work" in t.lower() for t in fig2_texts + fig3_texts)
         assert not any("nan" in t.lower() for t in fig2_texts)
     finally:
         plt.close(fig2)

@@ -304,7 +304,7 @@ def ranking_sensitivity_figure(
             "Literature protocols",
             [
                 (f"{numbers['distinct_protocols']:,}", "distinct protocols"),
-                (f"{numbers['recurring_protocols']}", "in at least 2 works"),
+                (f"{numbers['recurring_protocols']}", "in at least 2 studies"),
             ],
         ),
         (

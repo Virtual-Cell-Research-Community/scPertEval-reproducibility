@@ -3,9 +3,9 @@
 Reads only the exported census source data; nothing is recomputed here:
 
     A  workflow: literature corpus → taxonomy annotation → within-task census (B–D)
-    B  schematic: how two works reporting multiple protocols are compared on each choice and on full protocols
-    C  census: fraction of pairs of works within each task that disagree on each choice or on the full protocol
-    D  prevalence: marginal prevalence of choices across the 1,384 reported protocols (2.5 split into operator & reference)
+    B  schematic: how two studies reporting multiple protocols are compared on each choice and on full protocols
+    C  census: fraction of pairs of studies within each task that disagree on each choice or on the full protocol
+    D  prevalence: marginal prevalence of choices across the reported protocols (3.5 split into operator & reference)
 
 From the repository root:
 
@@ -220,6 +220,16 @@ def draw_section_badge(
     return w
 
 
+def _text_width_pt(fig: Any, ax: Any, text: str, *, fontsize: float, fontweight: str, family: str) -> float:
+    if not text:
+        return 0.0
+    renderer = fig.canvas.get_renderer()
+    artist = ax.text(0.0, 0.0, text, fontsize=fontsize, fontweight=fontweight, family=family)
+    width = artist.get_window_extent(renderer=renderer).width * 72.0 / fig.dpi
+    artist.remove()
+    return float(width)
+
+
 def draw_horizontal_flow(
     fig: Any,
     rect: tuple[float, float, float, float],
@@ -342,10 +352,10 @@ def draw_horizontal_flow(
             top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 0.8
             dot_x = bx + 7.5
             task_x = dot_x + 5.6
-            works_num_r = bx + box_w - 79.0
+            works_num_r = bx + box_w - 71.0
             works_lbl_l = works_num_r + 2.2
-            arr_x = works_lbl_l + 20.5
-            pairs_num_r = arr_x + 25.0
+            arr_x = works_lbl_l + 24.5
+            pairs_num_r = arr_x + 23.6
             pairs_lbl_l = pairs_num_r + 2.2
             fs = SMALL_SIZE - 0.55
             for r_idx, (t_name, w_num, pair_num, dot_col, dot_fill) in enumerate(rows):
@@ -361,16 +371,17 @@ def draw_horizontal_flow(
                 )
                 ax.text(task_x, ry, t_name, ha="left", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
                 ax.text(works_num_r, ry, w_num, ha="right", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
-                ax.text(works_lbl_l, ry, "works", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
+                ax.text(works_lbl_l, ry, "studies", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
                 ax.text(arr_x, ry, "\u2192", ha="center", va="center", fontsize=fs, family=fam, color=c["muted"], zorder=3)
                 ax.text(pairs_num_r, ry, pair_num, ha="right", va="center", fontsize=fs, fontweight="bold", family=fam, color=c["foreground"], zorder=3)
                 ax.text(pairs_lbl_l, ry, "pairs", ha="left", va="center", fontsize=fs, family=fam, color=c["foreground"], zorder=3)
         elif rows and len(rows[0]) == 3 and rows[0][0] == "__LOGO__":
             _, top_pair, logo_path = rows[0]
             num, lbl = top_pair
-            num_w = len(num) * 3.55
-            lbl_w = len(lbl) * 3.15
-            block_w = num_w + 4.0 + lbl_w
+            fs_logo = SMALL_SIZE - 0.15
+            num_w = _text_width_pt(fig, ax, num, fontsize=fs_logo, fontweight="bold", family=fam)
+            lbl_w = _text_width_pt(fig, ax, lbl, fontsize=fs_logo, fontweight="normal", family=fam)
+            block_w = num_w + 3.6 + lbl_w
             split_x = bx + (box_w - block_w) / 2 + num_w
             text_y = title_y - 11.2
             ax.text(
@@ -379,7 +390,7 @@ def draw_horizontal_flow(
                 num,
                 ha="right",
                 va="center",
-                fontsize=SMALL_SIZE - 0.15,
+                fontsize=fs_logo,
                 fontweight="bold",
                 family=fam,
                 color=c["foreground"],
@@ -391,7 +402,7 @@ def draw_horizontal_flow(
                 lbl,
                 ha="left",
                 va="center",
-                fontsize=SMALL_SIZE - 0.15,
+                fontsize=fs_logo,
                 family=fam,
                 color=c["foreground"],
                 zorder=3,
@@ -415,9 +426,22 @@ def draw_horizontal_flow(
         else:
             step = min(13.5, avail_h / max(len(rows), 1))
             top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 1.0
-            num_w = max((len(num) for num, _ in rows), default=0) * 3.55
-            lbl_w = max((max(len(part) for part in lbl.split("\n")) for _, lbl in rows), default=0) * 3.15
-            block_w = num_w + 4.5 + lbl_w
+            fs_row = SMALL_SIZE - 0.15
+            num_w = max(
+                (_text_width_pt(fig, ax, num, fontsize=fs_row, fontweight="bold", family=fam) for num, _ in rows),
+                default=0.0,
+            )
+            lbl_w = max(
+                (
+                    max(
+                        _text_width_pt(fig, ax, part, fontsize=fs_row, fontweight="normal", family=fam)
+                        for part in lbl.split("\n")
+                    )
+                    for _, lbl in rows
+                ),
+                default=0.0,
+            )
+            block_w = num_w + 4.0 + lbl_w
             split_x = bx + (box_w - block_w) / 2 + num_w
             for r_idx, (num, lbl) in enumerate(rows):
                 ry = top_row_y - r_idx * step
@@ -427,7 +451,7 @@ def draw_horizontal_flow(
                     num,
                     ha="right",
                     va="center",
-                    fontsize=SMALL_SIZE - 0.15,
+                    fontsize=fs_row,
                     fontweight="bold",
                     family=fam,
                     color=c["foreground"],
@@ -439,7 +463,7 @@ def draw_horizontal_flow(
                     lbl,
                     ha="left",
                     va="center",
-                    fontsize=SMALL_SIZE - 0.15,
+                    fontsize=fs_row,
                     linespacing=1.12,
                     family=fam,
                     color=c["foreground"],
@@ -556,7 +580,7 @@ def evaluation_practice_figure(
 
     boxes_a = [
         (
-            f"Literature corpus ({numbers['works']} works)",
+            f"Literature corpus ({numbers['works']} studies)",
             [
                 (f"{numbers['model_papers']}", "model papers"),
                 (f"{numbers['benchmarks']}", "benchmark papers"),
@@ -568,11 +592,11 @@ def evaluation_practice_figure(
             [
                 (f"{numbers['protocol_records']:,}", "reported protocols"),
                 (f"{numbers['distinct_protocols']:,}", "distinct protocols"),
-                ("1\u201315+", "protocols per work"),
+                ("1\u201315+", "protocols per study"),
             ],
         ),
         (
-            f"Within-task comparison ({numbers['census_tasks']} tasks, \u2265{MIN_TASK_PAPERS} works; B\u2013D)",
+            f"Within-task comparison ({numbers['census_tasks']} tasks, \u2265{MIN_TASK_PAPERS} studies; B\u2013D)",
             task_rows_a,
         ),
     ]
@@ -580,13 +604,13 @@ def evaluation_practice_figure(
         fig,
         (0.0, wf_bottom, 1.0, wf_pt / height_pt),
         boxes_a,
-        box_weights=[0.76, 0.78, 1.46],
+        box_weights=[0.81, 0.76, 1.43],
         dark=dark,
         tag="A",
         tag_x=tag_x,
     )
 
-    # 2. Panel B: Two-work multi-protocol schematic
+    # 2. Panel B: Two-study multi-protocol schematic
     schem_pt = 124.0
     schem_top = wf_bottom - 7.5 / height_pt
     schem_bottom = schem_top - schem_pt / height_pt
@@ -686,7 +710,7 @@ def evaluation_practice_figure(
     ax_b.plot([stub_x, full_x + full_w], [rule_y, rule_y], color=c["grid"], linewidth=0.7, zorder=1)
 
     bracket_x = stub_x + stub_w - 4.0
-    for work_label, y_top, y_bot in (("Work A", wa_p1_y, wa_dots_y), ("Work B", wb_p1_y, wb_dots_y)):
+    for work_label, y_top, y_bot in (("Study A", wa_p1_y, wa_dots_y), ("Study B", wb_p1_y, wb_dots_y)):
         ymid = 0.5 * (y_top + y_bot) + 1.5
         ax_b.text(bracket_x - 3.2, ymid, work_label, ha="right", va="center", fontsize=BASE_SIZE - 0.4, fontweight="bold", family=fam, color=c["foreground"])
         bx0, bx1 = bracket_x, bracket_x + 2.6
@@ -774,7 +798,7 @@ def evaluation_practice_figure(
             draw_vertical_dots(ax_b, cx + cw / 2, yd, color=c["muted"])
         draw_vertical_dots(ax_b, full_x + full_w / 2, yd, color=c["muted"])
 
-    ax_b.text(stub_x + stub_w - 1.5, verdict_y, "Work pair", ha="right", va="center", fontsize=SMALL_SIZE - 0.3, fontweight="bold", family=fam, color=c["foreground"])
+    ax_b.text(stub_x + stub_w - 1.5, verdict_y, "Study pair", ha="right", va="center", fontsize=SMALL_SIZE - 0.3, fontweight="bold", family=fam, color=c["foreground"])
     for vx, vw, agree in [
         (col_bounds[0][3], col_bounds[0][4], True),
         (col_bounds[1][3], col_bounds[1][4], True),
@@ -792,13 +816,13 @@ def evaluation_practice_figure(
     ax_b.add_patch(Rectangle((leg_x, leg_y), leg_w, leg_h, facecolor=card_bg, edgecolor=c["muted"], linewidth=0.6, zorder=2))
 
     lx = leg_x + 5.5
-    ax_b.text(lx, leg_y + leg_h - 8.5, "Work-pair comparison", ha="left", va="center", fontsize=SMALL_SIZE, fontweight="bold", family=fam, color=c["foreground"])
+    ax_b.text(lx, leg_y + leg_h - 8.5, "Study-pair comparison", ha="left", va="center", fontsize=SMALL_SIZE, fontweight="bold", family=fam, color=c["foreground"])
 
     y_i1 = leg_y + leg_h - 21.5
     ax_b.add_patch(
         FancyBboxPatch((lx, y_i1 - 4.3), 15.5, 8.6, boxstyle="round,pad=0,rounding_size=1.8", facecolor=stages["representation"]["chip_bg"], edgecolor=stages["representation"]["accent"], linewidth=0.8, zorder=3)
     )
-    ax_b.text(lx + 19.5, y_i1, "Choice used in both works", ha="left", va="center", fontsize=SMALL_SIZE - 0.45, family=fam, color=c["foreground"])
+    ax_b.text(lx + 19.5, y_i1, "Choice used in both studies", ha="left", va="center", fontsize=SMALL_SIZE - 0.45, family=fam, color=c["foreground"])
 
     y_i2 = leg_y + leg_h - 38.0
     agree_bg = "#1E2530" if dark else "#F3F5F8"
@@ -816,7 +840,7 @@ def evaluation_practice_figure(
 
     y_i4 = leg_y + 8.0
     draw_vertical_dots(ax_b, lx + 7.75, y_i4, color=c["muted"])
-    ax_b.text(lx + 19.5, y_i4, "Further protocols in work", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, family=fam, color=c["foreground"])
+    ax_b.text(lx + 19.5, y_i4, "Further protocols in study", ha="left", va="center", fontsize=SMALL_SIZE - 0.5, family=fam, color=c["foreground"])
 
     # 3. Bottom Row: Panel C (Survey comparison) + Panel D (Disentangled marginal prevalence)
     cd_top = schem_bottom - 9.0 / height_pt
@@ -1084,7 +1108,7 @@ def evaluation_practice_figure(
     fig.text(
         x0_c_plot + c_width / 2,
         c_title_y,
-        "Pairs of works with no\nshared choice or protocol",
+        "Pairs of studies with no\nshared choice or protocol",
         ha="center",
         va="top",
         fontsize=BASE_SIZE - 0.25,

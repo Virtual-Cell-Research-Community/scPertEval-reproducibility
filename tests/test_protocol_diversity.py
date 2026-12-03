@@ -184,5 +184,6 @@ def test_census_table_reports_pairs_sharing_no_protocol():
     )
     latex = to_latex(table)
 
+    assert r"Single-study\\protocols" in latex
     assert r"Pairs sharing\\no protocol" in latex
-    assert r"All works, all tasks & 10 & 20 & 50\% & 30\% & 75\% \\" in latex
+    assert r"All studies, all tasks & 10 & 20 & 50\% & 30\% & 75\% \\" in latex

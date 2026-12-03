@@ -97,8 +97,8 @@ def task_scales(tasks: list[str]) -> list:
 
 FULL_PROTOCOL = "full_protocol"
 """Row key for protocols compared on every evaluation choice (the last cumulative level)."""
-SINGLE_CHOICE_TITLE = "Pairs of works that disagree\non this choice alone"
-COMBINED_TITLE = "Pairs of works that disagree on\nany of the choices combined so far"
+SINGLE_CHOICE_TITLE = "Pairs of studies that disagree\non this choice alone"
+COMBINED_TITLE = "Pairs of studies that disagree on\nany of the choices combined so far"
 LEGEND_BAND_PT = 42.0
 """Height reserved below the census panels for the shared task legend."""
 FULL_PROTOCOL_GAP = 0.4
@@ -291,7 +291,7 @@ def add_task_legend(
 
 
 def rank_panel(ranks: pd.DataFrame, *, dark: bool = False, tag: str | None = None) -> Any:
-    """Share of a task's papers using each protocol, by protocol rank (supplementary)."""
+    """Share of a task's studies using each protocol, by protocol rank (supplementary)."""
 
     frame = with_task_columns(ranks)
     tasks = list(frame["task"].cat.categories)
@@ -301,7 +301,7 @@ def rank_panel(ranks: pd.DataFrame, *, dark: bool = False, tag: str | None = Non
         + task_scales(tasks)
         + scale_x_log10(breaks=[1, 3, 10, 30, 100, 300])
         + scale_y_continuous(labels=percent, limits=(0, None))
-        + labs(x="Protocol rank within task (log scale)", y="Papers using protocol", tag=tag)
+        + labs(x="Protocol rank within task (log scale)", y="Studies using protocol", tag=tag)
         + paper_theme(dark)
         + theme(legend_position="right", legend_key_size=7, legend_title=element_blank())
     )
@@ -349,14 +349,14 @@ def to_latex(table: pd.DataFrame) -> str:
         r"\begin{tabular}{lrrrrr}",
         r"\toprule",
         (
-            r"Task and dataset & Works & Protocols & \makecell{Single-work\\protocols} & "
+            r"Task and dataset & Studies & Protocols & \makecell{Single-study\\protocols} & "
             r"\makecell{Most common\\protocol} & \makecell{Pairs sharing\\no protocol} \\"
         ),
         r"\midrule",
     ]
     for row in table.itertuples():
         if row.task == ALL_TASKS:
-            lines.append(f"All works, all tasks & {cells(row)}")
+            lines.append(f"All studies, all tasks & {cells(row)}")
             continue
         if row.dataset == "All":
             lines += [r"\addlinespace", rf"\multicolumn{{6}}{{l}}{{\textit{{{row.task}}}}} \\"]
