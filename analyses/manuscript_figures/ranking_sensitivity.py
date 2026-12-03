@@ -514,11 +514,11 @@ def ranking_sensitivity_figure(
     )
 
     c_cols = [
-        ([("3.2", "representation")], "Feature\nselection &\nweighting", ["feature_panel", "target_policy", "weighting"]),
-        ([("3.3", "representation"), ("3.4", "representation"), ("4", "metrics")], "Embedding +\npopulation\nsummarization\n+ metric", ["evaluation_family"]),
-        ([("3.5", "representation")], "Perturbation\neffect isolation", ["centering"]),
-        ([("4", "metrics")], "Metric", ["score_function"]),
-        ([("6.2", "reporting")], "Aggregation", ["aggregation"]),
+        ([("2.2", "representation")], "Feature\nselection &\nweighting", ["feature_panel", "target_policy", "weighting"]),
+        ([("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Embedding +\npopulation\nsummarization\n+ metric", ["evaluation_family"]),
+        ([("2.5", "representation")], "Perturbation\neffect isolation", ["centering"]),
+        ([("3", "metrics")], "Metric", ["score_function"]),
+        ([("5.2", "reporting")], "Aggregation", ["aggregation"]),
     ]
 
     ax_c = fig.add_axes((x0_c, bc_panel_bottom, heat_w, bc_panel_h))
@@ -628,13 +628,13 @@ def ranking_sensitivity_figure(
 
     # Each row: (raw_name, badges, display_label, y_coord, is_coupled)
     selected_switches = [
-        ("All genes \u2194 2,000 HVGs", [("3.2", "representation")], "All genes \u2194 2,000 HVGs", 6.45, False),
-        ("All genes \u2194 Top-50 DEGs", [("3.2", "representation")], "All genes \u2194 Top-50 DEGs", 5.45, False),
-        ("Control-centered \u2194 Uncentered", [("3.5", "representation")], "Uncentered \u2194 Control-centered", 4.45, False),
-        ("Pearson \u2194 MSE", [("4", "metrics")], "Pearson \u2194 MSE", 3.45, False),
-        ("Mean \u2194 Median", [("6.2", "reporting")], "Mean \u2194 Median", 2.45, False),
-        ("Pseudobulk \u2194 Single-cell", [("3.3", "representation"), ("3.4", "representation"), ("4", "metrics")], "Pseudobulk \u2194 Single-cell", 0.78, True),
-        ("DE statistics \u2194 Pseudobulk", [("3.4", "representation"), ("4", "metrics")], "Pseudobulk \u2194 DE statistics", -0.22, True),
+        ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes \u2194 2,000 HVGs", 6.45, False),
+        ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes \u2194 Top-50 DEGs", 5.45, False),
+        ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered \u2194 Control-centered", 4.45, False),
+        ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson \u2194 MSE", 3.45, False),
+        ("Mean \u2194 Median", [("5.2", "reporting")], "Mean \u2194 Median", 2.45, False),
+        ("Pseudobulk \u2194 Single-cell", [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 Single-cell", 0.78, True),
+        ("DE statistics \u2194 Pseudobulk", [("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 DE statistics", -0.22, True),
     ]
     d_y_min, d_y_max = -0.72, 7.10
     d_div_y = 1.72
@@ -775,7 +775,7 @@ def ranking_sensitivity_figure(
             ex1,
             title="Genetic single, Few-shot",
             context_sub="Pseudobulk R\u00b2, uncentered",
-            badges=[("3.2", "representation")],
+            badges=[("2.2", "representation")],
             label_a="All genes",
             label_b="Top-50 DEGs",
             win_colors=("#EC7A98", "#5CAEE0") if dark else ("#B83B5E", "#1F6FA8"),
@@ -789,7 +789,7 @@ def ranking_sensitivity_figure(
             ex3,
             title="Chemical single, Zero-shot",
             context_sub="All genes, uncentered",
-            badges=[("3.4", "representation"), ("4", "metrics")],
+            badges=[("2.4", "representation"), ("3", "metrics")],
             label_a="Single-cell\n(MMD)",
             label_b="Pseudobulk\n(Pearson)",
             win_colors=("#CBD5E1", "#A78BD6") if dark else ("#475569", "#6D4C9E"),

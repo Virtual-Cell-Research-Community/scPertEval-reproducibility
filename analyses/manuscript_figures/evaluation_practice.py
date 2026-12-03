@@ -5,7 +5,7 @@ Reads only the exported census source data; nothing is recomputed here:
     A  workflow: literature corpus → taxonomy annotation → within-task census (B–D)
     B  schematic: how two studies reporting multiple protocols are compared on each choice and on full protocols
     C  census: fraction of pairs of studies within each task that disagree on each choice or on the full protocol
-    D  prevalence: marginal prevalence of choices across the reported protocols (3.5 split into operator & reference)
+    D  prevalence: marginal prevalence of choices across the reported protocols (2.5 split into operator & reference)
 
 From the repository root:
 
@@ -642,11 +642,11 @@ def evaluation_practice_figure(
     stub_x = 2.0
     stub_w = 36.0
     cols_spec = [
-        ("3.2", "Feature selection\n& weighting", "representation", 58.0),
-        ("3.3", "Embedding &\nenrichment", "representation", 43.0),
-        ("3.4", "Population\nsummarization", "representation", 43.5),
-        ("3.5", "Perturbation\neffect isolation", "representation", 47.5),
-        ("4", "Metric", "metrics", 41.5),
+        ("2.2", "Feature selection\n& weighting", "representation", 58.0),
+        ("2.3", "Embedding &\nenrichment", "representation", 43.0),
+        ("2.4", "Population\nsummarization", "representation", 43.5),
+        ("2.5", "Perturbation\neffect isolation", "representation", 47.5),
+        ("3", "Metric", "metrics", 41.5),
     ]
     col_gap = 2.6
     cur_x = stub_x + stub_w + 2.0
@@ -868,11 +868,11 @@ def evaluation_practice_figure(
     y_min_c, y_max_c = -0.55, 6.75
 
     c_rows = [
-        ("fsw", "3.2", "representation", "Feature selection & weighting"),
-        ("emb", "3.3", "representation", "Embedding & enrichment"),
-        ("pop", "3.4", "representation", "Population summarization"),
-        ("eff", "3.5", "representation", "Perturbation effect isolation"),
-        ("met", "4", "metrics", "Metric"),
+        ("fsw", "2.2", "representation", "Feature selection & weighting"),
+        ("emb", "2.3", "representation", "Embedding & enrichment"),
+        ("pop", "2.4", "representation", "Population summarization"),
+        ("eff", "2.5", "representation", "Perturbation effect isolation"),
+        ("met", "3", "metrics", "Metric"),
         ("full", "", "", "All choices (full protocol)"),
     ]
 

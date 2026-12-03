@@ -334,23 +334,43 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
     strategy_changed = spec_a.strategy != spec_b.strategy
     score_changed = spec_a.score_function != spec_b.score_function
     if changed:
-        if len(changed) != 1 or any(metric_changes.values()):
+        populations = {str(first["population"]), str(second["population"])}
+        if changed == ["centering"] and metric_changes["population"] and "DE" in populations and len(populations) == 2:
+            if spec_a.is_retrieval or spec_b.is_retrieval:
+                return None
+            de_row = first if str(first["population"]) == "DE" else second
+            other_row = second if str(first["population"]) == "DE" else first
+            same_reference = (
+                str(de_row["reference_population"]) == str(other_row["reference_population"])
+                and str(de_row["reference_population"]) not in {"", "none"}
+            )
+            matched_contrast = (
+                str(de_row["centering"]) == "uncentered" and str(other_row["centering"]) == "control-centered"
+            )
+            confounded_deg_classifier = (
+                str(de_row["metric_family"]) in CLASSIFIER_METRICS and str(de_row["feature_set"]) == "DEG"
+            )
+            if not (same_reference and matched_contrast) or metric_changes["space"] or confounded_deg_classifier:
+                return None
+            factor = "evaluation_family"
+        elif len(changed) != 1 or any(metric_changes.values()):
             return None
-        factor = changed[0]
-        if factor == "feature_panel":
-            if (
-                str(first["feature_set"]) == "DEG"
-                and str(second["feature_set"]) == "DEG"
-                and str(first["feature_ranking_basis"]) != str(second["feature_ranking_basis"])
-                and str(first["canonical_feature_k"]) != str(second["canonical_feature_k"])
-            ):
-                return None
-            if (
-                str(first["population"]) == "DE"
-                and str(first["metric_family"]) in CLASSIFIER_METRICS
-                and {str(first["feature_set"]), str(second["feature_set"])} in ({"DEG", "HVG"}, {"DEG", "HEG"})
-            ):
-                return None
+        else:
+            factor = changed[0]
+            if factor == "feature_panel":
+                if (
+                    str(first["feature_set"]) == "DEG"
+                    and str(second["feature_set"]) == "DEG"
+                    and str(first["feature_ranking_basis"]) != str(second["feature_ranking_basis"])
+                    and str(first["canonical_feature_k"]) != str(second["canonical_feature_k"])
+                ):
+                    return None
+                if (
+                    str(first["population"]) == "DE"
+                    and str(first["metric_family"]) in CLASSIFIER_METRICS
+                    and {str(first["feature_set"]), str(second["feature_set"])} in ({"DEG", "HVG"}, {"DEG", "HEG"})
+                ):
+                    return None
     elif strategy_changed:
         if metric_changes["population"] or metric_changes["space"] or score_changed:
             return None

@@ -72,6 +72,31 @@ def test_factor_pair_separates_evaluation_family_score_and_space() -> None:
     assert factor_for_pair(family(), family(space="PCA", metric_family="mmd-rbf")) is None
     assert factor_for_pair(family(), family(metric_family="r2", feature_set="HVG")) is None
 
+    # Control-centered PBULK vs control-referenced DE isolates against the same control reference.
+    pbulk_ctrl = family(population="PBULK", centering="control-centered", reference_population="control")
+    de_ctrl = family(population="DE", centering="uncentered", reference_population="control", metric_family="spearman")
+    assert factor_for_pair(pbulk_ctrl, de_ctrl) == ("evaluation_family", "PBULK", "DE")
+    # Unreferenced PBULK vs control-referenced DE confounds reference isolation and is excluded.
+    pbulk_unref = family(population="PBULK", centering="uncentered", reference_population="none")
+    assert factor_for_pair(pbulk_unref, de_ctrl) is None
+    # DE classifier on DEG (positive-class label on All) vs PBULK restricted to DEG is excluded.
+    pbulk_deg = family(
+        population="PBULK",
+        centering="control-centered",
+        reference_population="control",
+        feature_set="DEG",
+        canonical_feature_k="100",
+    )
+    de_auprc_deg = family(
+        population="DE",
+        centering="uncentered",
+        reference_population="control",
+        feature_set="DEG",
+        canonical_feature_k="100",
+        metric_family="auprc",
+    )
+    assert factor_for_pair(pbulk_deg, de_auprc_deg) is None
+
 
 def test_select_bump_examples_covers_tasks_then_adds_a_factor() -> None:
     rows = []
