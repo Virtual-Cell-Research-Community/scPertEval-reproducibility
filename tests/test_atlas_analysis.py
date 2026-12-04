@@ -79,6 +79,24 @@ def test_factor_pair_separates_evaluation_family_score_and_space() -> None:
     # Unreferenced PBULK vs control-referenced DE confounds reference isolation and is excluded.
     pbulk_unref = family(population="PBULK", centering="uncentered", reference_population="none")
     assert factor_for_pair(pbulk_unref, de_ctrl) is None
+    # Translation-invariant PBULK metrics (MSE, MAE, L1/L2 retrieval) canonicalized to uncentered
+    # still match control-centered metrics and control-referenced DE on the same panel.
+    pbulk_mse = family(
+        population="PBULK", centering="uncentered", reference_population="none", metric_family="squared-error"
+    )
+    assert factor_for_pair(pbulk_ctrl, pbulk_mse) == ("score_function", "pearson", "squared-error")
+    assert factor_for_pair(pbulk_mse, de_ctrl) == ("evaluation_family", "PBULK", "DE")
+    assert factor_for_pair(pbulk_ctrl, family(metric_family="squared-error", feature_set="HVG")) is None
+    ret_cos_ctrl = family(
+        centering="control-centered", reference_population="control", metric_family="transposed-retrieval-rank-cosine"
+    )
+    ret_mse = family(centering="uncentered", reference_population="none", metric_family="transposed-retrieval-rank-MSE")
+    assert factor_for_pair(ret_cos_ctrl, ret_mse) == (
+        "score_function",
+        "transposed-retrieval-rank-cosine",
+        "transposed-retrieval-rank-MSE",
+    )
+    assert factor_for_pair(ret_mse, de_ctrl) is None
     # DE classifier on DEG (positive-class label on All) vs PBULK restricted to DEG is excluded.
     pbulk_deg = family(
         population="PBULK",

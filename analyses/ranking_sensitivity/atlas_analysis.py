@@ -20,7 +20,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .cross_perturbation import decompose
+from .atlas_protocol_audit import TRANSLATION_INVARIANT_DISTANCES
+from .cross_perturbation import CrossPerturbation, decompose
 
 DETAIL_COLUMNS = {
     "task",
@@ -314,6 +315,16 @@ def _factor_level(row: pd.Series, factor: str) -> str:
     return values[0] if not details else f"{values[0]} · {'/'.join(details)}"
 
 
+def _is_translation_invariant_pbulk(row: pd.Series, spec: CrossPerturbation) -> bool:
+    """Whether a canonicalized PBULK row is invariant to subtracting a shared control centroid."""
+    return (
+        str(row["population"]) == "PBULK"
+        and str(row["centering"]) == "uncentered"
+        and str(row["reference_population"]) == "none"
+        and spec.score_function in TRANSLATION_INVARIANT_DISTANCES
+    )
+
+
 def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str] | None:
     """Classify an interpretable matched evaluation contrast.
 
@@ -322,6 +333,9 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
     A cross-perturbation contrast changes only the strategy (direct comparison, or retrieval with
     predictions or observations as queries) while keeping the distance and every other choice; it is
     never combined with another change, and evaluation-family contrasts compare direct protocols only.
+    Translation-invariant pseudobulk metrics (MSE, MAE, and L1/L2 retrieval) are canonicalized to
+    ``uncentered`` for deduplication, so they also match ``control-centered`` or control-referenced
+    DE protocols when centering is the only non-metric difference.
     """
 
     changed = []
@@ -333,6 +347,19 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
     spec_b = decompose(str(second["metric_family"]))
     strategy_changed = spec_a.strategy != spec_b.strategy
     score_changed = spec_a.score_function != spec_b.score_function
+    if changed == ["centering"] and (
+        (
+            _is_translation_invariant_pbulk(first, spec_a)
+            and str(second["centering"]) == "control-centered"
+            and str(second["reference_population"]) == "control"
+        )
+        or (
+            _is_translation_invariant_pbulk(second, spec_b)
+            and str(first["centering"]) == "control-centered"
+            and str(first["reference_population"]) == "control"
+        )
+    ):
+        changed = []
     if changed:
         populations = {str(first["population"]), str(second["population"])}
         if changed == ["centering"] and metric_changes["population"] and "DE" in populations and len(populations) == 2:
@@ -340,12 +367,13 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
                 return None
             de_row = first if str(first["population"]) == "DE" else second
             other_row = second if str(first["population"]) == "DE" else first
+            other_spec = spec_b if str(first["population"]) == "DE" else spec_a
+            ti_pbulk = _is_translation_invariant_pbulk(other_row, other_spec)
             same_reference = (
-                str(de_row["reference_population"]) == str(other_row["reference_population"])
-                and str(de_row["reference_population"]) not in {"", "none"}
-            )
-            matched_contrast = (
-                str(de_row["centering"]) == "uncentered" and str(other_row["centering"]) == "control-centered"
+                str(de_row["reference_population"]) == str(other_row["reference_population"]) or ti_pbulk
+            ) and str(de_row["reference_population"]) not in {"", "none"}
+            matched_contrast = str(de_row["centering"]) == "uncentered" and (
+                str(other_row["centering"]) == "control-centered" or ti_pbulk
             )
             confounded_deg_classifier = (
                 str(de_row["metric_family"]) in CLASSIFIER_METRICS and str(de_row["feature_set"]) == "DEG"
