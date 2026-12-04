@@ -91,7 +91,7 @@ def no_change_baseline(adata: ad.AnnData, fold: dict, control_label: str = "cont
     least 30 cells, so re-filtering here would be a no-op.
     """
     pert, _, test_genes = _fold_genes(adata, fold)
-    control_mean = np.asarray(adata.X[pert == control_label].mean(axis=0)).ravel()
+    control_mean = _mean_f64(adata.X[pert == control_label])
     pred = ad.AnnData(
         X=np.tile(control_mean, (len(test_genes), 1)).astype(np.float32), obs={"perturbation": test_genes}
     )
@@ -283,7 +283,7 @@ def interpolated_baseline(
                 f"perturbation this fold expects a row for"
             )
         second_half = halves[g][1]
-        tech = np.asarray(adata.X[second_half].mean(axis=0)).ravel()
+        tech = _mean_f64(adata.X[second_half])
         mt, vt, nt = _moments(adata.X[second_half])
         alpha = np.nan_to_num(1.0 - _welch_pvalue_adj(mt, vt, nt, mr, vr, nr), nan=0.0)
         rows.append(alpha * tech + (1.0 - alpha) * mu_all)

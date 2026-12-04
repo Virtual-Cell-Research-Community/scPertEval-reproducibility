@@ -110,6 +110,9 @@ def retrieval_rank(
         raise ValueError(f"ground truth {G.shape} and prediction {P.shape} centroids differ in shape")
     if not (np.isfinite(G).all() and np.isfinite(P).all()):
         raise ValueError("retrieval rank received non-finite centroids")
+    if distance == "cosine" and G.size > 0:
+        sub_ulp = (np.max(np.abs(P), axis=1) <= 1e-5) & ~(P == G).all(axis=1)
+        P = np.where(sub_ulp[:, None], 0.0, P)
     n = G.shape[0]
     undefined: list[str | None] = [None] * n
     zero_prediction = np.zeros(n, dtype=bool)

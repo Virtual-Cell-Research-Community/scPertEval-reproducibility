@@ -144,7 +144,7 @@ def predict_context_baselines(
     control_indices = np.flatnonzero(test_control_mask)
     if not len(control_indices):
         raise ValueError(f"held-out context {test_context!r} has no controls")
-    test_control = _mean(data.X[test_control_mask])
+    test_control = _mean_f64(data.X[test_control_mask])
     linear_point_predictions = _context_linear_prediction(
         data,
         train_contexts=train_contexts,
