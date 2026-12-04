@@ -18,7 +18,7 @@ import io
 import itertools
 import json
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -186,7 +186,8 @@ def all_papers(atlas: AtlasInputs) -> dict[str, set[str]]:
 def corpus_summary(atlas: AtlasInputs) -> pd.DataFrame:
     """Size of the annotated corpus: works with protocol records by publication role, records and protocols."""
 
-    works = {row["work_id"] for row in atlas.protocols}
+    per_work = Counter(row["work_id"] for row in atlas.protocols)
+    works = set(per_work)
     roles = defaultdict(int)
     for paper in atlas.papers:
         if paper["work_id"] in works:
@@ -197,6 +198,8 @@ def corpus_summary(atlas: AtlasInputs) -> pd.DataFrame:
         ("protocol_records", len(atlas.protocols)),
         ("protocol_context_records", len(atlas.contexts)),
         ("distinct_protocols", len({row["matrix_column"] for row in atlas.protocols})),
+        ("min_protocols_per_work", min(per_work.values(), default=0)),
+        ("max_protocols_per_work", max(per_work.values(), default=0)),
     ]
     return pd.DataFrame(records, columns=["quantity", "value"])
 

@@ -66,6 +66,8 @@ def workflow_numbers(census: Path, ranking: Path | None = None, scope_audit: Pat
         "competitions": int(corpus.get("works_competition", 0)),
         "protocol_records": int(corpus["protocol_records"]),
         "distinct_protocols": int(corpus["distinct_protocols"]),
+        "min_protocols_per_study": int(corpus.get("min_protocols_per_work", 1)),
+        "max_protocols_per_study": int(corpus.get("max_protocols_per_work", 66)),
         "census_tasks": len(shown),
         "min_works": int(min(paper_counts)),
         "max_works": int(max(paper_counts)),
@@ -592,7 +594,7 @@ def evaluation_practice_figure(
             [
                 (f"{numbers['protocol_records']:,}", "reported protocols"),
                 (f"{numbers['distinct_protocols']:,}", "distinct protocols"),
-                ("1\u201315+", "protocols per study"),
+                (f"{numbers['min_protocols_per_study']}\u2013{numbers['max_protocols_per_study']}", "protocols per study"),
             ],
         ),
         (
