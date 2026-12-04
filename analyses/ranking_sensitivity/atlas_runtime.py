@@ -13,7 +13,7 @@ from scperteval.blocks import spaces
 from scperteval.blocks.de import effect_values, mejia_weights
 from scperteval.blocks.spaces import FeatureSpace, SubsetSpace, resolve_space
 from scperteval.protocols import metrics
-from scperteval.types import MetricOutcome, Protocol
+from scperteval.types import MetricOutcome, PerturbationDEResult, Protocol
 
 from .atlas_protocol_audit import RETRIEVAL_GROUPS
 from .cross_perturbation import decompose
@@ -244,12 +244,42 @@ TARGET_POLICIES = {
 }
 
 _DE_RANKINGS = ("absolute_effect", "significance")
+_FLOAT32_DE_NOISE_ATOL = 1e-5
+_NULL_DE_MIN_PADJ = 0.99
 
 
 def _de_scale(fn):
     """Attach scPertEval ``('de', 'perturbation', 'higher', 1.0)`` metadata to a DE wrapper."""
     fn._scperteval_metric = ("de", "perturbation", "higher", 1.0)
     return fn
+
+
+def _canonicalize_null_de(result, *, gt=None):
+    """Collapse sub-float32-quantization DE residue to exact zero when no DE evidence exists.
+
+    Serializing lifted zero-shift populations (such as ``no-change``) in IEEE-754 ``float32``
+    leaves rounding residue ``|mt - mr| ~ 1e-7 * mr`` proportional to basal expression with
+    ``pvalue_adj >= 0.99999`` across all genes. Canonicalizing such evidence-free results to exact
+    zero prevents ``float32`` ULP scaling from ranking genes by basal expression while leaving
+    self-evaluation (``result is gt``) and every substantive model shift untouched.
+    """
+    if result is gt or not hasattr(result, "statistic") or not hasattr(result, "pvalue_adj"):
+        return result
+    padj = np.asarray(result.pvalue_adj, dtype=np.float64)
+    if padj.size == 0 or not np.all(padj >= _NULL_DE_MIN_PADJ):
+        return result
+    eff = effect_values(result)
+    if not np.all(np.isfinite(eff)) or float(np.max(np.abs(eff))) > _FLOAT32_DE_NOISE_ATOL:
+        return result
+    zeros = np.zeros_like(eff, dtype=np.float64)
+    ones = np.ones_like(padj, dtype=np.float64)
+    return PerturbationDEResult(
+        statistic=zeros,
+        pvalue=ones,
+        pvalue_adj=ones,
+        effect_size=zeros,
+        extra=getattr(result, "extra", {}),
+    )
 
 
 def _de_ranking_scores(result, rank_by: str = "significance") -> np.ndarray:
@@ -346,6 +376,7 @@ def de_overlap(gt, prediction, ctx, k: int = 50, *, rank_by: str = "significance
     """Order-invariant top-``k`` DE overlap guarding zero/constant predictions and boundary ties."""
     if k <= 0:
         raise ValueError("k must be positive")
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -367,6 +398,7 @@ def de_overlap_at_truth_size(
     gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
 ):
     """Order-invariant overlap between truth positive DEGs and top-``N`` predicted DEGs."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -385,6 +417,7 @@ def de_recall(
     gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
 ):
     """Order-invariant recall of predicted positive DEGs against ground-truth positive DEGs."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -400,6 +433,7 @@ def de_precision(
     gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
 ):
     """Order-invariant precision of predicted positive DEGs against ground-truth positive DEGs."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -417,6 +451,7 @@ def de_precision(
 @_de_scale
 def de_f1(gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"):
     """Order-invariant binary F1 score of predicted positive DEGs against ground-truth positive DEGs."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -432,6 +467,7 @@ def de_jaccard(
     gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
 ):
     """Order-invariant Jaccard similarity between ground-truth and predicted positive DEG sets."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -468,6 +504,7 @@ def _de_signed_macro_f1(
     rank_by: str = "significance",
 ):
     """Three-class signed DEG Macro-F1 across {-1 (down), 0 (non-DEG), +1 (up)}."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
     invalid = metrics._de_check_finite(gt, prediction)
     if invalid is not None:
         return invalid
@@ -496,21 +533,78 @@ def _de_signed_macro_f1(
     return float(np.mean(f1_values))
 
 
+@_de_scale
+def de_auprc(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order- and float32-noise-guarded DE AUPRC."""
+    return metrics.de_auprc(gt, _canonicalize_null_de(prediction, gt=gt), ctx, padj=padj, top_k=top_k, rank_by=rank_by)
+
+
+@_de_scale
+def de_auroc(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Order- and float32-noise-guarded DE AUROC."""
+    return metrics.de_auroc(gt, _canonicalize_null_de(prediction, gt=gt), ctx, padj=padj, top_k=top_k, rank_by=rank_by)
+
+
+@_de_scale
+def de_direction_concordance(
+    gt, prediction, ctx, *, padj: float | None = 0.05, top_k: int | None = None, rank_by: str = "significance"
+):
+    """Float32-noise-guarded DE direction concordance excluding exact-zero ground-truth effects."""
+    prediction = _canonicalize_null_de(prediction, gt=gt)
+    invalid = metrics._de_check_finite(gt, prediction)
+    if invalid is not None:
+        return invalid
+    truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    t_eff = effect_values(gt)
+    truth_pos = truth_pos & (t_eff != 0.0)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
+    p_eff = effect_values(prediction)
+    return float(np.mean(np.sign(t_eff[truth_pos]) == np.sign(p_eff[truth_pos])))
+
+
+@_de_scale
+def de_spearman(
+    gt,
+    prediction,
+    ctx,
+    *,
+    degs_only: bool = False,
+    padj: float | None = 0.05,
+    top_k: int | None = None,
+    rank_by: str = "significance",
+):
+    """Float32-noise-guarded DE Spearman correlation."""
+    return metrics.de_spearman(
+        gt,
+        _canonicalize_null_de(prediction, gt=gt),
+        ctx,
+        degs_only=degs_only,
+        padj=padj,
+        top_k=top_k,
+        rank_by=rank_by,
+    )
+
+
 DE_METRICS = {
-    "auprc": metrics.de_auprc,
-    "average-precision": metrics.de_auprc,
-    "auroc": metrics.de_auroc,
+    "auprc": de_auprc,
+    "average-precision": de_auprc,
+    "auroc": de_auroc,
     "class-precision": de_precision,
     "class-recall": de_recall,
-    "deg-identification-auprc": metrics.de_auprc,
+    "deg-identification-auprc": de_auprc,
     "deg-set-precision": de_precision,
     "deg-set-intersection": de_recall,
-    "direction-concordance": metrics.de_direction_concordance,
+    "direction-concordance": de_direction_concordance,
     "f1": de_f1,
     "jaccard": de_jaccard,
     "macro-f1": _de_signed_macro_f1,
     "set-overlap-at-truth-size": de_overlap_at_truth_size,
-    "spearman": metrics.de_spearman,
+    "spearman": de_spearman,
 }
 
 

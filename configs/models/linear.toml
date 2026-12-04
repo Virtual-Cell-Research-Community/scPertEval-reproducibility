@@ -14,6 +14,10 @@ reference = "Ahlmann-Eltze et al. linear perturbation prediction baseline"
 path = "models/baselines/baselines.py; models/baselines/context_baselines.py"
 environment = "root uv.lock"
 
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+
 [prediction]
 pca_dimensions = 10
 ridge = 0.1

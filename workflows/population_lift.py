@@ -15,10 +15,31 @@ from workflows.predictions import expected_test_conditions
 from workflows.preparation_utils import file_checksum
 
 CONSTRUCTION = "waterfilling-nonnegative-control-residual-lift"
+ZERO_SHIFT_ALIGNMENT = "scperteval-float64-control-moments"
+_SCPERTEVAL_SUBSAMPLE = 8192
+_SCPERTEVAL_SEED = 42
 
 
 def _dense(matrix) -> np.ndarray:
     return matrix.toarray() if sp.issparse(matrix) else np.asarray(matrix)
+
+
+def _mean_f64(matrix) -> np.ndarray:
+    if sp.issparse(matrix):
+        return np.asarray(matrix.astype(np.float64).mean(axis=0)).ravel()
+    return np.asarray(matrix, dtype=np.float64).mean(axis=0).ravel()
+
+
+def _scperteval_de_control_indices(
+    control_indices: np.ndarray,
+    *,
+    cap: int = _SCPERTEVAL_SUBSAMPLE,
+    seed: int = _SCPERTEVAL_SEED,
+) -> np.ndarray:
+    """Match ``scperteval.dataset.Dataset.control_cells`` capped control subset."""
+    if len(control_indices) <= cap:
+        return np.sort(control_indices)
+    return np.sort(_rng(seed, "control").choice(control_indices, size=cap, replace=False))
 
 
 def _memory_copy(data: ad.AnnData) -> ad.AnnData:
@@ -131,6 +152,9 @@ def lift_prediction_population(
     control_indices = np.flatnonzero(labels == "control")
     if not len(control_indices):
         raise ValueError("truth contains no eligible control cells")
+    raw_control_mean = np.maximum(np.asarray(local.X[control_indices].mean(axis=0)).ravel().astype(np.float64), 0.0)
+    de_control_indices = _scperteval_de_control_indices(control_indices)
+    ref_control_mean = np.maximum(_mean_f64(local.X[de_control_indices]), 0.0)
     prediction_labels = prediction.obs["perturbation"].astype(str).to_numpy()
 
     matrices: list[np.ndarray] = []
@@ -147,6 +171,8 @@ def lift_prediction_population(
         if not np.isfinite(point).all():
             raise ValueError(f"prediction centroid for {condition!r} contains non-finite expression")
         point = np.maximum(point, 0)
+        if np.allclose(point, raw_control_mean, rtol=1e-4, atol=5e-5):
+            point = ref_control_mean
         selected = _sample_indices(
             control_indices,
             treated_indices,
@@ -154,7 +180,7 @@ def lift_prediction_population(
             seed=seed,
             model_id=model_id,
         )
-        controls = _dense(local.X[selected]).astype(np.float32, copy=False)
+        controls = _dense(local.X[selected]).astype(np.float64, copy=False)
         residuals = controls - controls.mean(axis=0, dtype=np.float64)
         lifted = _nonnegative_with_target_mean(point + residuals, point)
         matrices.append(lifted)
@@ -212,6 +238,7 @@ def lifted_manifest(
         },
         "population": {
             "construction": CONSTRUCTION,
+            "zero_shift_reference_alignment": ZERO_SHIFT_ALIGNMENT,
             "control_sampling_seed": seed,
             "batch_matched_when_available": False,
             "model_scoped_control_sampling": model_scoped_sampling,
@@ -250,6 +277,7 @@ def manifest_is_current(
         return (
             output_path.is_file()
             and population.get("construction") == CONSTRUCTION
+            and population.get("zero_shift_reference_alignment") == ZERO_SHIFT_ALIGNMENT
             and population.get("batch_matched_when_available") is False
             and (
                 model_id is None

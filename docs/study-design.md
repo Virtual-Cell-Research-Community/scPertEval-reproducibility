@@ -132,12 +132,17 @@ available.
 - **Population-capable:** genuine predicted cells for each evaluated
   perturbation; eligible for both profile and distributional metrics.
 
-The common profile leaderboard aggregates genuine population predictions to a
-mean profile. For population metrics, centroid-only outputs use the same deterministic,
-batch-matched-when-available control-residual lift. The released TxPert workflow uses
-batch-average controls, so its batch-centroid outputs use this lift as well. This is a declared
-evaluation construction, not a claim that centroid models learn perturbation-dependent
-single-cell heterogeneity.
+The common profile leaderboard evaluates point-capable models directly on their
+predicted perturbation centroids and aggregates genuine population predictions to a
+mean profile. For single-cell distributional and differential-expression protocols,
+centroid-only outputs use a deterministic control-residual lift (`waterfilling-nonnegative-control-residual-lift`):
+controls are sampled from the marginal target-context control pool without conditioning on held-out
+batch counts (seeded independently per model and perturbation), centered to zero-mean residuals,
+added to the nonnegative predicted centroid, and projected column-wise in $L_2$ onto nonnegative
+expression so exact target centroids are preserved without multiplicative variance collapse.
+The released TxPert workflow uses batch-average controls, so its control-batch-weighted centroid
+outputs use this lift as well. This is a declared evaluation construction, not a claim that
+centroid models learn perturbation-dependent single-cell heterogeneity.
 
 ## Model panels
 
@@ -334,11 +339,9 @@ conversion rule is recorded in each prediction manifest.
 ## Sensitivity panel
 
 The executable protocol universe is derived from PerturbationEvaluationAtlas
-commit `5e33d89a6b54e36a64acf69c94e0ae7ba5f6383c` (prespecified against `0be116b`; see below). Its
-data tables are byte-identical to `0b0fca9`, the revision the scores were computed from; `5e33d89`
-only rebuilt the data manifest from a clean checkout.
+commit `06106b9dcd076af350d00824239efc7cade59818` (`303` deduplicated studies; prespecified against `0be116b`, see below).
 An operational family is
-eligible when it occurs in at least two independent works. Literature frequency
+eligible when it occurs in at least two independent studies. Literature frequency
 selects families but does not weight them. Ranking-equivalent variants receive
 one vote, reporting aggregation is separated from atomic protocol identity, and
 the approved scope excludes other cross-perturbation metrics (retrieval was excluded in the
@@ -346,10 +349,10 @@ prespecified scope and admitted later), new
 population-distance implementations, curated composite panels, and
 effect-weighted perturbation aggregation. Limma-dependent evaluation is
 postponed. The prespecified universe, derived from Atlas `0be116b`, contained 101 families. After
-model ranks over it had been inspected, two post-hoc changes followed
-(`docs/ranking-sensitivity-atlas-scope-change.md`): the recurring retrieval-rank families were
-admitted, and the universe was re-derived from the curated Atlas `0b0fca9` (data identical to `5e33d89`) with every protocol
-rescored under scPertEval `774e600`. The analysed universe contains 115 families, normalized by
+model ranks over it had been inspected, post-hoc updates (`docs/ranking-sensitivity-atlas-scope-change.md`)
+admitted the recurring retrieval-rank families, expanded and deduplicated the curated Atlas to `06106b9`,
+canonicalized operationally equivalent protocol definitions prior to the `>= 2`-study recurrence cutoff,
+and rescored every protocol under scPertEval `be21d38fdf186bf735ee3f2f72cd42f6bb12808e`. The analysed universe contains 122 families (`122, 122, and 108` applicable per task), normalized by
 task in `configs/evaluation/atlas-task-protocol-manifest.csv`.
 
 Metrics remain separate; no cross-metric composite or global leaderboard is

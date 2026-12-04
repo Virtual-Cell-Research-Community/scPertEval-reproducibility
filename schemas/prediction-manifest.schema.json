@@ -81,13 +81,31 @@
       }
     },
     "population": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["minimum_cells_per_condition", "maximum_cells_per_condition"],
-      "properties": {
-        "minimum_cells_per_condition": {"type": "integer", "minimum": 2},
-        "maximum_cells_per_condition": {"type": "integer", "minimum": 2, "maximum": 100}
-      }
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minimum_cells_per_condition", "maximum_cells_per_condition"],
+          "properties": {
+            "minimum_cells_per_condition": {"type": "integer", "minimum": 2},
+            "maximum_cells_per_condition": {"type": "integer", "minimum": 2, "maximum": 100}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["size_policy", "control_sampling", "condition_counts"],
+          "properties": {
+            "size_policy": {"const": "match-observed"},
+            "control_sampling": {"type": ["string", "null"]},
+            "condition_counts": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      ]
     },
     "provenance": {
       "type": "object",

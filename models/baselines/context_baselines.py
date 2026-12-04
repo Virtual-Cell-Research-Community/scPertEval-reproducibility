@@ -28,7 +28,15 @@ ROOT = REPOSITORY_ROOT
 
 
 def _mean(matrix) -> np.ndarray:
+    """Match ``scperteval.dataset.Dataset.control_mean`` (float32 CSR mean) for exact zero PBULK deltas."""
     return np.asarray(matrix.mean(axis=0)).ravel()
+
+
+def _mean_f64(matrix) -> np.ndarray:
+    """Accumulate sparse or dense column means in float64 without sequential float32 drift."""
+    if sp.issparse(matrix):
+        return np.asarray(matrix.astype(np.float64).mean(axis=0)).ravel()
+    return np.asarray(matrix, dtype=np.float64).mean(axis=0).ravel()
 
 
 def _context_linear_prediction(
@@ -43,7 +51,7 @@ def _context_linear_prediction(
     contexts = data.obs["context"].astype(str).to_numpy()
     perturbations = data.obs["model_perturbation"].astype(str).to_numpy()
     control_means = {
-        context: _mean(data.X[(contexts == context) & (perturbations == "control")])
+        context: _mean_f64(data.X[(contexts == context) & (perturbations == "control")])
         for context in [*train_contexts, test_context]
     }
 
@@ -68,7 +76,7 @@ def _context_linear_prediction(
             row[1 + condition_index] = 1.0
             row[1 + n_conditions :] = context_scores
             design_rows.append(row)
-            response_rows.append(_mean(data.X[condition_mask]) - control_means[context])
+            response_rows.append(_mean_f64(data.X[condition_mask]) - control_means[context])
 
     design = np.vstack(design_rows)
     response = np.vstack(response_rows)
@@ -161,11 +169,11 @@ def predict_context_baselines(
     for condition_index, condition in enumerate(model_conditions):
         deltas = []
         for context in train_contexts:
-            control = _mean(data.X[(contexts == context) & (perturbations == "control")])
+            control = _mean_f64(data.X[(contexts == context) & (perturbations == "control")])
             treated_mask = (contexts == context) & (perturbations == condition)
             if not treated_mask.any():
                 raise ValueError(f"training context {context!r} has no cells for {condition!r}")
-            deltas.append(_mean(data.X[treated_mask]) - control)
+            deltas.append(_mean_f64(data.X[treated_mask]) - control)
         mean_delta = np.mean(deltas, axis=0)
         linear_point = linear_point_predictions[condition_index]
         if capability == "population":
@@ -192,14 +200,12 @@ def predict_context_baselines(
                 transfer_controls.toarray() if sp.issparse(transfer_controls) else np.asarray(transfer_controls)
             )
             linear_controls = data.X[linear_selected]
-            linear_dense = (
-                linear_controls.toarray() if sp.issparse(linear_controls) else np.asarray(linear_controls)
-            )
+            linear_dense = linear_controls.toarray() if sp.issparse(linear_controls) else np.asarray(linear_controls)
             transfer_rows.append(np.maximum(transfer_dense + mean_delta, 0.0))
             linear_rows.append(np.maximum(linear_dense + (linear_point - test_control), 0.0))
         elif capability == "point":
             no_change_rows.append(test_control)
-            transfer_rows.append(test_control + mean_delta)
+            transfer_rows.append((_mean_f64(data.X[test_control_mask]) + mean_delta).astype(np.float32))
             linear_rows.append(linear_point)
         else:
             raise ValueError(f"unknown prediction capability: {capability}")

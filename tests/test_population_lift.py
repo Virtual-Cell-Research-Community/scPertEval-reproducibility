@@ -264,3 +264,73 @@ def test_context_population_baselines_sample_independently_and_clip_nonnegative(
     fold_mean = np.asarray(preds["fold-mean"].X)
     assert fold_mean.min() >= 0.0
     assert not np.allclose(no_change[:3], no_change[3:])
+
+
+@pytest.mark.parametrize("n_ctrl", [2500, 9000])
+def test_lifted_float32_csr_no_change_baseline_scores_exact_null_across_pbulk_and_de(n_ctrl: int) -> None:
+    """Lifted float32 CSR no-change stays exact zero on PBULK and DE even when n_ctrl > 8192."""
+    import scipy.sparse as sp
+    import scperteval as spe
+
+    from analyses.ranking_sensitivity.atlas_runtime import build_protocols
+    from models.baselines.baselines import no_change_baseline
+
+    rng = np.random.default_rng(42)
+    n_genes = 200
+    lam = np.exp(rng.uniform(-3.0, 3.0, size=n_genes))
+    ctrl_counts = rng.poisson(lam=lam, size=(n_ctrl, n_genes))
+    pert_lam = lam.copy()
+    high_idx = np.argsort(lam)[-20:]
+    pert_lam[high_idx] *= 4.0
+    pert_counts = rng.poisson(lam=pert_lam, size=(60, n_genes))
+
+    matrix = sp.csr_matrix(np.log1p(np.vstack([ctrl_counts, pert_counts])).astype(np.float32))
+    genes = [f"G{i}" for i in range(n_genes)]
+    truth = AnnData(
+        X=matrix,
+        obs=pd.DataFrame(
+            {"perturbation": ["control"] * n_ctrl + ["G0"] * 60},
+            index=[f"cell-{i}" for i in range(n_ctrl + 60)],
+        ),
+        var=pd.DataFrame(index=genes),
+    )
+    fold = {"train": ["ctrl", "G1"], "val": [], "test": ["G0"]}
+    split = {
+        "id": "k562-synth",
+        "dataset": "synth",
+        "prediction_population_policy": {"mode": "match-observed"},
+        "folds": [fold],
+    }
+
+    point_pred = no_change_baseline(truth, fold)
+    lifted_pred = lift_prediction_population(truth, point_pred, split, 0, seed=42, model_id="no-change")
+
+    by_id = {p.name: p for p in build_protocols()}
+    selected_ids = [
+        "atlas-bce53484295e",  # PBULK | control-centered | All | pearson
+        "atlas-7e9e7b367b61",  # PBULK | control-centered | All | cosine
+        "atlas-3b8ab0f59021",  # PBULK | control-centered | All | direction-concordance
+        "atlas-07453ff7aff3",  # DE | DEG | set-overlap-at-truth-size
+        "atlas-68b9c5ae47c4",  # DE | DEG k=50 | topk-overlap
+        "atlas-e1c8ece43a71",  # DE | DEG | direction-concordance
+        "atlas-5fbbf72e0e18",  # DE | All | spearman
+        "atlas-428776a58af6",  # DE | All | auroc
+    ]
+    protos = [by_id[pid] for pid in selected_ids]
+    prepared = spe.prepare(truth, protos, perturbation_key="perturbation", control_label="control")
+
+    scores = {}
+    for proto in protos:
+        cand = point_pred if proto.representation == "centroid" else lifted_pred
+        scores[proto.name] = float(
+            spe.score(prepared, proto, cand, de_method="t-test").per_perturbation["score"].iloc[0]
+        )
+
+    assert scores["atlas-bce53484295e"] == 0.0
+    assert scores["atlas-7e9e7b367b61"] == 0.0
+    assert scores["atlas-3b8ab0f59021"] == 0.0
+    assert scores["atlas-07453ff7aff3"] == 0.0
+    assert scores["atlas-68b9c5ae47c4"] == 0.0
+    assert scores["atlas-e1c8ece43a71"] == 0.0
+    assert scores["atlas-5fbbf72e0e18"] == 0.0
+    assert scores["atlas-428776a58af6"] == pytest.approx(0.5)

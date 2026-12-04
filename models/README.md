@@ -259,9 +259,9 @@ uv run python -m models.data.prepare_context \
   --counts-output models/data/replogle-nadig-four-context-50-cell/counts.h5ad
 ```
 
-Materialize sci-Plex3. This command applies the declared global union of 8,192
-HVGs and the top 100 DE genes per drug-dose comparison; it does not alter the
-canonical raw-count object:
+Materialize sci-Plex3 (`time == 24` hours). This command filters to 24-hour
+exposures and applies the declared global union of 8,192 HVGs and the top 100
+DE genes per drug-dose comparison; it does not alter the canonical raw-count object:
 
 ```bash
 uv run python -m models.data.prepare_context \

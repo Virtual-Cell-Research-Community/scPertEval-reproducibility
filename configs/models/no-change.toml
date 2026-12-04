@@ -1,7 +1,7 @@
 schema_version = 1
 id = "no-change"
 title = "No-change baseline"
-capability = "population"
+capability = "point"
 modalities = ["genetic", "chemical"]
 tasks = ["unseen-perturbation", "leave-one-context-out"]
 
@@ -10,15 +10,19 @@ package = "repository-native"
 version = "1"
 
 [adapter]
-path = "models/baselines/baselines.py"
+path = "models/baselines/baselines.py; models/baselines/context_baselines.py"
 environment = "root uv.lock"
 
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+
 [prediction]
-description = "Context-matched control population for every held-out condition"
+description = "Target-context control centroid for PBULK/retrieval, lifted onto marginal target-context control residuals for population and DE protocols"
 seed = 42
 population_size_policy = "match-observed"
 control_sampling = "with-replacement-if-needed"
 
 [capability_by_task]
 unseen-perturbation = "point"
-leave-one-context-out = "population"
+leave-one-context-out = "point"

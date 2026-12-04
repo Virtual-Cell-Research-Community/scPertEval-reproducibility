@@ -16,12 +16,16 @@ from analyses.ranking_sensitivity.atlas_runtime import (
     build_protocol,
     build_protocols,
     cosine,
+    de_auprc,
+    de_auroc,
+    de_direction_concordance,
     de_f1,
     de_jaccard,
     de_overlap,
     de_overlap_at_truth_size,
     de_precision,
     de_recall,
+    de_spearman,
     direction_concordance,
     load_eligible_families,
     pearson,
@@ -71,18 +75,18 @@ def test_de_metric_parameters_preserve_the_frozen_family_semantics():
     protocols = {protocol.name: protocol for protocol in build_protocols()}
 
     auprc = protocols["atlas-08a204c0f5f1"]
-    assert auprc.metric.func is metrics.de_auprc
+    assert auprc.metric.func is de_auprc
     assert auprc.metric.keywords == {"padj": 0.05, "top_k": 100, "rank_by": "absolute_effect"}
     # A classifier needs both positive and negative genes; the DEG selector therefore belongs to
     # the pure metric rather than pre-filtering its universe to positives only.
     assert auprc.space.cache_key == spaces.full().cache_key
 
     auroc_all = protocols["atlas-428776a58af6"]
-    assert auroc_all.metric.func is metrics.de_auroc
+    assert auroc_all.metric.func is de_auroc
     assert auroc_all.metric.keywords == {"padj": 0.05, "top_k": None, "rank_by": "significance"}
 
     spearman_deg = protocols["atlas-e2f6bd496766"]
-    assert spearman_deg.metric.func is metrics.de_spearman
+    assert spearman_deg.metric.func is de_spearman
     assert spearman_deg.metric.keywords["degs_only"] is True
     assert spearman_deg.metric.keywords["top_k"] is None
     assert families.loc[spearman_deg.name, "feature_set"] == "DEG"
@@ -265,6 +269,22 @@ def test_signed_macro_f1_direction_concordance_and_weighted_r2():
     assert np.isnan(_guarded_weighted_r2(np.zeros(4), np.ones(4), None))
     # Identical zero-diameter point-mass populations return exact 0.0 instead of crashing geomloss log(0).
     assert _guarded_sinkhorn_w2(np.zeros((25, 1), dtype=np.float32), np.zeros((25, 1), dtype=np.float32), None) == 0.0
+
+    # Float32 serialization noise on evidence-free DE results (padj == 1.0, |eff| <= 1e-5)
+    # canonicalizes to exact zero so basal-expression ULP scaling cannot inflate DE rankings.
+    noisy_null = PerturbationDEResult(
+        statistic=np.array([1e-4, 5e-5, 1e-6, 0.0]),
+        pvalue=np.ones(4),
+        pvalue_adj=np.ones(4),
+        effect_size=np.array([4e-6, 2e-6, 1e-7, 0.0]),
+    )
+    assert de_overlap(signed_gt, noisy_null, None, k=2, rank_by="absolute_effect") == 0.0
+    assert de_overlap_at_truth_size(signed_gt, noisy_null, None, rank_by="absolute_effect") == 0.0
+    assert de_direction_concordance(signed_gt, noisy_null, None, padj=0.05) == 0.0
+    assert de_direction_concordance(signed_gt, noisy_null, None, padj=None) == 0.0
+    assert de_spearman(signed_gt, noisy_null, None, degs_only=False) == 0.0
+    assert de_auroc(signed_gt, noisy_null, None, padj=0.05) == pytest.approx(0.5)
+    assert de_auprc(signed_gt, noisy_null, None, padj=0.05) == pytest.approx(0.5)
 
 
 def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():

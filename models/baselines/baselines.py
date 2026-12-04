@@ -60,9 +60,16 @@ HERE = Path(__file__).resolve().parent  # baselines/ -- owner dirs (no_change/, 
 DATA_DIR = HERE.parent / "data"
 
 
+def _mean_f64(matrix) -> np.ndarray:
+    """Accumulate sparse or dense column means in float64 without sequential float32 drift."""
+    if sp.issparse(matrix):
+        return np.asarray(matrix.astype(np.float64).mean(axis=0)).ravel()
+    return np.asarray(matrix, dtype=np.float64).mean(axis=0).ravel()
+
+
 def _pseudobulk(adata: ad.AnnData, pert: np.ndarray, groups: list[str]) -> np.ndarray:
-    """``(genes, len(groups))`` mean-expression matrix, one column per perturbation label."""
-    return np.vstack([np.asarray(adata.X[pert == g].mean(axis=0)).ravel() for g in groups]).T
+    """``(genes, len(groups))`` float64 mean-expression matrix, one column per perturbation label."""
+    return np.vstack([_mean_f64(adata.X[pert == g]) for g in groups]).T
 
 
 def _fold_genes(adata: ad.AnnData, fold: dict) -> tuple[np.ndarray, list[str], list[str]]:

@@ -21,13 +21,15 @@ ranking-sensitivity analysis uses. `--revision <rev>` overrides it, and
 
 - **Protocol**: one Atlas matrix column (population, feature space, centering,
   feature selection, target-gene policy, weighting, metric, and any
-  cross-perturbation suffix).
+  cross-perturbation suffix). On non-genetic tasks (`Chemical`, `Biological`),
+  the target-gene policy slot is normalized to `target-not_applicable` so
+  modality-independent label variants do not create spurious disagreement.
 - **Task**: intervention modality and order × target-context data, assigned per
-  protocol-context pair, so a paper counts in every task it evaluates.
+  protocol-context pair, so a study counts in every task it evaluates.
   Contexts pooling singletons and combinations of one kind count as
   combinations. Excluded as too sparse: no target-context data, dose or time
   generalization, and contexts mixing intervention kinds. The figure shows tasks
-  with at least 20 papers.
+  with at least 30 studies.
 - **Pair sharing**: fraction of paper pairs within a task that share at least
   one protocol; the census panels show its complement, the fraction of pairs that
   disagree (share no protocol).
@@ -49,7 +51,8 @@ not raise agreement: restricted to one dataset, pair sharing stays at 4–32%
 Written to `figures/protocol-diversity/` (override with `--output`):
 
 - `source-data/`: `task-summary.csv`, `consensus-decay.csv`,
-  `single-choice-agreement.csv`, `rank-frequency.csv`, `supplementary-table.csv`
+  `single-choice-agreement.csv`, `taxonomy-choice-agreement.csv`,
+  `marginal-choice-prevalence.csv`, `rank-frequency.csv`, `supplementary-table.csv`
 - `supplementary-table.tex` (tasks and their datasets with ≥ 10 papers)
 - `analysis-manifest.json` (Atlas revision and SHA-256 of every Atlas input)
 - `protocol-diversity-census-{light,dark}.{png,pdf,svg}` and

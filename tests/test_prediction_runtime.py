@@ -258,3 +258,156 @@ def test_every_declared_evaluation_transform_is_implemented_and_matches_schema()
         transformed = apply_prediction_evaluation_transform(sample, transform)
         assert transformed.shape == sample.shape
         assert np.isfinite(transformed.X).all()
+
+
+def _validate_against_manifest_schema(instance, subschema: dict, root_schema: dict) -> None:
+    """Minimal dependency-free validator for ``schemas/prediction-manifest.schema.json``."""
+    import re
+
+    if "$ref" in subschema:
+        ref = subschema["$ref"]
+        assert ref.startswith("#/$defs/")
+        subschema = root_schema["$defs"][ref.removeprefix("#/$defs/")]
+    if "const" in subschema:
+        assert instance == subschema["const"], f"expected const {subschema['const']!r}, got {instance!r}"
+    if "enum" in subschema:
+        assert instance in subschema["enum"], f"{instance!r} not in {subschema['enum']!r}"
+    if "type" in subschema:
+        allowed = subschema["type"] if isinstance(subschema["type"], list) else [subschema["type"]]
+        type_map = {
+            "object": lambda x: isinstance(x, dict),
+            "string": lambda x: isinstance(x, str),
+            "integer": lambda x: isinstance(x, int) and not isinstance(x, bool),
+            "null": lambda x: x is None,
+        }
+        assert any(type_map[t](instance) for t in allowed), f"{instance!r} does not match type {allowed}"
+    if isinstance(instance, str):
+        if "minLength" in subschema:
+            assert len(instance) >= subschema["minLength"]
+        if "pattern" in subschema:
+            assert re.match(subschema["pattern"], instance) is not None
+    if isinstance(instance, int) and not isinstance(instance, bool):
+        if "minimum" in subschema:
+            assert instance >= subschema["minimum"]
+        if "maximum" in subschema:
+            assert instance <= subschema["maximum"]
+    if isinstance(instance, dict):
+        if "minProperties" in subschema:
+            assert len(instance) >= subschema["minProperties"]
+        for req in subschema.get("required", []):
+            assert req in instance, f"missing required key {req!r}"
+        props = subschema.get("properties", {})
+        addl = subschema.get("additionalProperties", True)
+        for key, value in instance.items():
+            if key in props:
+                _validate_against_manifest_schema(value, props[key], root_schema)
+            elif addl is False:
+                raise AssertionError(f"unexpected property {key!r}")
+            elif isinstance(addl, dict):
+                _validate_against_manifest_schema(value, addl, root_schema)
+    if "oneOf" in subschema:
+        matches = 0
+        for branch in subschema["oneOf"]:
+            try:
+                _validate_against_manifest_schema(instance, branch, root_schema)
+                matches += 1
+            except AssertionError:
+                pass
+        assert matches == 1, f"expected 1 matching oneOf branch, got {matches} for {instance!r}"
+    for rule in subschema.get("allOf", []):
+        if "if" in rule:
+            try:
+                _validate_against_manifest_schema(instance, rule["if"], root_schema)
+                cond = True
+            except AssertionError:
+                cond = False
+            branch = rule["then"] if cond else rule.get("else", {})
+            if "not" in branch:
+                with pytest.raises(AssertionError):
+                    _validate_against_manifest_schema(instance, branch["not"], root_schema)
+            else:
+                _validate_against_manifest_schema(instance, branch, root_schema)
+
+
+def test_prediction_manifest_schema_accepts_match_observed_and_bounded_population_policies(tmp_path: Path):
+    from workflows.predictions import build_prediction_manifest
+
+    root = Path(__file__).resolve().parents[1]
+    schema = json.loads((root / "schemas" / "prediction-manifest.schema.json").read_text())
+
+    truth = ad.AnnData(
+        X=np.ones((8, 2), dtype=np.float32),
+        obs=pd.DataFrame(
+            {"perturbation": ["control"] * 4 + ["G1"] * 4},
+            index=[f"c{i}" for i in range(8)],
+        ),
+        var=pd.DataFrame(index=["G1", "G2"]),
+    )
+    pred = ad.AnnData(
+        X=np.ones((4, 2), dtype=np.float32),
+        obs=pd.DataFrame({"perturbation": ["G1"] * 4}, index=[f"p{i}" for i in range(4)]),
+        var=pd.DataFrame(index=["G1", "G2"]),
+    )
+    truth_path = tmp_path / "raw.h5ad"
+    pred_path = tmp_path / "predictions.h5ad"
+    ds_manifest = tmp_path / "raw.manifest.json"
+    split_match_path = tmp_path / "split_match.json"
+    split_bounded_path = tmp_path / "split_bounded.json"
+    truth.write_h5ad(truth_path)
+    pred.write_h5ad(pred_path)
+    ds_manifest.write_text('{"schema_version": 1}\n')
+    split_match_path.write_text(
+        json.dumps(
+            {
+                "id": "match-split",
+                "dataset": "synth",
+                "prediction_population_policy": {
+                    "mode": "match-observed",
+                    "control_sampling": "with-replacement-if-needed",
+                },
+                "folds": [{"test": ["G1"]}],
+            }
+        )
+        + "\n"
+    )
+    split_bounded_path.write_text(
+        json.dumps({"id": "bounded-split", "dataset": "synth", "folds": [{"test": ["G1"]}]}) + "\n"
+    )
+
+    match_manifest = build_prediction_manifest(
+        prediction_path=pred_path,
+        truth_path=truth_path,
+        dataset_manifest_path=ds_manifest,
+        split_manifest_path=split_match_path,
+        capability="population",
+        model_id="cellflow",
+        implementation_revision="rev1",
+        adapter_revision="rev2",
+        fold=0,
+        seed=42,
+        environment="pixi#cellflow",
+        command="python train_predict.py",
+    )
+    _validate_against_manifest_schema(match_manifest, schema, schema)
+
+    bounded_manifest = build_prediction_manifest(
+        prediction_path=pred_path,
+        truth_path=truth_path,
+        dataset_manifest_path=ds_manifest,
+        split_manifest_path=split_bounded_path,
+        capability="population",
+        model_id="state",
+        implementation_revision="rev1",
+        adapter_revision="rev2",
+        fold=0,
+        seed=42,
+        environment="pixi#state",
+        command="python train_predict.py",
+        minimum_cells_per_condition=4,
+        maximum_cells_per_condition=100,
+    )
+    _validate_against_manifest_schema(bounded_manifest, schema, schema)
+
+    invalid_manifest = {**match_manifest, "population": {"size_policy": "unknown"}}
+    with pytest.raises(AssertionError):
+        _validate_against_manifest_schema(invalid_manifest, schema, schema)

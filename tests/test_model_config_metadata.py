@@ -46,3 +46,16 @@ def test_txpert_presage_and_tabicl_output_declarations_match_archival_contract()
         assert cfg["output"]["adapter_postprocess"] == "add_control_mean"
         assert cfg["output"]["space"] == "normalize_total_10000_log1p"
         assert cfg["output"]["evaluation_transform"] == "identity"
+
+
+def test_ranked_baseline_tomls_declare_unified_point_capability_and_output_space() -> None:
+    for name in ("no-change.toml", "fold-mean.toml", "linear.toml"):
+        cfg = tomllib.loads((ROOT / "configs" / "models" / name).read_text())
+        assert cfg["capability"] == "point"
+        assert "models/baselines/baselines.py" in cfg["adapter"]["path"]
+        assert "models/baselines/context_baselines.py" in cfg["adapter"]["path"]
+        assert cfg["output"]["space"] == "normalize_total_10000_log1p"
+        assert cfg["output"]["evaluation_transform"] == "identity"
+        by_task = cfg.get("capability_by_task")
+        if by_task is not None:
+            assert by_task == {"unseen-perturbation": "point", "leave-one-context-out": "point"}

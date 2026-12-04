@@ -32,12 +32,12 @@ included universe, the complete scope audit, the separate DE-caller audit, and
 the human-readable summary. Reporting aggregation and DE caller are deliberately
 not part of atomic-family identity.
 
-The universe, derived from Atlas `5e33d89` (data identical to `0b0fca9`), has 115 families (115, 115 and 104 per
-task). It includes 13 retrieval-rank families (Atlas
-`cross_perturbation_group == identity_matching`). Retrieval admission and the
-re-derivation from the curated Atlas were both decided post hoc, after model ranks
+The universe, derived from PerturbationEvaluationAtlas `06106b9` (`303` deduplicated studies), has 122 operationally distinct families (`122, 122, and 108` per
+task). It includes 14 retrieval-rank families (`perturbation_discrimination` and
+`identity_matching`). Retrieval admission, operational canonicalization, and the
+re-derivation from the expanded Atlas were decided post hoc, after model ranks
 over the prespecified 101 families (Atlas `0be116b`) had been inspected; see
-`docs/ranking-sensitivity-atlas-scope-change.md` for the disclosure.
+`docs/ranking-sensitivity-atlas-scope-change.md` and `configs/evaluation/atlas-protocol-eligibility.json` for the disclosure.
 Retrieval ranks are dataset-scope (the candidate set is every evaluation unit of
 the fold) and are implemented in `retrieval.py`.
 
@@ -111,14 +111,14 @@ the reference-free headline summaries:
 
 ```bash
 python -m analyses.ranking_sensitivity.atlas_analysis \
-  --details-root results/ranking-sensitivity-atlas-0b0fca9-scperteval-774e600/details \
-  --availability results/ground-truth-coverage-atlas-0b0fca9-scperteval-774e600/availability.csv \
-  --pair-coverage results/ground-truth-coverage-atlas-0b0fca9-scperteval-774e600/pairwise-coverage-summary.csv \
-  --output results/ranking-sensitivity-atlas-0b0fca9-scperteval-774e600/analysis
+  --details-root results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/details \
+  --availability results/ground-truth-coverage-atlas-06106b9-scperteval-be21d38/availability.csv \
+  --pair-coverage results/ground-truth-coverage-atlas-06106b9-scperteval-be21d38/pairwise-coverage-summary.csv \
+  --output results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/analysis
 ```
 
-The SDS directories are named by their Atlas and scPertEval pins. All 115
-protocols of every bundle were scored into one root. `--details-root` remains
+The SDS directories are named by their Atlas and scPertEval pins. All 122
+protocols of every bundle are scored into one root. `--details-root` remains
 repeatable and merges disjoint protocol sets only when every bundle binds the
 same prediction checksum.
 

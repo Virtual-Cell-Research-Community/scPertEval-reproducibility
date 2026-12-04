@@ -9,16 +9,16 @@
   "protocol_universe": {
     "eligibility_config": "configs/evaluation/atlas-protocol-eligibility.json",
     "eligible_families": "configs/evaluation/atlas-protocol-eligibility.csv",
-    "eligible_families_sha256": "18678481340ade812c92f276845d79a0324b7c507701915ede0e0ddaa5813b35",
+    "eligible_families_sha256": "b0412b15aba4cccd579ec6029d1685b9183e3816ed3d447d0e912ff23bf459df",
     "task_manifest": "configs/evaluation/atlas-task-protocol-manifest.csv",
-    "task_manifest_sha256": "0e42d72241b6fad88f2431611f55be81af77430ab949247f49255c2cca247c8a",
-    "n_families": 124,
+    "task_manifest_sha256": "621fd3047d475e338c51c8a5dcbe7d8f5e9360f720807b68843deaf4d36ca5bc",
+    "n_families": 122,
     "vote_weighting": "equal",
     "literature_frequency_used_only_for_eligibility": true,
     "n_protocols_by_task": {
-      "essential_perturbation_generalization": 124,
-      "genetic_context_transfer": 124,
-      "chemical_context_transfer": 110
+      "essential_perturbation_generalization": 122,
+      "genetic_context_transfer": 122,
+      "chemical_context_transfer": 108
     }
   },
   "tasks": [
@@ -60,7 +60,7 @@
     "same_evaluation_units_for_both_protocols": true,
     "candidate_minimum_common_fraction": 0.75,
     "candidate_is_frozen": true,
-    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 0b0fca9, scPertEval 774e600) was recomputed after model ranks over earlier universes had been inspected.",
+    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 06106b9, scPertEval be21d38) was recomputed after model ranks over earlier universes had been inspected.",
     "allowed_undefined_reasons": [
       "constant_truth",
       "no_ground_truth_positives",
@@ -198,9 +198,9 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-atlas-5ebed37-scperteval-be21d38/details",
-        "protocols": "all 124 families",
-        "execution_host": "beauty"
+        "path": "results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/details",
+        "protocols": "all 122 families",
+        "execution_host": "beast"
       }
     ],
     "cellflow_runs_root": {
