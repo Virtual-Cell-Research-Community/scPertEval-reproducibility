@@ -37,6 +37,7 @@ from plotnine import (
     guide_legend,
     guides,
     labs,
+    position_nudge,
     position_stack,
     scale_color_identity,
     scale_color_manual,
@@ -241,10 +242,25 @@ def contrast_plot(contrasts: pd.DataFrame, *, dark: bool = False, tag: str | Non
     c = colors(dark)
     pooled, points = contrast_data(contrasts)
     task_colors = {task_label(t): BENCHMARK_TASK_COLORS[t] for t in TASK_ORDER}
+    task_offsets = {
+        "essential_perturbation_generalization": 0.20,
+        "genetic_context_transfer": 0.0,
+        "chemical_context_transfer": -0.20,
+    }
+    point_layers = [
+        geom_point(
+            points[points["task"] == t],
+            aes("winner_change_rate", "contrast", color="task_label"),
+            position=position_nudge(y=task_offsets.get(t, 0.0)),
+            size=1.35,
+        )
+        for t in TASK_ORDER
+        if not points[points["task"] == t].empty
+    ]
     return (
         ggplot()
         + geom_segment(pooled, aes(x=0, xend="rate", y="contrast", yend="contrast"), size=3.2, color=c["grid"])
-        + geom_point(points, aes("winner_change_rate", "contrast", color="task_label"), size=1.4)
+        + point_layers
         + geom_text(pooled, aes(x=1.04, y="contrast", label="label"), ha="left", size=SMALL_SIZE, color=c["muted"])
         + facet_grid("group ~ .", scales="free_y", space="free_y")
         + scale_color_manual(values=task_colors, name=None)

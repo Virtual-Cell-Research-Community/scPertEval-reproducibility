@@ -339,7 +339,7 @@ conversion rule is recorded in each prediction manifest.
 ## Sensitivity panel
 
 The executable protocol universe is derived from PerturbationEvaluationAtlas
-commit `06106b9dcd076af350d00824239efc7cade59818` (`303` deduplicated studies; prespecified against `0be116b`, see below).
+commit `11f36188bcd79dbe5155e3d0aa9cac12290a8151` (302 studies after consolidating Unlasting and Doloris). The correction retained all 122 families scored at `06106b9`. The prespecified revision was `0be116b`.
 An operational family is
 eligible when it occurs in at least two independent studies. Literature frequency
 selects families but does not weight them. Ranking-equivalent variants receive

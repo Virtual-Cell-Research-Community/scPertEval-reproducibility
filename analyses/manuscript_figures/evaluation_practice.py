@@ -590,7 +590,7 @@ def evaluation_practice_figure(
             ],
         ),
         (
-            "Taxonomy annotation (Fig. 1)",
+            "Taxonomy annotation (Fig. 1; D)",
             [
                 (f"{numbers['protocol_records']:,}", "reported protocols"),
                 (f"{numbers['distinct_protocols']:,}", "distinct protocols"),
@@ -598,7 +598,7 @@ def evaluation_practice_figure(
             ],
         ),
         (
-            f"Within-task comparison ({numbers['census_tasks']} tasks, \u2265{MIN_TASK_PAPERS} studies; B\u2013D)",
+            f"Within-task comparison ({numbers['census_tasks']} tasks, \u2265{MIN_TASK_PAPERS} studies; B, C)",
             task_rows_a,
         ),
     ]

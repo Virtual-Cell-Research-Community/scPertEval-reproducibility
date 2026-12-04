@@ -67,7 +67,7 @@ MODEL_LABELS = {
     "linear": "Linear",
     "no-change": "No change",
     "presage": "PRESAGE",
-    "sams-vae-s": "SAMS-VAE(S)",
+    "sams-vae-s": "SAMS-VAE",
     "scdisinfact": "scDisInFact",
     "scgpt": "scGPT",
     "sclambda": "scLAMBDA",

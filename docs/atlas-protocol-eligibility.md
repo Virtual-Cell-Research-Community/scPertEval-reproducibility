@@ -1,7 +1,7 @@
 # Atlas protocol eligibility audit
 
 This audit freezes the ranking-sensitivity protocol universe against PerturbationEvaluationAtlas
-commit `06106b9dcd076af350d00824239efc7cade59818` and `data/protocols.csv` SHA-256 `5ecbc54e79afa46e13477939d88cd9c8f49a79b8f05fa6e75ae803f059a070f1`.
+commit `11f36188bcd79dbe5155e3d0aa9cac12290a8151` and `data/protocols.csv` SHA-256 `de4b51d1282c19552b2fa94d1ac26910b148f3a9f9ff9ce2c385fc112b77c071`.
 
 Eligibility means that an operationally distinct family occurs in at least
 2 independent works. Reporting aggregation and DE caller are
@@ -81,7 +81,7 @@ universe under the frozen DE-method policy.
 - `other`: 9 works globally, 4 supporting included families; scPertEval `not_actionable`
 - `t_test`: 53 works globally, 46 supporting included families; scPertEval `existing`
 - `t_test_overestim_var`: 4 works globally, 3 supporting included families; scPertEval `unknown`
-- `unspecified`: 68 works globally, 51 supporting included families; scPertEval `use_family_canonical_backend`
+- `unspecified`: 67 works globally, 50 supporting included families; scPertEval `use_family_canonical_backend`
 - `wilcoxon_mann_whitney`: 76 works globally, 57 supporting included families; scPertEval `unknown`
 
 DE-based metrics are applicable to all three benchmark tasks because each has observed and predicted
