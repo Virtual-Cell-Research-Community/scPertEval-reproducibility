@@ -20,7 +20,7 @@ uv run python -m analyses.web_export \
 
 | File | Contents |
 |---|---|
-| `evaluation-diversity.json` | **Census:** works per task, and the disagreement between works per evaluation choice, alone and cumulatively in taxonomy order. **Ranking:** per-task winner disagreement, winner-change rate per evaluation choice, winner shares, and specific level switches. The display rules are the manuscript's: at least 20 works per census task, at least 10 matched pairs per choice, and at least 15 (pooled) or 3 (per task) pairs per switch. |
+| `evaluation-diversity.json` | **Census:** works per task, and the disagreement between works per evaluation choice, alone and cumulatively in taxonomy order. **Ranking:** per-task winner disagreement, winner-change rate per evaluation choice, winner shares, and specific level switches. The display rules are the manuscript's: at least 30 studies per census task, at least 10 matched pairs per choice, and at least 15 (pooled) or 3 (per task) pairs per switch. |
 | `protocol-explorer.json` | For every headline protocol: readable values on each evaluation choice, plus each model's score, rank and winner flag under mean and median aggregation. It also lists the matched one-choice pairs with the evaluation choice the analysis attributes them to, and the pair rankings described below. Models carry their manuscript label and colour. |
 | `manifest.json` | Atlas and scPertEval pins, this repository's commit, checksums of the census inputs and of the ranking source data, and checksums of the two JSON files. |
 

@@ -63,7 +63,7 @@ from analyses.protocol_diversity.diversity import (
 )
 from analyses.vocabulary import ATLAS_AXES, AXIS_LABELS
 
-MIN_TASK_PAPERS = 20
+MIN_TASK_PAPERS = 30
 MIN_TABLE_DATASET_PAPERS = 10
 ALL_TASKS = "All papers"
 DEFAULT_OUTPUT = Path("figures/protocol-diversity")

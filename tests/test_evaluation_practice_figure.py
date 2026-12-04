@@ -110,7 +110,7 @@ def _source_data(tmp_path: Path) -> tuple[Path, Path, Path]:
         ],
         columns=["quantity", "value"],
     ).to_csv(census / "corpus-summary.csv", index=False)
-    pd.DataFrame({"group": ["Genetic single, Few-shot"], "papers": [25]}).to_csv(
+    pd.DataFrame({"group": ["Genetic single, Few-shot"], "papers": [35]}).to_csv(
         census / "task-summary.csv", index=False
     )
     axes = list(ATLAS_AXES)

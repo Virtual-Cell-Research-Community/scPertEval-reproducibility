@@ -113,7 +113,7 @@ def _count(rate: float, n: int) -> int:
 
 
 def census_payload(census: Path) -> dict[str, Any]:
-    """Disagreement between works per evaluation choice, alone and cumulatively, for tasks with ≥ 20 works."""
+    """Disagreement between studies per evaluation choice, alone and cumulatively, for tasks with ≥ 30 studies."""
 
     corpus = _read(census, "corpus-summary.csv").set_index("quantity")["value"].astype(int)
     summary = _read(census, "task-summary.csv")

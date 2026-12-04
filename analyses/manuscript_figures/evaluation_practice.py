@@ -44,7 +44,7 @@ SCOPE_AUDIT = REPO_ROOT / "configs/evaluation/atlas-protocol-scope-audit.csv"
 DEFAULT_CENSUS = Path("figures/protocol-diversity/source-data")
 DEFAULT_OUTPUT = Path("figures/evaluation-practice")
 MIN_FACTOR_CONTRASTS = 10
-MIN_CENSUS_TASK_WORKS = 20
+MIN_CENSUS_TASK_WORKS = MIN_TASK_PAPERS
 FIGURE_HEIGHT_IN = 4.74
 
 
@@ -352,12 +352,12 @@ def draw_horizontal_flow(
             top_row_y = (title_y - 7.5) - (avail_h - step * (len(rows) - 1)) / 2 + 0.8
             dot_x = bx + 7.5
             task_x = dot_x + 5.6
-            works_num_r = bx + box_w - 71.0
-            works_lbl_l = works_num_r + 2.2
-            arr_x = works_lbl_l + 24.5
-            pairs_num_r = arr_x + 23.6
-            pairs_lbl_l = pairs_num_r + 2.2
-            fs = SMALL_SIZE - 0.55
+            works_num_r = bx + box_w - 72.5
+            works_lbl_l = works_num_r + 2.3
+            arr_x = works_lbl_l + 25.5
+            pairs_num_r = arr_x + 24.0
+            pairs_lbl_l = pairs_num_r + 2.3
+            fs = SMALL_SIZE - 0.35
             for r_idx, (t_name, w_num, pair_num, dot_col, dot_fill) in enumerate(rows):
                 ry = top_row_y - r_idx * step
                 ax.scatter(
