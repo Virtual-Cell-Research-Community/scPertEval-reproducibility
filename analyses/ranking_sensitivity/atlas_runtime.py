@@ -84,12 +84,26 @@ _guarded_r2._scperteval_metric = metrics.r2._scperteval_metric  # type: ignore[a
 _guarded_clipped_r2._scperteval_metric = metrics.clipped_r2._scperteval_metric  # type: ignore[attr-defined]
 _guarded_explained_variance._scperteval_metric = metrics.explained_variance._scperteval_metric  # type: ignore[attr-defined]
 
+_FLOAT32_PBULK_NOISE_ATOL = 1e-5
+
+
+def _canonicalize_null_pbulk(pred_arr: np.ndarray, *, gt_arr: np.ndarray) -> np.ndarray:
+    """Collapse sub-float32-quantization centered PBULK residue (``|pred_f32 - control_f64| <= 1e-5``) to zero."""
+    if (
+        not np.array_equal(pred_arr, gt_arr)
+        and pred_arr.size > 0
+        and np.all(np.isfinite(pred_arr))
+        and float(np.max(np.abs(pred_arr))) <= _FLOAT32_PBULK_NOISE_ATOL
+    ):
+        return np.zeros_like(pred_arr)
+    return pred_arr
+
 
 @_scale("higher", 1.0)
 def pearson(gt, prediction, ctx) -> float:
     """Pearson correlation returning ``nan`` on constant truth and ``0.0`` on constant prediction."""
     gt_arr = np.asarray(gt, dtype=np.float64)
-    pred_arr = np.asarray(prediction, dtype=np.float64)
+    pred_arr = _canonicalize_null_pbulk(np.asarray(prediction, dtype=np.float64), gt_arr=gt_arr)
     if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
         return float("nan")
     if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
@@ -105,7 +119,7 @@ def pearson(gt, prediction, ctx) -> float:
 def spearman(gt, prediction, ctx) -> float:
     """Spearman rank correlation returning ``nan`` on constant truth and ``0.0`` on constant prediction."""
     gt_arr = np.asarray(gt, dtype=np.float64)
-    pred_arr = np.asarray(prediction, dtype=np.float64)
+    pred_arr = _canonicalize_null_pbulk(np.asarray(prediction, dtype=np.float64), gt_arr=gt_arr)
     if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
         return float("nan")
     if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
@@ -122,7 +136,7 @@ def spearman(gt, prediction, ctx) -> float:
 def cosine(gt, prediction, ctx) -> float:
     """Cosine similarity returning ``nan`` on zero truth and ``0.0`` on zero prediction."""
     gt_arr = np.asarray(gt, dtype=np.float64)
-    pred_arr = np.asarray(prediction, dtype=np.float64)
+    pred_arr = _canonicalize_null_pbulk(np.asarray(prediction, dtype=np.float64), gt_arr=gt_arr)
     if gt_arr.size == 0 or pred_arr.shape != gt_arr.shape:
         return float("nan")
     if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
@@ -147,7 +161,7 @@ def squared_pearson(gt, prediction, ctx) -> float:
 def weighted_pearson(gt, prediction, ctx, exp: float = 2.0) -> float:
     """Effect-size-weighted Pearson correlation returning ``0.0`` on constant prediction against varying truth."""
     gt_arr = np.asarray(gt, dtype=np.float64)
-    pred_arr = np.asarray(prediction, dtype=np.float64)
+    pred_arr = _canonicalize_null_pbulk(np.asarray(prediction, dtype=np.float64), gt_arr=gt_arr)
     if gt_arr.size < 2 or pred_arr.shape != gt_arr.shape:
         return float("nan")
     if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):
@@ -177,7 +191,7 @@ def weighted_pearson(gt, prediction, ctx, exp: float = 2.0) -> float:
 def direction_concordance(gt, prediction, ctx) -> float:
     """Fraction of genes with nonzero ground-truth shift whose predicted sign matches."""
     gt_arr = np.asarray(gt, dtype=np.float64)
-    pred_arr = np.asarray(prediction, dtype=np.float64)
+    pred_arr = _canonicalize_null_pbulk(np.asarray(prediction, dtype=np.float64), gt_arr=gt_arr)
     if gt_arr.size == 0 or pred_arr.shape != gt_arr.shape:
         return float("nan")
     if not (np.isfinite(gt_arr).all() and np.isfinite(pred_arr).all()):

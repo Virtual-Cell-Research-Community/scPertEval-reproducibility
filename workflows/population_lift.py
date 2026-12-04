@@ -152,7 +152,7 @@ def lift_prediction_population(
     control_indices = np.flatnonzero(labels == "control")
     if not len(control_indices):
         raise ValueError("truth contains no eligible control cells")
-    raw_control_mean = np.maximum(np.asarray(local.X[control_indices].mean(axis=0)).ravel().astype(np.float64), 0.0)
+    raw_control_mean = np.maximum(_mean_f64(local.X[control_indices]), 0.0)
     de_control_indices = _scperteval_de_control_indices(control_indices)
     ref_control_mean = np.maximum(_mean_f64(local.X[de_control_indices]), 0.0)
     prediction_labels = prediction.obs["perturbation"].astype(str).to_numpy()
