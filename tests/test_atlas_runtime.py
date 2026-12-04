@@ -218,6 +218,16 @@ def test_zero_and_constant_de_predictions_score_zero_independent_of_gene_order(r
     )
     assert de_precision(gt, one_pos_pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.5)
 
+    # When ground truth has 0 significant DEGs, de_jaccard returns NaN instead of scoring no-change 1.0.
+    empty_gt = PerturbationDEResult(
+        np.array([0.2, -0.1, 0.05, 0.0, 0.0, 0.0]),
+        np.full(6, 0.9),
+        np.full(6, 0.95),
+    )
+    for pred in (zero_pred, one_pos_pred):
+        outcome = de_jaccard(empty_gt, pred, None, top_k=2, rank_by=rank_by)
+        assert np.isnan(outcome.value) and outcome.undefined_reason == "no_ground_truth_positive_degs"
+
 
 @pytest.mark.parametrize("rank_by", ["absolute_effect", "significance"])
 def test_de_topk_boundary_ties_are_permutation_invariant_and_mathematically_consistent(rank_by: str):
