@@ -2,11 +2,11 @@
 
 Reads only the exported census and ranking-sensitivity source data; nothing is recomputed here:
 
-    A  workflow: literature protocols → protocol implementation → benchmark evaluation (B–E)
-    B  all-pairs disagreement: fraction of protocol pairs selecting a different winning model, per benchmark task
-    C  single-choice sensitivity: fraction of single-choice pairs selecting a different winning model (3 × 5 matrix)
-    D  concrete contrasts: selected single-choice option pairs across the three tasks
-    E  rank-reversal examples: two model rank bump plots illustrating single-choice winner reversals
+    A  workflow: literature protocols → protocol implementation → model benchmark (B–E)
+    B  all protocol pairs: fraction of protocol pairs picking a different #1 model, per benchmark task
+    C  single-choice sensitivity: 3 × 5 table with bottom 0–100% task-styled meters aligned with B's row lanes
+    D  specific option pairs: per-task 0–100% comparisons across seven common option switches
+    E  rank-reversal examples: full model rankings for two comparisons from D (E1, E2)
 
 From the repository root:
 
@@ -24,15 +24,11 @@ from typing import Any
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
+from matplotlib.patches import FancyBboxPatch, Rectangle
 
 from analyses.figure_style import (
     BASE_SIZE,
-    BENCHMARK_TASK_COLORS,
-    LIGHT,
     SMALL_SIZE,
     TAG_SIZE,
     TEXT_WIDTH_IN,
@@ -43,111 +39,404 @@ from analyses.figure_style import (
 from analyses.manuscript_figures.evaluation_practice import (
     DEFAULT_CENSUS,
     SCOPE_AUDIT,
+    _text_width_pt,
     disagreement_data,
-    draw_horizontal_flow,
     draw_section_badge,
     workflow_numbers,
 )
 from analyses.manuscript_figures.ranking_supplement import contrast_data
 from analyses.ranking_sensitivity.atlas_figures import MODEL_LABELS
-from analyses.vocabulary import BENCHMARK_TASKS, CENSUS_TASKS
+from analyses.vocabulary import BENCHMARK_TASKS
 
 DEFAULT_OUTPUT = Path("figures/ranking-sensitivity")
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-FIGURE_HEIGHT_IN = 5.58
-SLATE_SEQUENTIAL = ("#F1F5F9", "#1E293B")
+FIGURE_HEIGHT_IN = 5.72
+
+SHORT_TASK_LABELS: dict[str, str] = {
+    "essential_perturbation_generalization": "Genetic, few-shot",
+    "genetic_context_transfer": "Genetic, zero-shot",
+    "chemical_context_transfer": "Chemical, zero-shot",
+}
+
+C_COLS: list[tuple[list[tuple[str, str]], str, str, list[str]]] = [
+    (
+        [("2.2", "representation")],
+        "Feature selection\n& weighting",
+        "All / HVG / DEG",
+        ["feature_panel", "target_policy", "weighting"],
+    ),
+    (
+        [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
+        "Population\n+ metric*",
+        "Pseudobulk / SC / DE",
+        ["evaluation_family"],
+    ),
+    (
+        [("2.5", "representation")],
+        "Perturbation\neffect isolation",
+        "Uncent. vs. Ctrl-cent.",
+        ["centering"],
+    ),
+    (
+        [("3", "metrics")],
+        "Metric",
+        "Pearson / MSE / R\u00b2",
+        ["score_function"],
+    ),
+    (
+        [("5.2", "reporting")],
+        "Aggregation",
+        "Mean vs. Median",
+        ["aggregation"],
+    ),
+]
+
+D_ROWS: list[tuple[str, list[tuple[str, str]], str, str, bool, str | None]] = [
+    ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes", "2,000 HVGs", False, None),
+    ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes", "Top-50 DEGs", False, "E1"),
+    ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered", "Control-centered", False, None),
+    ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson", "MSE", False, None),
+    ("Mean \u2194 Median", [("5.2", "reporting")], "Mean", "Median", False, None),
+    (
+        "Pseudobulk \u2194 Single-cell",
+        [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
+        "Pseudobulk",
+        "Single-cell",
+        True,
+        "E2",
+    ),
+    (
+        "DE statistics \u2194 Pseudobulk",
+        [("2.4", "representation"), ("3", "metrics")],
+        "Pseudobulk",
+        "DE statistics",
+        True,
+        None,
+    ),
+]
 
 
-def _draw_two_protocol_header(
-    fig: Any,
-    rect: tuple[float, float, float, float],
+def _task_mono_style(task_id: str, *, dark: bool = False) -> dict[str, Any]:
+    """Three distinct monochrome task encodings so task identity never collides with colored section pills."""
+    if not dark:
+        if task_id == "essential_perturbation_generalization":
+            return {
+                "face": "#1E293B",
+                "edge": "#1E293B",
+                "hatch": "",
+                "lw": 0.75,
+                "hatch_lw": 0.6,
+                "inside_ink": "#FFFFFF",
+            }
+        if task_id == "genetic_context_transfer":
+            return {
+                "face": "#FFFFFF",
+                "edge": "#1E293B",
+                "hatch": "////",
+                "lw": 0.75,
+                "hatch_lw": 0.6,
+                "inside_ink": "#171717",
+            }
+        return {"face": "#CBD5E1", "edge": "#334155", "hatch": "", "lw": 0.8, "hatch_lw": 0.6, "inside_ink": "#0F172A"}
+
+    if task_id == "essential_perturbation_generalization":
+        return {"face": "#F1F5F9", "edge": "#F1F5F9", "hatch": "", "lw": 0.75, "hatch_lw": 0.6, "inside_ink": "#0F172A"}
+    if task_id == "genetic_context_transfer":
+        return {
+            "face": "#141923",
+            "edge": "#CBD5E1",
+            "hatch": "////",
+            "lw": 0.75,
+            "hatch_lw": 0.6,
+            "inside_ink": "#F3F4F6",
+        }
+    return {"face": "#475569", "edge": "#CBD5E1", "hatch": "", "lw": 0.8, "hatch_lw": 0.6, "inside_ink": "#F8FAFC"}
+
+
+def _draw_task_swatch(
+    ax: Any,
+    x: float,
+    cy: float,
+    w: float,
+    h: float,
+    task_id: str,
     *,
-    title_bold: str,
-    title_sub: str,
-    row1: list[tuple[str, bool, str]],
-    row2: list[tuple[str, bool, str]],
-    box_ws: list[float],
-    arrow_x_frac: float,
-    dark: bool,
-    fam: str,
+    dark: bool = False,
+    zorder: int = 5,
 ) -> None:
-    c = colors(dark)
-    stages = stage_tokens(dark)
-    card_bg = "#141923" if dark else "#FFFFFF"
-    fixed_edge = "#475569" if dark else "#CBD5E1"
-    fixed_ink = "#94A3B8" if dark else "#64748B"
+    st = _task_mono_style(task_id, dark=dark)
+    with mpl.rc_context({"hatch.color": st["edge"], "hatch.linewidth": st["hatch_lw"]}):
+        ax.add_patch(
+            Rectangle(
+                (x, cy - h / 2),
+                w,
+                h,
+                facecolor=st["face"],
+                edgecolor=st["edge"],
+                linewidth=st["lw"],
+                hatch=st["hatch"],
+                zorder=zorder,
+                clip_on=False,
+            )
+        )
 
-    ax = fig.add_axes(rect)
-    ax.set_facecolor("none")
+
+def _draw_panel_a(
+    fig: Any,
+    numbers: dict[str, Any],
+    per_task_stats: dict[str, tuple[str, str, str]],
+    height_pt: float,
+    *,
+    dark: bool = False,
+) -> float:
+    """Draw Panel A workflow banner with monochrome task swatches and tabular-aligned counts."""
+    c = colors(dark)
+    fam = font_family()
+    w_pt = TEXT_WIDTH_IN * 72.0
+    wf_pt = 54.0
+    wf_bot = 1.0 - (3.0 + wf_pt) / height_pt
+
+    ax = fig.add_axes((0.0, wf_bot, 1.0, wf_pt / height_pt))
+    ax.set_facecolor(c["background"])
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.set_xticks([])
     ax.set_yticks([])
-
-    w_pt = rect[2] * TEXT_WIDTH_IN * 72.0
-    h_pt = rect[3] * fig.get_figheight() * 72.0
     ax.set_xlim(0, w_pt)
-    ax.set_ylim(0, h_pt)
+    ax.set_ylim(0, wf_pt)
+    fig.text(
+        0.008,
+        1.0 - 3.0 / height_pt,
+        "A",
+        fontsize=TAG_SIZE,
+        fontweight="bold",
+        va="top",
+        ha="left",
+        family=fam,
+        color=c["foreground"],
+    )
 
+    pad_l, pad_r, gap = 18.0, 4.0, 16.0
+    avail = w_pt - pad_l - pad_r - 2 * gap
+    weights = [0.64, 0.72, 1.64]
+    tot_w = sum(weights)
+    bws = [avail * w / tot_w for w in weights]
+    bxs = [pad_l, pad_l + bws[0] + gap, pad_l + bws[0] + gap + bws[1] + gap]
+    bh = wf_pt - 4.0
+    by = 2.0
+    card_bg = "#141923" if dark else "#FFFFFF"
+    card_edge = "#64748B" if dark else "#334155"
+    arrow_col = "#94A3B8" if dark else "#475569"
+
+    titles = ("Literature protocols", "Protocol implementation", "Model benchmark (B\u2013E)")
+    for bx, bw, title in zip(bxs, bws, titles, strict=True):
+        ax.add_patch(
+            FancyBboxPatch(
+                (bx, by),
+                bw,
+                bh,
+                boxstyle="round,pad=0,rounding_size=4.5",
+                facecolor=card_bg,
+                edgecolor=card_edge,
+                linewidth=0.85,
+                zorder=1,
+            )
+        )
+        ax.text(
+            bx + bw / 2,
+            by + bh - 8.0,
+            title,
+            ha="center",
+            va="center",
+            fontsize=BASE_SIZE + 0.1,
+            fontweight="bold",
+            family=fam,
+            color=c["foreground"],
+            zorder=2,
+        )
+
+    for i in range(2):
+        x_start = bxs[i] + bws[i] + 2.5
+        x_end = bxs[i + 1] - 2.5
+        ym = by + bh / 2
+        ax.annotate(
+            "",
+            xy=(x_end, ym),
+            xytext=(x_start, ym),
+            arrowprops={
+                "arrowstyle": "-|>,head_length=3.5,head_width=2.2",
+                "mutation_scale": 1.0,
+                "color": arrow_col,
+                "lw": 1.1,
+            },
+        )
+
+    # Box 1: recurring literature protocol counts
+    b0x, b0w = bxs[0], bws[0]
+    box1_rows = [
+        (f"{numbers['distinct_protocols']:,}", "distinct protocols", by + 23.5, c["foreground"]),
+        (f"{numbers['recurring_protocols']}", "in at least 2 studies", by + 10.5, c["muted"]),
+    ]
+    fs_row = SMALL_SIZE
+    num_w = max(
+        _text_width_pt(fig, ax, num, fontsize=fs_row, fontweight="bold", family=fam) for num, _, _, _ in box1_rows
+    )
+    lbl_w = max(
+        _text_width_pt(fig, ax, lbl, fontsize=fs_row, fontweight="normal", family=fam) for _, lbl, _, _ in box1_rows
+    )
+    split_x = b0x + (b0w - (num_w + 3.6 + lbl_w)) / 2 + num_w
+    for num, lbl, ry, lbl_col in box1_rows:
+        ax.text(
+            split_x,
+            ry,
+            num,
+            ha="right",
+            va="center",
+            fontsize=fs_row,
+            fontweight="bold",
+            family=fam,
+            color=lbl_col,
+            zorder=3,
+        )
+        ax.text(split_x + 3.6, ry, lbl, ha="left", va="center", fontsize=fs_row, family=fam, color=lbl_col, zorder=3)
+
+    # Box 2: scPertEval implementation + logo
+    b1x, b1w = bxs[1], bws[1]
+    impl_num = f"{numbers['implemented_protocols']} of {numbers['recurring_protocols']}"
+    impl_lbl = "implemented via"
+    inum_w = _text_width_pt(fig, ax, impl_num, fontsize=SMALL_SIZE, fontweight="bold", family=fam)
+    ilbl_w = _text_width_pt(fig, ax, impl_lbl, fontsize=SMALL_SIZE, fontweight="normal", family=fam)
+    isplit_x = b1x + (b1w - (inum_w + 3.4 + ilbl_w)) / 2 + inum_w
+    text_y = by + 29.5
     ax.text(
-        w_pt / 2,
-        h_pt - 4.5,
-        f"{title_bold} ({title_sub})",
-        ha="center",
+        isplit_x,
+        text_y,
+        impl_num,
+        ha="right",
         va="center",
         fontsize=SMALL_SIZE,
         fontweight="bold",
         family=fam,
         color=c["foreground"],
+        zorder=3,
     )
-
-    gap = 1.8
-    eg_w = 13.5
-    seq_w = sum(box_ws) + gap * (len(box_ws) - 1)
-    start_x = (w_pt - (eg_w + seq_w)) / 2 + eg_w
-    ph = 9.6
-    y1 = h_pt - 16.2
-    y2 = h_pt - 27.6
-
     ax.text(
-        start_x - 3.5,
-        0.5 * (y1 + y2),
-        "e.g.",
-        ha="right",
+        isplit_x + 3.4,
+        text_y,
+        impl_lbl,
+        ha="left",
         va="center",
-        fontsize=SMALL_SIZE - 0.85,
-        style="italic",
+        fontsize=SMALL_SIZE,
         family=fam,
-        color=fixed_ink,
+        color=c["foreground"],
+        zorder=3,
     )
 
-    for y_row, cells in ((y1, row1), (y2, row2)):
-        ax.plot([start_x + 2.0, start_x + seq_w - 2.0], [y_row, y_row], color=fixed_edge, linewidth=0.75, zorder=2)
-        sx = start_x
-        for (txt, differs, st_key), bw in zip(cells, box_ws, strict=True):
-            st = stages[st_key]
-            if differs:
-                fill, edge, lw, ink, wt = st["chip_bg"], st["accent"], 0.85, st["accent_text"], "bold"
-            else:
-                fill, edge, lw, ink, wt = card_bg, fixed_edge, 0.55, fixed_ink, "normal"
-            ax.add_patch(
-                FancyBboxPatch((sx, y_row - ph / 2), bw, ph, boxstyle="round,pad=0,rounding_size=1.8", facecolor=fill, edgecolor=edge, linewidth=lw, zorder=3)
-            )
-            ax.text(sx + bw / 2, y_row, txt, ha="center", va="center", fontsize=SMALL_SIZE - 1.15, fontweight=wt, family=fam, color=ink, zorder=4)
-            sx += bw + gap
-
-    ax_x = arrow_x_frac * w_pt
-    ax.add_patch(
-        FancyArrowPatch(
-            (ax_x, y2 - ph / 2 - 1.2),
-            (ax_x, 0.5),
-            arrowstyle="-|>,head_length=2.8,head_width=1.9",
-            linewidth=0.75,
-            color=c["muted"],
-            zorder=2,
-            clip_on=False,
+    logo_path = ASSETS_DIR / ("scPertEval-logo-dark.png" if dark else "scPertEval-logo-light.png")
+    if logo_path.exists():
+        img = plt.imread(str(logo_path))
+        aspect = img.shape[1] / img.shape[0]
+        lh = 19.5
+        lw = min(b1w - 14.0, lh * aspect)
+        lh = lw / aspect
+        cx = b1x + b1w / 2
+        cy = by + 4.5 + lh / 2
+        ax.imshow(
+            img,
+            extent=(cx - lw / 2, cx + lw / 2, cy - lh / 2, cy + lh / 2),
+            aspect="auto",
+            interpolation="antialiased",
+            zorder=3,
         )
-    )
+
+    # Box 3: monochrome task swatches + tabular-aligned counts
+    b2x = bxs[2]
+    row_ys = [by + 28.5, by + 18.0, by + 7.5]
+    fs_stat = SMALL_SIZE - 0.15
+    for ri, tid in enumerate(BENCHMARK_TASKS):
+        ry = row_ys[ri]
+        _draw_task_swatch(ax, b2x + 8.0, ry, 9.0, 6.2, tid, dark=dark, zorder=3)
+        ax.text(
+            b2x + 20.5,
+            ry,
+            SHORT_TASK_LABELS[tid],
+            ha="left",
+            va="center",
+            fontsize=SMALL_SIZE,
+            fontweight="bold",
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        m_num, p_num, pair_num = per_task_stats[tid]
+        ax.text(
+            b2x + 99.0,
+            ry,
+            m_num,
+            ha="right",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        ax.text(
+            b2x + 101.0,
+            ry,
+            "models \u00b7",
+            ha="left",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        ax.text(
+            b2x + 144.0,
+            ry,
+            p_num,
+            ha="right",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        ax.text(
+            b2x + 146.0,
+            ry,
+            "protocols \u2192",
+            ha="left",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        ax.text(
+            b2x + 201.5,
+            ry,
+            pair_num,
+            ha="right",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+        ax.text(
+            b2x + 203.5,
+            ry,
+            "pairs",
+            ha="left",
+            va="center",
+            fontsize=fs_stat,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+
+    return wf_bot
 
 
 def _draw_single_bump(
@@ -155,32 +444,36 @@ def _draw_single_bump(
     rect: tuple[float, float, float, float],
     df: pd.DataFrame,
     *,
+    task_id: str,
     title: str,
-    context_sub: str,
+    subtitle: str,
     badges: list[tuple[str, str]],
     label_a: str,
     label_b: str,
-    win_colors: tuple[str, str],
     dark: bool,
     fam: str,
 ) -> None:
     c = colors(dark)
     bg_line = "#374151" if dark else "#CBD5E1"
+    win_colors = ("#F8FAFC", "#FB7185") if dark else ("#0F172A", "#BE123C")
+
     ax = fig.add_axes(rect)
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.set_facecolor(c["background"])
 
     n_models = len(df)
-    ax.set_xlim(-0.82, 2.12)
+    ax.set_xlim(-0.88, 2.15)
     ax.set_ylim(n_models + 0.65, 0.25)
     ax.set_xticks([0.0, 1.0])
-    ax.set_xticklabels([label_a, label_b], fontsize=SMALL_SIZE - 0.35, linespacing=1.05, family=fam, color=c["foreground"])
-    ax.tick_params(axis="x", length=0, pad=3)
+    ax.set_xticklabels(
+        [label_a, label_b], fontsize=SMALL_SIZE - 0.1, linespacing=1.05, family=fam, color=c["foreground"]
+    )
+    ax.tick_params(axis="x", length=0, pad=2.5)
     ax.set_yticks([])
 
     for xv in (0.0, 1.0):
-        ax.plot([xv, xv], [1.0, n_models], color=c["grid"], linewidth=0.65, zorder=1)
+        ax.plot([xv, xv], [1.0, n_models], color=c["grid"], linewidth=0.7, zorder=1)
 
     for r in df.itertuples(index=False):
         ra, rb = float(r.rank_a), float(r.rank_b)
@@ -188,25 +481,27 @@ def _draw_single_bump(
         wb = str(r.winner_b).lower() == "true"
         if not (wa or wb):
             ax.plot([0.0, 1.0], [ra, rb], color=bg_line, linewidth=0.75, zorder=2)
-            ax.scatter([0.0, 1.0], [ra, rb], s=7.5, color=bg_line, zorder=2)
+            ax.scatter([0.0, 1.0], [ra, rb], s=7.0, color=bg_line, zorder=2)
 
+    used_left: set[int] = set()
     for r in df.itertuples(index=False):
         ra, rb = float(r.rank_a), float(r.rank_b)
         wa = str(r.winner_a).lower() == "true"
         wb = str(r.winner_b).lower() == "true"
         if not (wa or wb):
             continue
+        used_left.add(round(ra))
         col = win_colors[0] if wa else win_colors[1]
         m_lbl = MODEL_LABELS.get(r.model, r.model)
-        ax.plot([0.0, 1.0], [ra, rb], color=col, linewidth=1.6, zorder=4)
-        ax.scatter([0.0, 1.0], [ra, rb], s=17, color=col, zorder=5)
+        ax.plot([0.0, 1.0], [ra, rb], color=col, linewidth=1.7, zorder=4)
+        ax.scatter([0.0, 1.0], [ra, rb], s=18, color=col, zorder=5)
         ax.text(
             -0.08,
             ra,
-            f"#{int(ra)} {m_lbl}" if wa else f"#{int(ra)}",
+            f"#1 {m_lbl}" if wa else f"#{round(ra)}",
             ha="right",
             va="center",
-            fontsize=SMALL_SIZE - 0.45,
+            fontsize=SMALL_SIZE - 0.35,
             fontweight="bold" if wa else "normal",
             family=fam,
             color=col if wa else c["muted"],
@@ -216,10 +511,10 @@ def _draw_single_bump(
         ax.text(
             1.08,
             rb,
-            f"{m_lbl} #{int(rb)}" if wb else f"#{int(rb)}",
+            f"{m_lbl} #1" if wb else f"#{round(rb)}",
             ha="left",
             va="center",
-            fontsize=SMALL_SIZE - 0.45,
+            fontsize=SMALL_SIZE - 0.35,
             fontweight="bold" if wb else "normal",
             family=fam,
             color=col if wb else c["muted"],
@@ -227,32 +522,61 @@ def _draw_single_bump(
             clip_on=False,
         )
 
-    ax.text(-0.08, n_models, f"#{n_models}", ha="right", va="center", fontsize=SMALL_SIZE - 0.85, family=fam, color=c["muted"])
+    if n_models not in used_left:
+        ax.text(
+            -0.08,
+            n_models,
+            f"#{n_models}",
+            ha="right",
+            va="center",
+            fontsize=SMALL_SIZE - 0.65,
+            family=fam,
+            color="#64748B" if dark else "#94A3B8",
+        )
 
-    left, bottom, width, height = rect
-    hdr_h_pt = 19.0
-    hdr_h = hdr_h_pt / (fig.get_figheight() * 72.0)
-    ax_h = fig.add_axes((left, bottom + height, width, hdr_h))
+    # Header: colored taxonomy section badges + monochrome task swatch + title + subtitle
+    fig_w_pt, fig_h_pt = fig.get_figwidth() * 72.0, fig.get_figheight() * 72.0
+    hw_pt, hh_pt = rect[2] * fig_w_pt, 22.0
+    ax_h = fig.add_axes((rect[0], rect[1] + rect[3] + 1.0 / fig_h_pt, rect[2], hh_pt / fig_h_pt))
     ax_h.set_facecolor("none")
     for spine in ax_h.spines.values():
         spine.set_visible(False)
     ax_h.set_xticks([])
     ax_h.set_yticks([])
-    hw_pt = width * TEXT_WIDTH_IN * 72.0
     ax_h.set_xlim(0, hw_pt)
-    ax_h.set_ylim(0, hdr_h_pt)
+    ax_h.set_ylim(0, hh_pt)
 
-    badge_ws = [max(10.5, len(tag) * 3.1 + 4.4) for tag, _ in badges]
-    badges_total = sum(badge_ws) + max(0, len(badges) - 1) * 1.8
-    tw_est = len(title) * 3.05
-    total_w = badges_total + 3.2 + tw_est
-    bx = min(max(-4.0, (hw_pt - total_w) / 2), hw_pt - total_w - 3.0)
-    cur_bx = bx
-    for tag, st_key in badges:
-        w_used = draw_section_badge(ax_h, cur_bx, 13.5, tag, st_key, dark=dark, fam=fam, h=7.8, pad_x=2.0, fontsize=4.7)
-        cur_bx += w_used + 1.8
-    ax_h.text(cur_bx + 1.4, 13.5, title, ha="left", va="center", fontsize=SMALL_SIZE - 0.25, fontweight="bold", family=fam, color=c["foreground"], clip_on=False)
-    ax_h.text(hw_pt / 2, 3.5, context_sub, ha="center", va="center", fontsize=SMALL_SIZE - 0.65, family=fam, color=c["muted"], clip_on=False)
+    bws = [12.5 if len(t) > 1 else 9.2 for t, _ in badges]
+    tot_b = sum(bws) + 1.4 * (len(bws) - 1)
+    est_t = len(title) * 3.05 + 11.5
+    cur_x = max(1.0, (hw_pt - (tot_b + 3.5 + est_t)) / 2)
+    for (sec, stk), bw in zip(badges, bws, strict=True):
+        draw_section_badge(ax_h, cur_x, 15.0, sec, stk, dark=dark, fam=fam, h=7.2, fontsize=4.4, fixed_w=bw)
+        cur_x += bw + 1.4
+    _draw_task_swatch(ax_h, cur_x + 2.0, 15.0, 7.6, 5.4, task_id, dark=dark, zorder=5)
+    ax_h.text(
+        cur_x + 11.8,
+        15.0,
+        title,
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.15,
+        fontweight="bold",
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+    ax_h.text(
+        hw_pt / 2,
+        4.5,
+        subtitle,
+        ha="center",
+        va="center",
+        fontsize=SMALL_SIZE - 0.55,
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
 
 
 def ranking_sensitivity_figure(
@@ -262,7 +586,7 @@ def ranking_sensitivity_figure(
     dark: bool = False,
     scope_audit: Path = SCOPE_AUDIT,
 ) -> Any:
-    """Compose Fig. 3 (Ranking sensitivity + inline comparison headers + concrete contrasts + bump plots)."""
+    """Compose Fig. 3 (A workflow, B all pairs, C single-choice table+meters, D option pairs, E bump reversals)."""
     numbers = workflow_numbers(census, ranking, scope_audit=scope_audit)
     disagreement = pd.read_csv(ranking / "task-protocol-disagreement.csv")
     factors = pd.read_csv(ranking / "factor-sensitivity.csv")
@@ -275,524 +599,632 @@ def ranking_sensitivity_figure(
     fam = font_family()
     fig_h = FIGURE_HEIGHT_IN
     fig = plt.figure(figsize=(TEXT_WIDTH_IN, fig_h), dpi=300, facecolor=c["background"])
-    height_pt = fig_h * 72.0
-    width_pt = TEXT_WIDTH_IN * 72.0
-    tag_x = 0.008
+    w_pt, h_pt = TEXT_WIDTH_IN * 72.0, fig_h * 72.0
 
-    # 1. Panel A: Ranking workflow with per-task model, protocol, and unique-pair counts
-    wf_pt = 55.0
-    wf_bottom = 1.0 - (3.0 + wf_pt) / height_pt
+    # 1. Panel A: workflow banner
     dis = disagreement_data(disagreement)
-    per_task_stats = {}
+    dis_by_task = dis.set_index("task")
+    per_task_stats: dict[str, tuple[str, str, str]] = {}
     for task in BENCHMARK_TASKS:
         sub_s = shares[shares["task"] == task]
-        sub_d = dis[dis["task"] == task]
+        sub_d = dis_by_task.loc[task]
         per_task_stats[task] = (
             str(int(sub_s["model"].nunique())),
             str(int(sub_s["n_protocols"].max())),
-            f"{int(sub_d['n_protocol_pairs'].iloc[0]):,}",
+            f"{int(sub_d['n_protocol_pairs']):,}",
         )
+    wf_bot = _draw_panel_a(fig, numbers, per_task_stats, h_pt, dark=dark)
 
-    short_task_names = {
-        "essential_perturbation_generalization": "Genetic, few-shot",
-        "genetic_context_transfer": "Genetic, zero-shot",
-        "chemical_context_transfer": "Chemical, zero-shot",
-    }
-    logo_path = ASSETS_DIR / ("scPertEval-logo-dark.png" if dark else "scPertEval-logo-light.png")
-    boxes_a = [
-        (
-            "Literature protocols",
-            [
-                (f"{numbers['distinct_protocols']:,}", "distinct protocols"),
-                (f"{numbers['recurring_protocols']}", "in at least 2 studies"),
-            ],
-        ),
-        (
-            "Protocol implementation",
-            [
-                ("__LOGO__", (f"{numbers['implemented_protocols']} of {numbers['recurring_protocols']}", "implemented via"), logo_path),
-            ],
-        ),
-        (
-            "Model benchmark (B\u2013E)",
-            [
-                (
-                    short_task_names[t],
-                    *per_task_stats[t],
-                    BENCHMARK_TASK_COLORS[t],
-                    CENSUS_TASKS[t].endswith("Few-shot"),
-                )
-                for t in BENCHMARK_TASKS
-            ],
-        ),
-    ]
-    draw_horizontal_flow(
-        fig,
-        (0.0, wf_bottom, 1.0, wf_pt / height_pt),
-        boxes_a,
-        box_weights=[0.64, 0.72, 1.64],
-        dark=dark,
-        tag="A",
-        tag_x=tag_x,
-    )
-
-    # 2. Inline comparison headers + 5-slot pipeline schematics aligned 1-to-1 with Panel C columns
-    x0_b = 0.222
-    x_max = 1.05
-    bars_w = 0.240
-    x0_c = x0_b + bars_w + 0.036
-    heat_w = 0.992 - x0_c
-
-    hdr_c_pt = 42.0
-    hdr_top = wf_bottom - 9.0 / height_pt
-    hdr_c_bot = hdr_top - hdr_c_pt / height_pt
-
-    bc_top = hdr_c_bot - 2.0 / height_pt
-    bc_header_pt = 38.0
-    bc_panel_top = bc_top - bc_header_pt / height_pt
-    bc_panel_h = 72.0 / height_pt
-    bc_panel_bottom = bc_panel_top - bc_panel_h
-
-    left_w = (x0_b + bars_w) - 0.032
-    left_arrow_frac = ((x0_b + bars_w * (0.45 / x_max)) - 0.032) / left_w
-    _draw_two_protocol_header(
-        fig,
-        (0.032, bc_panel_top + 3.0 / height_pt, left_w, hdr_top - (bc_panel_top + 3.0 / height_pt)),
-        title_bold="All protocol pairs",
-        title_sub="differ in 1 or more choices",
-        row1=[
-            ("All genes", True, "representation"),
-            ("Pseudobulk", True, "representation"),
-            ("Ctrl-cent.", True, "representation"),
-            ("Pearson", True, "metrics"),
-            ("Mean", False, "reporting"),
-        ],
-        row2=[
-            ("2,000 HVGs", True, "representation"),
-            ("Single-cell", True, "representation"),
-            ("Uncentered", True, "representation"),
-            ("MMD", True, "metrics"),
-            ("Mean", False, "reporting"),
-        ],
-        box_ws=[38.0, 36.5, 36.5, 28.0, 23.0],
-        arrow_x_frac=left_arrow_frac,
-        dark=dark,
-        fam=fam,
-    )
-
-    # Panel C column geometry (exact 5-slot pipeline order 2.2 | 2.4+3 | 2.5 | 3 | 5.2,
-    # shared across top schematic, headers, and heatmap for exact 1-to-1 alignment)
-    cw_total_pt = heat_w * width_pt
-    cell_gap_pt = 2.6
-    cell_w_pt = (cw_total_pt - 4 * cell_gap_pt) / 5.0
-    col_lefts = [i * (cell_w_pt + cell_gap_pt) for i in range(5)]
-    col_centers = [x + cell_w_pt / 2 for x in col_lefts]
-
-    card_bg = "#141923" if dark else "#FFFFFF"
-    fixed_edge = "#475569" if dark else "#CBD5E1"
-    fixed_ink = "#94A3B8" if dark else "#64748B"
-
-    ax_c_top = fig.add_axes((x0_c, hdr_c_bot, heat_w, hdr_c_pt / height_pt))
-    ax_c_top.set_facecolor("none")
-    for spine in ax_c_top.spines.values():
-        spine.set_visible(False)
-    ax_c_top.set_xticks([])
-    ax_c_top.set_yticks([])
-    ax_c_top.set_xlim(0, cw_total_pt)
-    ax_c_top.set_ylim(0, hdr_c_pt)
-
-    ax_c_top.text(
-        cw_total_pt / 2,
-        hdr_c_pt - 4.5,
-        "Matched protocol pairs (1 choice or coupled set varied)",
-        ha="center",
-        va="center",
-        fontsize=SMALL_SIZE - 0.15,
-        fontweight="bold",
-        family=fam,
-        color=c["foreground"],
-    )
-
-    ph = 9.6
-    y1 = hdr_c_pt - 16.2
-    y2 = hdr_c_pt - 27.6
-    pill_w = cell_w_pt - 1.4
-
-    ax_c_top.text(
-        -2.4,
-        0.5 * (y1 + y2),
-        "e.g.",
-        ha="right",
-        va="center",
-        fontsize=SMALL_SIZE - 0.9,
-        style="italic",
-        family=fam,
-        color=fixed_ink,
-        clip_on=False,
-    )
-
-    c_row1 = [
-        ("All genes", True, "representation"),
-        ("Pseudobulk", False, "representation"),
-        ("Uncentered", False, "representation"),
-        ("R\u00b2", False, "metrics"),
-        ("Mean", False, "reporting"),
-    ]
-    c_row2 = [
-        ("Top-50 DEGs", True, "representation"),
-        ("Pseudobulk", False, "representation"),
-        ("Uncentered", False, "representation"),
-        ("R\u00b2", False, "metrics"),
-        ("Mean", False, "reporting"),
-    ]
-    for y_row, cells in ((y1, c_row1), (y2, c_row2)):
-        ax_c_top.plot([col_centers[0], col_centers[4]], [y_row, y_row], color=fixed_edge, linewidth=0.75, zorder=2)
-        for col_i, (txt, differs, st_key) in enumerate(cells):
-            st = stages[st_key]
-            if differs:
-                fill, edge, lw, ink, wt = st["chip_bg"], st["accent"], 0.85, st["accent_text"], "bold"
-            else:
-                fill, edge, lw, ink, wt = card_bg, fixed_edge, 0.55, fixed_ink, "normal"
-            px = col_centers[col_i] - pill_w / 2
-            ax_c_top.add_patch(
-                FancyBboxPatch((px, y_row - ph / 2), pill_w, ph, boxstyle="round,pad=0,rounding_size=1.8", facecolor=fill, edgecolor=edge, linewidth=lw, zorder=3)
-            )
-            ax_c_top.text(col_centers[col_i], y_row, txt, ha="center", va="center", fontsize=SMALL_SIZE - 1.15, fontweight=wt, family=fam, color=ink, zorder=4)
-
-    ax_c_top.add_patch(
-        FancyArrowPatch(
-            (cw_total_pt / 2, y2 - ph / 2 - 1.2),
-            (cw_total_pt / 2, 0.5),
-            arrowstyle="-|>,head_length=2.6,head_width=1.8",
-            linewidth=0.75,
-            color=c["muted"],
-            zorder=2,
-            clip_on=False,
-        )
-    )
-
-    # 3. Panels B & C
-    n_tasks = len(BENCHMARK_TASKS)
-    ax_b = fig.add_axes((x0_b, bc_panel_bottom, bars_w, bc_panel_h))
-    ax_b.set_facecolor(c["background"])
-    for spine in ax_b.spines.values():
-        spine.set_visible(False)
-    ax_b.set_xlim(0, x_max)
-    ax_b.set_ylim(-0.5, n_tasks - 0.5)
-    for gx in (0.0, 0.5, 1.0):
-        ax_b.axvline(gx, color=c["grid"], linewidth=0.45, zorder=0)
-
-    y_pos = [n_tasks - 1 - i for i in range(n_tasks)]
-    ax_b.set_yticks(y_pos)
-    ax_b.set_yticklabels([CENSUS_TASKS[t] for t in BENCHMARK_TASKS], fontsize=BASE_SIZE - 0.4, family=fam, color=c["foreground"])
-    ax_b.tick_params(axis="y", length=0, pad=5)
-    ax_b.set_xticks([0.0, 0.5, 1.0])
-    ax_b.set_xticklabels(["0%", "50%", "100%"], fontsize=BASE_SIZE - 0.5, family=fam, color=c["foreground"])
-    ax_b.tick_params(axis="x", length=0, pad=2)
-
-    for i, row in enumerate(dis.itertuples(index=False)):
-        y = n_tasks - 1 - i
-        rate = float(row.winner_disagreement_rate)
-        ax_b.barh(y, rate, height=0.62, color=BENCHMARK_TASK_COLORS[row.task], edgecolor="none", zorder=2)
-        ax_b.text(
-            rate + 0.022,
-            y,
-            row.label,
-            ha="left",
-            va="center",
-            fontsize=SMALL_SIZE - 0.1,
-            linespacing=1.05,
+    # 2. Panels B & C headers and continuous horizontal row lanes
+    hdr_top = wf_bot - 8.0 / h_pt
+    for tag, xp, title, sub in (
+        ("B", 0.008, "All protocol pairs", "Protocols differ in 1 or more evaluation choices"),
+        ("C", 0.456, "Vary one evaluation choice at a time", "All other evaluation choices held identical"),
+    ):
+        fig.text(xp, hdr_top, tag, fontsize=TAG_SIZE, fontweight="bold", va="top", family=fam, color=c["foreground"])
+        fig.text(
+            xp + 0.020,
+            hdr_top - 0.5 / h_pt,
+            title,
+            fontsize=BASE_SIZE - 0.05,
+            fontweight="bold",
+            va="top",
             family=fam,
             color=c["foreground"],
-            bbox={"facecolor": c["background"], "edgecolor": "none", "pad": 0.35},
+        )
+        fig.text(
+            xp + 0.020, hdr_top - 10.5 / h_pt, sub, fontsize=SMALL_SIZE - 0.4, va="top", family=fam, color=c["muted"]
+        )
+
+    c_hdr_pt = 38.0
+    bc_panel_pt = 74.0
+    bc_panel_h = bc_panel_pt / h_pt
+    bc_panel_bot = hdr_top - 22.0 / h_pt - c_hdr_pt / h_pt - bc_panel_h
+
+    x0_lane, lane_w = 0.010, 0.982
+    x0_b, bars_w = 0.192, 0.216
+    x0_c, heat_w = 0.464, 0.524
+
+    def row_cy_pt(ri: int) -> float:
+        return ((2 - ri) - (-0.5)) / 3.0 * bc_panel_pt
+
+    lane_bg = "#141923" if dark else "#F8FAFC"
+    lane_edge = "#27303F" if dark else "#E2E8F0"
+    ax_lanes = fig.add_axes((x0_lane, bc_panel_bot, lane_w, bc_panel_h))
+    ax_lanes.set_facecolor("none")
+    for spine in ax_lanes.spines.values():
+        spine.set_visible(False)
+    lw_pt = lane_w * w_pt
+    ax_lanes.set_xlim(0, lw_pt)
+    ax_lanes.set_ylim(0, bc_panel_pt)
+    ax_lanes.set_xticks([])
+    ax_lanes.set_yticks([])
+
+    lane_box_h = 0.84 / 3.0 * bc_panel_pt
+    for ri, tid in enumerate(BENCHMARK_TASKS):
+        cy = row_cy_pt(ri)
+        ax_lanes.add_patch(
+            FancyBboxPatch(
+                (0.5, cy - lane_box_h / 2),
+                lw_pt - 1.0,
+                lane_box_h,
+                boxstyle="round,pad=0,rounding_size=3.2",
+                facecolor=lane_bg,
+                edgecolor=lane_edge,
+                linewidth=0.65,
+                zorder=0,
+            )
+        )
+        _draw_task_swatch(ax_lanes, 6.0, cy, 9.4, 6.6, tid, dark=dark, zorder=3)
+        ax_lanes.text(
+            18.5,
+            cy,
+            SHORT_TASK_LABELS[tid],
+            ha="left",
+            va="center",
+            fontsize=BASE_SIZE - 0.35,
+            fontweight="bold",
+            family=fam,
+            color=c["foreground"],
             zorder=3,
         )
+
+    # Panel B: monochrome task-styled bars
+    ax_b = fig.add_axes((x0_b, bc_panel_bot, bars_w, bc_panel_h))
+    ax_b.set_facecolor("none")
+    for spine in ax_b.spines.values():
+        spine.set_visible(False)
+    ax_b.set_xlim(0, 1.05)
+    ax_b.set_ylim(-0.5, 2.5)
+    zero_line_col = "#475569" if dark else "#CBD5E1"
+    grid_line_col = "#27303F" if dark else "#E2E8F0"
+    for gx in (0.0, 0.5, 1.0):
+        ax_b.axvline(gx, color=zero_line_col if gx == 0.0 else grid_line_col, lw=0.6 if gx == 0.0 else 0.45, zorder=1)
+    ax_b.set_yticks([])
+    ax_b.set_xticks([0.0, 0.5, 1.0])
+    ax_b.set_xticklabels(["0%", "50%", "100%"], fontsize=SMALL_SIZE - 0.1, family=fam, color=c["muted"])
+    ax_b.tick_params(axis="x", length=0, pad=2)
+    for ri, tid in enumerate(BENCHMARK_TASKS):
+        y = 2 - ri
+        row_d = dis_by_task.loc[tid]
+        rate = float(row_d["winner_disagreement_rate"])
+        st = _task_mono_style(tid, dark=dark)
+        with mpl.rc_context({"hatch.color": st["edge"], "hatch.linewidth": st["hatch_lw"]}):
+            ax_b.barh(
+                y,
+                rate,
+                height=0.56,
+                facecolor=st["face"],
+                edgecolor=st["edge"],
+                linewidth=st["lw"],
+                hatch=st["hatch"],
+                zorder=2,
+            )
+        ax_b.text(
+            rate + 0.028,
+            y,
+            str(row_d["label"]),
+            ha="left",
+            va="center",
+            fontsize=SMALL_SIZE - 0.3,
+            linespacing=1.0,
+            family=fam,
+            color=c["foreground"],
+            zorder=3,
+        )
+
+    # Panel C: unshaded table cards + compact bottom 0–100% task-styled meter
+    cw_pt = heat_w * w_pt
+    gap_pt = 3.2
+    cell_w_pt = (cw_pt - 4 * gap_pt) / 5.0
+    col_lefts = [i * (cell_w_pt + gap_pt) for i in range(5)]
+    col_centers = [x + cell_w_pt / 2 for x in col_lefts]
+
+    ax_c = fig.add_axes((x0_c, bc_panel_bot, heat_w, bc_panel_h))
+    ax_c.set_facecolor("none")
+    for spine in ax_c.spines.values():
+        spine.set_visible(False)
+    ax_c.set_xlim(0, cw_pt)
+    ax_c.set_ylim(0, bc_panel_pt)
+    ax_c.set_xticks([])
+    ax_c.set_yticks([])
+
+    ax_ch = fig.add_axes((x0_c, bc_panel_bot + bc_panel_h, heat_w, c_hdr_pt / h_pt))
+    ax_ch.set_facecolor("none")
+    for spine in ax_ch.spines.values():
+        spine.set_visible(False)
+    ax_ch.set_xlim(0, cw_pt)
+    ax_ch.set_ylim(0, c_hdr_pt)
+    ax_ch.set_xticks([])
+    ax_ch.set_yticks([])
+
+    guide_col = "#64748B" if dark else "#94A3B8"
+    for gx in (col_lefts[1] - gap_pt / 2, col_lefts[1] + cell_w_pt + gap_pt / 2):
+        ax_ch.plot([gx, gx], [0, c_hdr_pt - 1.0], color=guide_col, lw=0.55, ls=":")
+        ax_c.plot([gx, gx], [1.0, bc_panel_pt - 1.0], color=guide_col, lw=0.55, ls=":")
 
     cleaned_f = factors.assign(
         n_matched_contrasts=factors["n_matched_contrasts"].astype(int),
         n_winner_changes=factors["n_winner_changes"].replace({"True": 1, "False": 0, True: 1, False: 0}).astype(int),
     )
+    cell_h_pt = 0.74 / 3.0 * bc_panel_pt
+    card_bg = "#181F2C" if dark else "#FFFFFF"
+    card_border = "#384252" if dark else "#CBD5E1"
+    track_bg = "#0E1117" if dark else "#EEF2F6"
+    track_border = "#2B3444" if dark else "#DCE3EC"
+    zero_ink = "#64748B" if dark else "#94A3B8"
 
-    c_cols = [
-        ([("2.2", "representation")], "Feature\nselection &\nweighting", ["feature_panel", "target_policy", "weighting"]),
-        ([("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Embedding +\npopulation\nsummarization\n+ metric", ["evaluation_family"]),
-        ([("2.5", "representation")], "Perturbation\neffect isolation", ["centering"]),
-        ([("3", "metrics")], "Metric", ["score_function"]),
-        ([("5.2", "reporting")], "Aggregation", ["aggregation"]),
-    ]
-
-    ax_c = fig.add_axes((x0_c, bc_panel_bottom, heat_w, bc_panel_h))
-    ax_c.set_facecolor(c["background"])
-    for spine in ax_c.spines.values():
-        spine.set_visible(False)
-    ax_c.set_xlim(0, cw_total_pt)
-    ax_c.set_ylim(-0.5, n_tasks - 0.5)
-    ax_c.set_xticks([])
-    ax_c.set_yticks([])
-
-    ax_c_hdr = fig.add_axes((x0_c, bc_panel_top, heat_w, bc_header_pt / height_pt))
-    ax_c_hdr.set_facecolor("none")
-    for spine in ax_c_hdr.spines.values():
-        spine.set_visible(False)
-    ax_c_hdr.set_xticks([])
-    ax_c_hdr.set_yticks([])
-    ax_c_hdr.set_xlim(0, cw_total_pt)
-    ax_c_hdr.set_ylim(0, bc_header_pt)
-
-    # Subtle dotted vertical guides framing the coupled column (index 1)
-    for gx_pt in (col_lefts[1] - cell_gap_pt / 2, col_lefts[1] + cell_w_pt + cell_gap_pt / 2):
-        ax_c_hdr.plot([gx_pt, gx_pt], [0.0, bc_header_pt], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
-        ax_c.plot([gx_pt, gx_pt], [-0.46, n_tasks - 0.54], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
-
-    cmap = LinearSegmentedColormap.from_list("winner_change_slate", list(SLATE_SEQUENTIAL))
-    for col_idx, (col_badges, col_title, factor_keys) in enumerate(c_cols):
-        cx_pt = col_lefts[col_idx]
-        cc_pt = col_centers[col_idx]
-        if len(col_badges) == 1:
-            st = stages[col_badges[0][1]]
-            ax_c_hdr.plot([cx_pt + 1.0, cx_pt + cell_w_pt - 1.0], [1.5, 1.5], color=st["accent"], linewidth=1.6, solid_capstyle="butt")
-            sec, st_key = col_badges[0]
-            bw = 14.5
-            draw_section_badge(ax_c_hdr, cc_pt - bw / 2, bc_header_pt - 4.0, sec, st_key, dark=dark, fam=fam, h=7.8, fontsize=4.9, fixed_w=bw)
+    for ci, (badges, title, concrete_sub, fkeys) in enumerate(C_COLS):
+        cx, cc = col_lefts[ci], col_centers[ci]
+        if len(badges) == 1:
+            st_tok = stages[badges[0][1]]
+            ax_ch.plot([cx + 1, cx + cell_w_pt - 1], [1.2, 1.2], color=st_tok["accent"], lw=1.6)
+            draw_section_badge(
+                ax_ch,
+                cc - 7.0,
+                c_hdr_pt - 4.5,
+                badges[0][0],
+                badges[0][1],
+                dark=dark,
+                fam=fam,
+                h=7.4,
+                fontsize=4.6,
+                fixed_w=14.0,
+            )
         else:
-            st0 = stages[col_badges[0][1]]
-            st1 = stages[col_badges[-1][1]]
-            ax_c_hdr.plot([cx_pt + 1.0, cc_pt + 4.5], [1.5, 1.5], color=st0["accent"], linewidth=1.6, solid_capstyle="butt")
-            ax_c_hdr.plot([cc_pt + 4.5, cx_pt + cell_w_pt - 1.0], [1.5, 1.5], color=st1["accent"], linewidth=1.6, solid_capstyle="butt")
-            b_ws = [9.8 if len(sec) == 1 else 13.0 for sec, _ in col_badges]
-            b_gap = 1.6
-            tot_bw = sum(b_ws) + b_gap * (len(col_badges) - 1)
-            cur_bx = cc_pt - tot_bw / 2
-            for (sec, st_key), bw in zip(col_badges, b_ws, strict=True):
-                draw_section_badge(ax_c_hdr, cur_bx, bc_header_pt - 4.0, sec, st_key, dark=dark, fam=fam, h=7.6, fontsize=4.55, fixed_w=bw)
-                cur_bx += bw + b_gap
+            st0, st1 = stages[badges[0][1]], stages[badges[-1][1]]
+            ax_ch.plot([cx + 1, cc + 4], [1.2, 1.2], color=st0["accent"], lw=1.6)
+            ax_ch.plot([cc + 4, cx + cell_w_pt - 1], [1.2, 1.2], color=st1["accent"], lw=1.6)
+            bws = [11.8 if len(s) > 1 else 9.0 for s, _ in badges]
+            cur = cc - (sum(bws) + 1.2 * (len(bws) - 1)) / 2
+            for (sec, stk), bw in zip(badges, bws, strict=True):
+                draw_section_badge(
+                    ax_ch, cur, c_hdr_pt - 4.5, sec, stk, dark=dark, fam=fam, h=7.1, fontsize=4.25, fixed_w=bw
+                )
+                cur += bw + 1.2
 
-        ax_c_hdr.text(
-            cc_pt,
-            3.5,
-            col_title,
+        ax_ch.text(
+            cc,
+            13.5,
+            title,
             ha="center",
             va="bottom",
-            fontsize=SMALL_SIZE - 0.55,
+            fontsize=SMALL_SIZE - 0.5,
             fontweight="bold",
-            linespacing=0.96,
+            linespacing=0.94,
             family=fam,
             color=c["foreground"],
+        )
+        ax_ch.text(
+            cc,
+            3.0,
+            concrete_sub,
+            ha="center",
+            va="bottom",
+            fontsize=SMALL_SIZE - 1.35,
+            style="italic",
+            family=fam,
+            color=c["muted"],
+        )
+
+        sub_f = (
+            cleaned_f[cleaned_f["factor"].isin(fkeys)]
+            .groupby("task")[["n_matched_contrasts", "n_winner_changes"]]
+            .sum()
+        )
+        for ri, tid in enumerate(BENCHMARK_TASKS):
+            cy = row_cy_pt(ri)
+            y0 = cy - cell_h_pt / 2
+            n = int(sub_f.loc[tid, "n_matched_contrasts"]) if tid in sub_f.index else 0
+            k = int(sub_f.loc[tid, "n_winner_changes"]) if tid in sub_f.index else 0
+            rate = k / n if n else 0.0
+            st_m = _task_mono_style(tid, dark=dark)
+
+            ax_c.add_patch(
+                Rectangle((cx, y0), cell_w_pt, cell_h_pt, facecolor=card_bg, edgecolor=card_border, lw=0.6, zorder=1)
+            )
+            ax_c.text(
+                cc,
+                y0 + cell_h_pt - 4.6,
+                f"{rate:.0%}" if n else "\u2013",
+                ha="center",
+                va="center",
+                fontsize=SMALL_SIZE - 0.15,
+                fontweight="bold",
+                family=fam,
+                color=zero_ink if (n == 0 or rate == 0) else c["foreground"],
+                zorder=4,
+            )
+            ax_c.text(
+                cc,
+                y0 + cell_h_pt - 10.3,
+                f"{k}/{n}" if n else "",
+                ha="center",
+                va="center",
+                fontsize=SMALL_SIZE - 1.2,
+                family=fam,
+                color=zero_ink if (n == 0 or rate == 0) else c["muted"],
+                zorder=4,
+            )
+
+            pad_x = 3.0
+            track_w = cell_w_pt - 2 * pad_x
+            track_h = 3.6
+            track_y = y0 + 1.6
+            ax_c.add_patch(
+                Rectangle(
+                    (cx + pad_x, track_y),
+                    track_w,
+                    track_h,
+                    facecolor=track_bg,
+                    edgecolor=track_border,
+                    lw=0.4,
+                    zorder=2,
+                )
+            )
+            if n and rate > 0:
+                with mpl.rc_context({"hatch.color": st_m["edge"], "hatch.linewidth": 0.5}):
+                    ax_c.add_patch(
+                        Rectangle(
+                            (cx + pad_x, track_y),
+                            rate * track_w,
+                            track_h,
+                            facecolor=st_m["face"],
+                            edgecolor=st_m["edge"],
+                            lw=0.6,
+                            hatch=st_m["hatch"],
+                            zorder=3,
+                        )
+                    )
+
+    lbl_y = bc_panel_bot - 10.5 / h_pt
+    fig.text(
+        x0_b + bars_w * 0.48,
+        lbl_y,
+        "Pairs picking a different #1 model",
+        ha="center",
+        va="top",
+        fontsize=BASE_SIZE - 0.45,
+        family=fam,
+        color=c["foreground"],
+    )
+    fig.text(
+        x0_c + heat_w * 0.50,
+        lbl_y,
+        "Matched pairs picking a different #1 model  (*coupled choices)",
+        ha="center",
+        va="top",
+        fontsize=BASE_SIZE - 0.45,
+        family=fam,
+        color=c["foreground"],
+    )
+
+    # 3. Panel D: specific pairs of options across the 3 benchmark tasks
+    de_top = bc_panel_bot - 26.5 / h_pt
+    de_bot = 26.0 / h_pt
+    de_h = de_top - de_bot
+    fig.text(
+        0.008,
+        de_top + 2.0 / h_pt,
+        "D",
+        fontsize=TAG_SIZE,
+        fontweight="bold",
+        va="top",
+        family=fam,
+        color=c["foreground"],
+    )
+    fig.text(
+        0.026,
+        de_top + 1.5 / h_pt,
+        "Compare specific pairs of options",
+        fontsize=BASE_SIZE - 0.05,
+        fontweight="bold",
+        va="top",
+        family=fam,
+        color=c["foreground"],
+    )
+    fig.text(
+        0.026,
+        de_top - 8.2 / h_pt,
+        "Protocols differ only in the two listed options",
+        fontsize=SMALL_SIZE - 0.45,
+        va="top",
+        family=fam,
+        color=c["muted"],
+    )
+
+    _, points_all = (
+        contrast_data(contrasts)
+        if not contrasts.empty
+        else (
+            pd.DataFrame(columns=["contrast", "rate", "label"]),
+            pd.DataFrame(columns=["contrast", "task", "winner_change_rate"]),
+        )
+    )
+    ys = [6.45, 5.45, 4.45, 3.45, 2.45, 0.78, -0.22]
+    plot_h = de_h - 30.0 / h_pt
+    x0_cols = [0.288, 0.354, 0.420]
+    col_w = 0.055
+    short_hdrs = ["Genetic\nfew-shot", "Genetic\nzero-shot", "Chemical\nzero-shot"]
+    row_sep_col = "#1E2636" if dark else "#EEF2F6"
+    lbl_sep_col = "#1E2636" if dark else "#F1F5F9"
+    etag_col = "#94A3B8" if dark else "#475569"
+    inside_halo_bg = "#141923" if dark else "#FFFFFF"
+
+    for ti, tid in enumerate(BENCHMARK_TASKS):
+        ax_t = fig.add_axes((x0_cols[ti], de_bot, col_w, plot_h))
+        ax_t.set_facecolor(lane_bg)
+        for spine in ax_t.spines.values():
+            spine.set_visible(False)
+        ax_t.set_xlim(0, 1.05)
+        ax_t.set_ylim(-0.72, 7.10)
+        ax_t.axvline(0.0, color=zero_line_col, lw=0.6, zorder=1)
+        ax_t.axvline(0.5, color=grid_line_col, lw=0.45, ls=":", zorder=0)
+        ax_t.axhline(1.72, color=guide_col, lw=0.55, ls=":")
+        for sep_y in (5.95, 4.95, 3.95, 2.95, 0.28):
+            ax_t.axhline(sep_y, color=row_sep_col, lw=0.5, zorder=0)
+        ax_t.set_yticks([])
+        ax_t.set_xticks([])
+        ax_t.text(
+            0.0,
+            -0.85,
+            "0%",
+            ha="left",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
+            clip_on=False,
+        )
+        ax_t.text(
+            1.0,
+            -0.85,
+            "100%",
+            ha="right",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
             clip_on=False,
         )
 
-        sub_f = cleaned_f[cleaned_f["factor"].isin(factor_keys)].groupby("task")[["n_matched_contrasts", "n_winner_changes"]].sum()
-        for row_idx, task in enumerate(BENCHMARK_TASKS):
-            y = n_tasks - 1 - row_idx
-            n = int(sub_f.loc[task, "n_matched_contrasts"]) if task in sub_f.index else 0
-            k = int(sub_f.loc[task, "n_winner_changes"]) if task in sub_f.index else 0
-            rate = k / n if n else 0.0
-            fill = cmap(float(np.clip(rate, 0.0, 1.0)))
-            ink = "#FFFFFF" if rate > 0.50 else LIGHT["foreground"]
-            ax_c.add_patch(Rectangle((cx_pt, y - 0.43), cell_w_pt, 0.86, facecolor=fill, edgecolor=c["background"], linewidth=0.8, zorder=2))
-            ax_c.text(cc_pt, y + 0.13, f"{rate:.0%}" if n else "\u2013", ha="center", va="center", fontsize=SMALL_SIZE, family=fam, color=ink, zorder=3)
-            ax_c.text(cc_pt, y - 0.18, f"{k}/{n}" if n else "", ha="center", va="center", fontsize=SMALL_SIZE - 0.8, family=fam, color=ink, zorder=3)
+        ax_hdr_sw = fig.add_axes((x0_cols[ti], de_bot + plot_h + 13.5 / h_pt, col_w, 6.5 / h_pt))
+        ax_hdr_sw.set_facecolor("none")
+        for spine in ax_hdr_sw.spines.values():
+            spine.set_visible(False)
+        ax_hdr_sw.set_xlim(0, col_w * w_pt)
+        ax_hdr_sw.set_ylim(0, 6.5)
+        ax_hdr_sw.set_xticks([])
+        ax_hdr_sw.set_yticks([])
+        _draw_task_swatch(ax_hdr_sw, (col_w * w_pt - 10.0) / 2, 3.2, 10.0, 5.2, tid, dark=dark)
 
-    bc_title_y = bc_panel_bottom - 10.5 / height_pt
-    fig.text(
-        x0_b + bars_w * (0.5 / x_max),
-        bc_title_y,
-        "Fraction of protocol pairs selecting\na different winning model",
-        ha="center",
-        va="top",
-        fontsize=BASE_SIZE - 0.25,
-        linespacing=1.10,
-        family=fam,
-        color=c["foreground"],
-    )
-    fig.text(
-        x0_c + heat_w / 2,
-        bc_title_y,
-        "Fraction of matched protocol pairs selecting\na different winning model",
-        ha="center",
-        va="top",
-        fontsize=BASE_SIZE - 0.25,
-        linespacing=1.10,
-        family=fam,
-        color=c["foreground"],
-    )
-    for tag, xp in (("B", tag_x), ("C", x0_c - 0.022)):
-        fig.text(xp, hdr_top + 1.0 / height_pt, tag, fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
+        ax_t.set_title(
+            short_hdrs[ti],
+            fontsize=SMALL_SIZE - 0.9,
+            fontweight="bold",
+            linespacing=0.92,
+            color=c["foreground"],
+            family=fam,
+            pad=2.5,
+        )
 
-    # 4. Panels D (Selected concrete contrasts: 5 strictly 1-choice + 2 coupled) & E (2 Model rank-reversal bump plots)
-    de_top = bc_panel_bottom - 34.0 / height_pt
-    de_bottom = 29.0 / height_pt
-    de_h = de_top - de_bottom
-
-    pooled_all, points_all = contrast_data(contrasts) if not contrasts.empty else (pd.DataFrame(columns=["contrast", "rate", "label"]), pd.DataFrame(columns=["contrast", "task", "winner_change_rate"]))
-
-    # Each row: (raw_name, badges, display_label, y_coord, is_coupled)
-    selected_switches = [
-        ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes \u2194 2,000 HVGs", 6.45, False),
-        ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes \u2194 Top-50 DEGs", 5.45, False),
-        ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered \u2194 Control-centered", 4.45, False),
-        ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson \u2194 MSE", 3.45, False),
-        ("Mean \u2194 Median", [("5.2", "reporting")], "Mean \u2194 Median", 2.45, False),
-        ("Pseudobulk \u2194 Single-cell", [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 Single-cell", 0.78, True),
-        ("DE statistics \u2194 Pseudobulk", [("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 DE statistics", -0.22, True),
-    ]
-    d_y_min, d_y_max = -0.72, 7.10
-    d_div_y = 1.72
-
-    x0_d_plot = 0.285
-    d_w = 0.200
-    ax_d = fig.add_axes((x0_d_plot, de_bottom, d_w, de_h - 12.0 / height_pt))
-    ax_d.set_facecolor(c["background"])
-    for spine in ax_d.spines.values():
-        spine.set_visible(False)
-
-    ax_d.set_xlim(-0.03, 1.40)
-    ax_d.set_ylim(d_y_min, d_y_max)
-    for gx in (0.0, 0.5, 1.0):
-        ax_d.axvline(gx, color=c["grid"], linewidth=0.45, zorder=0)
-    ax_d.axhline(d_div_y, color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
-    ax_d.set_yticks([])
-    ax_d.set_xticks([0.0, 0.5, 1.0])
-    ax_d.set_xticklabels(["0%", "50%", "100%"], fontsize=BASE_SIZE - 0.5, family=fam, color=c["foreground"])
-    ax_d.tick_params(axis="x", length=0, pad=2)
-
-    pooled_idx = pooled_all.set_index("contrast") if not pooled_all.empty else pd.DataFrame()
-    task_offsets = {
-        "essential_perturbation_generalization": 0.17,
-        "genetic_context_transfer": 0.0,
-        "chemical_context_transfer": -0.17,
-    }
-    ax_d.text(
-        1.22,
-        d_y_max - 0.08,
-        "Sum across\n3 tasks",
-        ha="center",
-        va="bottom",
-        fontsize=SMALL_SIZE - 1.0,
-        fontweight="bold",
-        linespacing=1.02,
-        family=fam,
-        color=c["muted"],
-        clip_on=False,
-    )
-
-    for raw_name, _, _, y, _ in selected_switches:
-        if not pooled_idx.empty and raw_name in pooled_idx.index:
-            pr = pooled_idx.loc[raw_name]
-            ax_d.plot([0.0, float(pr["rate"])], [y, y], color=c["grid"], linewidth=5.0, solid_capstyle="butt", zorder=1)
-            ax_d.text(1.22, y, str(pr["label"]), ha="center", va="center", fontsize=SMALL_SIZE - 0.65, family=fam, color=c["muted"])
-        if not points_all.empty:
-            sub_pts = points_all[points_all["contrast"] == raw_name]
-            for pt in sub_pts.itertuples(index=False):
-                col = BENCHMARK_TASK_COLORS[pt.task]
-                is_few = CENSUS_TASKS[pt.task].endswith("Few-shot")
-                face = col if is_few else c["background"]
-                ax_d.scatter(
-                    [float(pt.winner_change_rate)],
-                    [y + task_offsets[pt.task]],
-                    s=13,
-                    facecolors=face,
-                    edgecolors=col,
-                    linewidths=0.85,
-                    zorder=3,
+        st_m = _task_mono_style(tid, dark=dark)
+        sub_t = points_all[points_all["task"] == tid].set_index("contrast") if not points_all.empty else pd.DataFrame()
+        for (raw_name, _, _, _, _, etag), y in zip(D_ROWS, ys, strict=True):
+            if not sub_t.empty and raw_name in sub_t.index:
+                r = float(sub_t.loc[raw_name, "winner_change_rate"])
+                if r > 0:
+                    with mpl.rc_context({"hatch.color": st_m["edge"], "hatch.linewidth": st_m["hatch_lw"]}):
+                        ax_t.barh(
+                            y,
+                            r,
+                            height=0.54,
+                            facecolor=st_m["face"],
+                            edgecolor=st_m["edge"],
+                            linewidth=st_m["lw"],
+                            hatch=st_m["hatch"],
+                            zorder=2,
+                        )
+                if r < 0.58:
+                    ax_t.text(
+                        r + 0.06,
+                        y,
+                        f"{r:.0%}",
+                        ha="left",
+                        va="center",
+                        fontsize=SMALL_SIZE - 1.05,
+                        fontweight="bold",
+                        family=fam,
+                        color=c["foreground"],
+                        zorder=4,
+                    )
+                elif st_m["hatch"]:
+                    ax_t.text(
+                        r - 0.06,
+                        y,
+                        f"{r:.0%}",
+                        ha="right",
+                        va="center",
+                        fontsize=SMALL_SIZE - 1.05,
+                        fontweight="bold",
+                        family=fam,
+                        color=st_m["inside_ink"],
+                        bbox={
+                            "boxstyle": "round,pad=0.14,rounding_size=0.15",
+                            "facecolor": inside_halo_bg,
+                            "edgecolor": "none",
+                            "alpha": 0.94,
+                        },
+                        zorder=4,
+                    )
+                else:
+                    ax_t.text(
+                        r - 0.06,
+                        y,
+                        f"{r:.0%}",
+                        ha="right",
+                        va="center",
+                        fontsize=SMALL_SIZE - 1.05,
+                        fontweight="bold",
+                        family=fam,
+                        color=st_m["inside_ink"],
+                        zorder=4,
+                    )
+            if ti == 2 and etag:
+                ax_t.text(
+                    1.12,
+                    y,
+                    f"\u2192{etag}",
+                    ha="left",
+                    va="center",
+                    fontsize=SMALL_SIZE - 1.1,
+                    fontweight="bold",
+                    family=fam,
+                    color=etag_col,
+                    clip_on=False,
                 )
 
-    d_lbl_h = de_h - 12.0 / height_pt
-    ax_d_lbl = fig.add_axes((0.0, de_bottom, x0_d_plot, d_lbl_h))
-    ax_d_lbl.set_facecolor("none")
-    for spine in ax_d_lbl.spines.values():
+    d_cols_center = (x0_cols[0] + x0_cols[2] + col_w) / 2
+    fig.text(
+        d_cols_center,
+        13.0 / h_pt,
+        "Matched pairs picking a different #1 model",
+        ha="center",
+        va="top",
+        fontsize=SMALL_SIZE - 0.25,
+        family=fam,
+        color=c["foreground"],
+    )
+
+    # Left label axis of D: dedicated left-margin colored section badges + plain-text option pairs
+    ax_dl = fig.add_axes((0.0, de_bot, x0_cols[0], plot_h))
+    ax_dl.set_facecolor("none")
+    for spine in ax_dl.spines.values():
         spine.set_visible(False)
-    ax_d_lbl.set_xticks([])
-    ax_d_lbl.set_yticks([])
-    dl_w = x0_d_plot * width_pt
-    dl_h = d_lbl_h * height_pt
-    ax_d_lbl.set_xlim(0, dl_w)
-    ax_d_lbl.set_ylim(0, dl_h)
+    ax_dl.set_xticks([])
+    ax_dl.set_yticks([])
+    dl_w, dl_h = x0_cols[0] * w_pt, plot_h * h_pt
+    ax_dl.set_xlim(0, dl_w)
+    ax_dl.set_ylim(0, dl_h)
 
-    def _y_to_pt(yv: float) -> float:
-        return (yv - d_y_min) / (d_y_max - d_y_min) * dl_h
+    def y_to_pt(yv: float) -> float:
+        return (yv - (-0.72)) / (7.10 - (-0.72)) * dl_h
 
-    div_yp = _y_to_pt(d_div_y)
-    ax_d_lbl.plot([10.0, dl_w - 3.5], [div_yp, div_yp], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
-    ax_d_lbl.text(
-        dl_w - 3.5,
-        div_yp - 2.0,
+    for sep_y in (5.95, 4.95, 3.95, 2.95, 0.28):
+        ax_dl.plot([8.0, dl_w - 2.0], [y_to_pt(sep_y), y_to_pt(sep_y)], color=lbl_sep_col, lw=0.6, zorder=0)
+    ax_dl.plot([8.0, dl_w - 3.0], [y_to_pt(1.72), y_to_pt(1.72)], color=guide_col, lw=0.55, ls=":")
+    ax_dl.text(
+        dl_w - 4.5,
+        y_to_pt(1.36),
         "Coupled choices",
         ha="right",
-        va="top",
-        fontsize=SMALL_SIZE - 1.15,
+        va="center",
+        fontsize=SMALL_SIZE - 1.0,
         style="italic",
         family=fam,
         color=c["muted"],
     )
 
-    badge_slot_r = dl_w - 3.5
-    single_badge_w = 14.5
-    single_lbl_rx = badge_slot_r - single_badge_w - 3.2
-    coupled_lbl_rx = badge_slot_r - (12.8 + 1.5 + 12.8 + 1.5 + 10.0) - 3.2
-    for _, row_badges, disp_lbl, yd, is_coupled in selected_switches:
-        yp = _y_to_pt(yd)
-        if not is_coupled:
-            sec, st_key = row_badges[0]
-            bx = badge_slot_r - single_badge_w
-            draw_section_badge(ax_d_lbl, bx, yp, sec, st_key, dark=dark, fam=fam, h=7.6, fontsize=4.7, fixed_w=single_badge_w)
-            lbl_rx = single_lbl_rx
-        else:
-            cur_rx = badge_slot_r
-            for sec, st_key in reversed(row_badges):
-                bw = 10.0 if len(sec) == 1 else 12.8
-                bx = cur_rx - bw
-                draw_section_badge(ax_d_lbl, bx, yp, sec, st_key, dark=dark, fam=fam, h=7.4, fontsize=4.5, fixed_w=bw)
-                cur_rx = bx - 1.5
-            lbl_rx = coupled_lbl_rx
-        ax_d_lbl.text(lbl_rx, yp, disp_lbl, ha="right", va="center", fontsize=SMALL_SIZE - 0.45, family=fam, color=c["foreground"])
+    badge_left_x = 8.0
+    text_right_x = dl_w - 5.0
+    for (_, rbadges, opt_a, opt_b, _, _), yd in zip(D_ROWS, ys, strict=True):
+        yp = y_to_pt(yd)
+        cur = badge_left_x
+        for sec, stk in rbadges:
+            bw = 8.8 if len(sec) == 1 else 11.8
+            draw_section_badge(ax_dl, cur, yp, sec, stk, dark=dark, fam=fam, h=6.9, fontsize=4.2, fixed_w=bw)
+            cur += bw + 1.2
+        ax_dl.text(
+            text_right_x,
+            yp,
+            f"{opt_a}  vs.  {opt_b}",
+            ha="right",
+            va="center",
+            fontsize=SMALL_SIZE - 0.65,
+            family=fam,
+            color=c["foreground"],
+        )
 
+    # 4. Panel E: full model rankings for two comparisons from D
     fig.text(
-        x0_d_plot + d_w * (0.5 / 1.43),
-        (29.0 - 12.5) / height_pt,
-        "Fraction of matched protocol pairs selecting\na different winning model",
-        ha="center",
+        0.510,
+        de_top + 2.0 / h_pt,
+        "E",
+        fontsize=TAG_SIZE,
+        fontweight="bold",
         va="top",
-        fontsize=BASE_SIZE - 0.35,
-        linespacing=1.1,
         family=fam,
         color=c["foreground"],
     )
-    fig.text(tag_x, de_top + 2.0 / height_pt, "D", fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
+    fig.text(
+        0.528,
+        de_top + 1.5 / h_pt,
+        "Example model-rank reversals",
+        fontsize=BASE_SIZE - 0.05,
+        fontweight="bold",
+        va="top",
+        family=fam,
+        color=c["foreground"],
+    )
+    fig.text(
+        0.528,
+        de_top - 8.2 / h_pt,
+        "Full model rankings for two comparisons from D (E1, E2)",
+        fontsize=SMALL_SIZE - 0.45,
+        va="top",
+        family=fam,
+        color=c["muted"],
+    )
 
-    x0_e = 0.514
-    fig.text(x0_e - 0.012, de_top + 2.0 / height_pt, "E", fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
-
-    bump_bot = 20.0 / height_pt
-    bump_h = (de_top - 22.0 / height_pt) - bump_bot
-
+    bump_bot = 20.0 / h_pt
+    bump_h = (de_top - 36.0 / h_pt) - bump_bot
     ex1 = bump_src[bump_src["selection_order"] == 1] if "selection_order" in bump_src.columns else pd.DataFrame()
     ex3 = bump_src[bump_src["selection_order"] == 3] if "selection_order" in bump_src.columns else pd.DataFrame()
     if not ex1.empty:
         _draw_single_bump(
             fig,
-            (0.518, bump_bot, 0.226, bump_h),
+            (0.516, bump_bot, 0.220, bump_h),
             ex1,
-            title="Genetic single, Few-shot",
-            context_sub="Pseudobulk R\u00b2, uncentered",
+            task_id="essential_perturbation_generalization",
+            title="E1 \u00b7 Genetic, few-shot",
+            subtitle="Pseudobulk R\u00b2, uncentered",
             badges=[("2.2", "representation")],
             label_a="All genes",
             label_b="Top-50 DEGs",
-            win_colors=("#EC7A98", "#5CAEE0") if dark else ("#B83B5E", "#1F6FA8"),
             dark=dark,
             fam=fam,
         )
     if not ex3.empty:
         _draw_single_bump(
             fig,
-            (0.744, bump_bot, 0.246, bump_h),
+            (0.740, bump_bot, 0.240, bump_h),
             ex3,
-            title="Chemical single, Zero-shot",
-            context_sub="All genes, uncentered",
+            task_id="chemical_context_transfer",
+            title="E2 \u00b7 Chemical, zero-shot",
+            subtitle="All genes, uncentered",
             badges=[("2.4", "representation"), ("3", "metrics")],
             label_a="Single-cell\n(MMD)",
             label_b="Pseudobulk\n(Pearson)",
-            win_colors=("#CBD5E1", "#A78BD6") if dark else ("#475569", "#6D4C9E"),
             dark=dark,
             fam=fam,
         )
