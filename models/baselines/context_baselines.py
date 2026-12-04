@@ -358,8 +358,7 @@ def main() -> int:
             manifest = json.loads(manifest_path.read_text())
         else:
             prediction = predictions[model]
-            output.parent.mkdir(parents=True, exist_ok=True)
-            prediction.write_h5ad(output, compression="gzip")
+            _atomic_write_h5ad(prediction, output)
             manifest = build_prediction_manifest(
                 prediction_path=output,
                 truth_path=args.data,

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pickle
 import sys
+import tempfile
 from pathlib import Path
 
 import anndata as ad
@@ -31,6 +33,18 @@ MODEL_FUNCTIONS = {
     "interpolated-technical-duplicate": interpolated_baseline,
 }
 DEFAULT_MODELS = ("no-change", "fold-mean", "linear")
+
+
+def _atomic_write_h5ad(data: ad.AnnData, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".h5ad")
+    os.close(descriptor)
+    try:
+        data.write_h5ad(temporary, compression="gzip")
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def _load_fold(path: Path) -> dict[str, list[str]]:
@@ -177,8 +191,7 @@ def main() -> int:
             )
 
             output = handle.directory / "predictions" / "predictions.h5ad"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            prediction.write_h5ad(output, compression="gzip")
+            _atomic_write_h5ad(prediction, output)
             manifest = build_prediction_manifest(
                 prediction_path=output,
                 truth_path=raw_path,
