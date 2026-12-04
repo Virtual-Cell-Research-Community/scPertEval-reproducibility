@@ -239,3 +239,47 @@ def test_single_contrast_counts_are_integers_even_when_pairs_hold_object_dtype()
 
     assert concrete["n_winner_changes"].tolist() == [1]
     assert factor_summary["n_winner_changes"].tolist() == [1]
+
+
+def test_median_aggregation_pools_evaluation_units_across_folds():
+    import pytest
+
+    from analyses.ranking_sensitivity.atlas_analysis import _protocol_aggregate
+
+    # Fold 0 has 3 low units [0.1, 0.2, 0.3], fold 1 has 3 low units [0.1, 0.2, 0.3],
+    # and outlier fold 2 has 3 extreme units [10.0, 10.0, 10.0].
+    # Mean-of-fold-medians would be (0.2 + 0.2 + 10.0) / 3 = 3.47; pooled median is 0.3.
+    rows = []
+    avail = []
+    for fold, vals in [("f0", [0.1, 0.2, 0.3]), ("f1", [0.1, 0.2, 0.3]), ("f2", [10.0, 10.0, 10.0])]:
+        for idx, val in enumerate(vals):
+            unit = f"{fold}::u{idx}"
+            rows.append(
+                {
+                    "task": "t",
+                    "fold": fold,
+                    "protocol_id": "p",
+                    "model": "m",
+                    "evaluation_unit": unit,
+                    "score": val,
+                    "score_defined": True,
+                }
+            )
+            avail.append(
+                {
+                    "task": "t",
+                    "fold": fold,
+                    "protocol_id": "p",
+                    "evaluation_unit": unit,
+                    "ground_truth_defined": True,
+                }
+            )
+    details_df = pd.DataFrame(rows)
+    avail_df = pd.DataFrame(avail)
+    mean_res = _protocol_aggregate(details_df, avail_df, reduction="mean")
+    med_res = _protocol_aggregate(details_df, avail_df, reduction="median")
+    assert mean_res["score"].iloc[0] == pytest.approx((0.2 + 0.2 + 10.0) / 3.0)
+    assert med_res["score"].iloc[0] == pytest.approx(0.3)
+    assert bool(med_res["complete"].iloc[0]) is True
+    assert int(med_res["n_folds"].iloc[0]) == 3
+    assert int(med_res["n_evaluation_units"].iloc[0]) == 9

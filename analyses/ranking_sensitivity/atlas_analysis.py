@@ -426,6 +426,22 @@ def _protocol_aggregate(
     )
     finite = selected["score_defined"] & np.isfinite(selected["score"])
     selected = selected.assign(finite_score=finite, clean_score=selected["score"].where(finite))
+    if reduction == "median":
+        result = (
+            selected.groupby(["task", "protocol_id", "model"], sort=True)
+            .agg(
+                score=("clean_score", "median"),
+                n_folds=("fold", "nunique"),
+                n_expected=("evaluation_unit", "size"),
+                n_finite=("finite_score", "sum"),
+            )
+            .reset_index()
+        )
+        result["complete"] = result["n_expected"] == result["n_finite"]
+        result["n_evaluation_units"] = result["n_expected"]
+        result = result[["task", "protocol_id", "model", "score", "n_folds", "complete", "n_evaluation_units"]].copy()
+        result["aggregation"] = reduction
+        return result
     fold_scores = (
         selected.groupby(["task", "fold", "protocol_id", "model"], sort=True)
         .agg(
