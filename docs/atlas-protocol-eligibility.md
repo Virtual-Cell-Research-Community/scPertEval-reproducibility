@@ -1,7 +1,7 @@
 # Atlas protocol eligibility audit
 
 This audit freezes the ranking-sensitivity protocol universe against PerturbationEvaluationAtlas
-commit `5ebed37b625336b9b787dff81936d73bfe510faa` and `data/protocols.csv` SHA-256 `7da273edf7ffad4151295df8cbb257faf10fa217e36365eed901b0b04a21c3d5`.
+commit `06106b9dcd076af350d00824239efc7cade59818` and `data/protocols.csv` SHA-256 `5ecbc54e79afa46e13477939d88cd9c8f49a79b8f05fa6e75ae803f059a070f1`.
 
 Eligibility means that an operationally distinct family occurs in at least
 2 independent works. Reporting aggregation and DE caller are
@@ -10,30 +10,30 @@ target policies all execute as `no_target_operation`; their raw Atlas values rem
 
 ## Result
 
-- Literature-eligible operational families before scope exclusions: 191
-- Families in the approved ranking-sensitivity scope: 124
-- Families excluded by the approved scope: 67
+- Literature-eligible operational families before scope exclusions: 188
+- Families in the approved ranking-sensitivity scope: 122
+- Families excluded by the approved scope: 66
 
 ### Included by representation
 
 - `DE`: 26
-- `PBULK`: 83
+- `PBULK`: 81
 - `SC`: 15
 
 ### Included by target operation
 
 - `exclude_own_target`: 9
 - `force_include_target`: 5
-- `no_target_operation`: 110
+- `no_target_operation`: 108
 
 ### Implementation status
 
 - `de_recovery_module`: 18
-- `direct_after_public_api`: 29
+- `direct_after_public_api`: 28
 - `multiple_extensions`: 26
 - `new_scalar_metric`: 18
 - `retrieval_module`: 7
-- `selector_or_composition`: 26
+- `selector_or_composition`: 25
 
 ### Scope exclusions
 
@@ -47,7 +47,7 @@ target policies all execute as `no_target_operation`; their raw Atlas values rem
 - `paired_cell_comparison_out_of_scope`: 1
 - `pooled_response_out_of_scope`: 7
 - `population_out_of_scope`: 3
-- `reference_population_out_of_scope`: 7
+- `reference_population_out_of_scope`: 6
 - `space_out_of_scope`: 2
 
 ## Cross-perturbation scope
@@ -80,7 +80,7 @@ universe under the frozen DE-method policy.
 - `limma`: 6 works globally, 1 supporting included families; scPertEval `not_implemented`
 - `other`: 9 works globally, 4 supporting included families; scPertEval `not_actionable`
 - `t_test`: 53 works globally, 46 supporting included families; scPertEval `existing`
-- `t_test_overestim_var`: 5 works globally, 4 supporting included families; scPertEval `unknown`
+- `t_test_overestim_var`: 4 works globally, 3 supporting included families; scPertEval `unknown`
 - `unspecified`: 68 works globally, 51 supporting included families; scPertEval `use_family_canonical_backend`
 - `wilcoxon_mann_whitney`: 76 works globally, 57 supporting included families; scPertEval `unknown`
 

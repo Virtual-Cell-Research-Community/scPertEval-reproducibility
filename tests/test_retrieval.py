@@ -244,7 +244,7 @@ def test_cross_perturbation_decomposition_pairs_retrieval_with_the_same_direct_d
 
 def test_universe_contains_exactly_fourteen_dataset_wide_retrieval_protocols():
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    assert len(protocols) == 124
+    assert len(protocols) == 122
     retrieval = {name: protocol for name, protocol in protocols.items() if protocol.group == "atlas-retrieval"}
     assert len(retrieval) == 14
     assert all(protocol.scope == "dataset" and protocol.better == "lower" for protocol in retrieval.values())

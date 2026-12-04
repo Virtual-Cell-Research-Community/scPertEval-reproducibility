@@ -13,6 +13,7 @@ from analyses.ranking_sensitivity.atlas_runtime import (
     _de_signed_macro_f1,
     _guarded_sinkhorn_w2,
     _guarded_weighted_r2,
+    build_protocol,
     build_protocols,
     cosine,
     de_f1,
@@ -34,9 +35,9 @@ from analyses.ranking_sensitivity.atlas_runtime import (
 def test_every_eligible_family_resolves_to_one_concrete_protocol():
     families = load_eligible_families()
     protocols = build_protocols()
-    assert len(protocols) == 124
+    assert len(protocols) == 122
     assert [protocol.name for protocol in protocols] == families["family_id"].tolist()
-    assert len({protocol.name for protocol in protocols}) == 124
+    assert len({protocol.name for protocol in protocols}) == 122
     assert all(not protocol.parameterised for protocol in protocols)
 
 
@@ -87,8 +88,13 @@ def test_de_metric_parameters_preserve_the_frozen_family_semantics():
     assert families.loc[spearman_deg.name, "feature_set"] == "DEG"
 
     wmse = protocols["atlas-e54e61617f0d"]
-    wr2 = protocols["atlas-4bae328e3151"]
     assert wmse.metric.func is metrics.weighted_mse
+    wr2_row = families.loc["atlas-e54e61617f0d"].copy()
+    wr2_row["family_id"] = "synthetic-weighted-r2"
+    wr2_row["centering"] = "control-centered"
+    wr2_row["reference_population"] = "control"
+    wr2_row["metric_family"] = "r2"
+    wr2 = build_protocol(wr2_row)
     assert wr2.metric.func is _guarded_weighted_r2
 
 
@@ -262,7 +268,7 @@ def test_signed_macro_f1_direction_concordance_and_weighted_r2():
 
 
 def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():
-    """No two protocols in the canonical 124-family universe produce identical score vectors."""
+    """No two protocols in the canonical 122-family universe produce identical score vectors."""
     import anndata as ad
     import pandas as pd
 

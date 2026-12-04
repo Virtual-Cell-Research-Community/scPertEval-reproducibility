@@ -67,15 +67,18 @@ def load_config(path: Path) -> dict[str, Any]:
 
 
 def read_atlas_csv(atlas_repo: Path, revision: str, source_path: str) -> tuple[list[dict[str, str]], str]:
-    """Read a CSV exactly as committed at ``revision`` and return its SHA-256."""
+    """Read a CSV at ``revision`` (or from the working tree when ``'working-tree'``) and return its SHA-256."""
 
-    completed = subprocess.run(
-        ["git", "show", f"{revision}:{source_path}"],
-        cwd=atlas_repo,
-        check=True,
-        capture_output=True,
-    )
-    payload = completed.stdout
+    if revision == "working-tree":
+        payload = (atlas_repo / source_path).read_bytes()
+    else:
+        completed = subprocess.run(
+            ["git", "show", f"{revision}:{source_path}"],
+            cwd=atlas_repo,
+            check=True,
+            capture_output=True,
+        )
+        payload = completed.stdout
     rows = list(csv.DictReader(io.StringIO(payload.decode("utf-8"))))
     return rows, hashlib.sha256(payload).hexdigest()
 
@@ -667,13 +670,17 @@ def build_audit(
     config_path: Path,
     output_dir: Path,
     summary_path: Path | None = None,
+    revision: str | None = None,
 ) -> dict[str, int]:
     config = load_config(config_path)
+    effective_revision = revision or config["atlas"]["revision"]
+    if revision is not None:
+        config = {**config, "atlas": {**config["atlas"], "revision": effective_revision}}
     outputs = config["outputs"]
     summary_path = summary_path or Path(outputs["summary"])
     rows, source_sha256 = read_atlas_csv(
         atlas_repo,
-        config["atlas"]["revision"],
+        effective_revision,
         config["atlas"]["source_path"],
     )
     validate_input(rows, config)
@@ -714,11 +721,12 @@ def build_audit(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--atlas-repo", type=Path, required=True)
+    parser.add_argument("--revision", type=str, default=None, help="Atlas git revision (or 'working-tree')")
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--output-dir", type=Path, default=Path("configs/evaluation"))
     parser.add_argument("--summary", type=Path, help="summary path (default: the config's outputs.summary)")
     args = parser.parse_args()
-    counts = build_audit(args.atlas_repo, args.config, args.output_dir, args.summary)
+    counts = build_audit(args.atlas_repo, args.config, args.output_dir, args.summary, revision=args.revision)
     print(json.dumps(counts, sort_keys=True))
 
 
