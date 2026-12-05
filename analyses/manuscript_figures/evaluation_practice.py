@@ -45,7 +45,7 @@ DEFAULT_CENSUS = Path("figures/protocol-diversity/source-data")
 DEFAULT_OUTPUT = Path("figures/evaluation-practice")
 MIN_FACTOR_CONTRASTS = 10
 MIN_CENSUS_TASK_WORKS = MIN_TASK_PAPERS
-FIGURE_HEIGHT_IN = 4.74
+FIGURE_HEIGHT_IN = 4.86
 
 
 # Shared data helpers --------------------------------------------------------------------------------
@@ -860,14 +860,14 @@ def evaluation_practice_figure(
         spine.set_visible(False)
 
     y_map = {
-        "fsw": 6.15,
-        "emb": 5.15,
+        "fsw": 6.45,
+        "emb": 5.45,
         "pop": 4.15,
         "eff": 2.95,
         "met": 1.38,
         "full": 0.0,
     }
-    y_min_c, y_max_c = -0.55, 6.75
+    y_min_c, y_max_c = -0.55, 7.05
 
     c_rows = [
         ("fsw", "2.2", "representation", "Feature selection & weighting"),
@@ -1032,6 +1032,33 @@ def evaluation_practice_figure(
     for bar_key, st_key in (("fsw", "representation"), ("emb", "representation"), ("pop", "representation"), ("met", "metrics")):
         if bar_key in marginals:
             _draw_stacked_bar(y_map[bar_key], marginals[bar_key], st_key, 0.62)
+    # Callout for narrow PCA slice right underneath the Embedding & enrichment bar
+    if "emb" in marginals:
+        acc_e = 0.0
+        for seg, frac in marginals["emb"]:
+            if seg == "PCA" and frac > 0.0:
+                mid_x = acc_e + frac / 2.0
+                bar_bot_y = y_map["emb"] - 0.31
+                lbl_y = bar_bot_y - 0.34
+                ax_d.plot(
+                    [mid_x, mid_x, mid_x - 0.04],
+                    [bar_bot_y - 0.02, lbl_y, lbl_y],
+                    color=stages["representation"]["accent"],
+                    linewidth=0.65,
+                    zorder=4,
+                )
+                ax_d.text(
+                    mid_x - 0.055,
+                    lbl_y,
+                    f"PCA {frac:.0%}",
+                    ha="right",
+                    va="center",
+                    fontsize=SMALL_SIZE - 1.05,
+                    family=fam,
+                    color=stages["representation"]["accent_text"],
+                    zorder=4,
+                )
+            acc_e += frac
     # Clean non-crossing 2-tier callouts below the Metric bar for R^2, Top-k overlap, and MAE
     if "met" in marginals:
         met_pos: dict[str, tuple[float, float]] = {}

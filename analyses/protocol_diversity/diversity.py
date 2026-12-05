@@ -420,7 +420,12 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
             [("DEGs", {"DEG"}), ("All genes", {"All"}), ("HVGs", {"HVG"})],
             "Other",
         ),
-        ("emb", Counter(c.split("__")[1] for c in cols), [("Gene expression", {"GEX"})], "Other"),
+        (
+            "emb",
+            Counter(c.split("__")[1] for c in cols),
+            [("Gene expression", {"GEX"}), ("PCA", {"PCA"})],
+            "Other",
+        ),
         (
             "pop",
             Counter(_pop_summarization_choice(p) for p in protos),
@@ -449,7 +454,7 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
                 ("Top-k overlap", {"topk-overlap"}),
                 ("MAE", {"MAE"}),
             ],
-            "Other metrics",
+            "Other",
         ),
     ]
     records = []
