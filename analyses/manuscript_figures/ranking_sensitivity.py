@@ -804,7 +804,7 @@ def ranking_sensitivity_figure(
     ax_bk.text(
         29.5,
         key_y + 6.5,
-        "% of protocol pairs where a different model ranks #1",
+        "% of protocol pairs selecting a different winning model",
         ha="left",
         va="center",
         fontsize=SMALL_SIZE - 0.55,
