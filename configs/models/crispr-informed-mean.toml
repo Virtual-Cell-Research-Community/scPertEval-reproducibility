@@ -1,0 +1,26 @@
+schema_version = 1
+id = "crispr-informed-mean"
+title = "CRISPR-informed mean (Wong et al.)"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+package = "repository-native"
+version = "1"
+reference = "https://doi.org/10.1093/bioinformatics/btaf317"
+
+[adapter]
+path = "models/baselines/perturbation_baselines.py"
+environment = "root uv.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+
+[training]
+development_pool = "all treated train and validation cells"
+seeds = [42]

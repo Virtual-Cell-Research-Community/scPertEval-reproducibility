@@ -59,3 +59,16 @@ def test_ranked_baseline_tomls_declare_unified_point_capability_and_output_space
         by_task = cfg.get("capability_by_task")
         if by_task is not None:
             assert by_task == {"unseen-perturbation": "point", "leave-one-context-out": "point"}
+
+
+def test_crispr_mean_weights_treated_cells_and_excludes_controls_and_test():
+    from scipy.sparse import csr_matrix
+    from models.baselines.perturbation_baselines import predict_perturbation_baseline
+
+    data = ad.AnnData(csr_matrix([[1., 2.], [3., 4.], [8., 9.], [99., 99.], [77., 77.]]))
+    data.var_names = ["A", "C"]
+    data.obs["perturbation"] = ["A", "A", "B", "C", "control"]
+    fold = {"train": ["ctrl", "A+ctrl"], "val": ["B+ctrl"], "test": ["C+ctrl"]}
+    result = predict_perturbation_baseline("crispr-informed-mean", data, fold)
+    np.testing.assert_allclose(result.X, [[4., 0.]])
+    assert result.obs["perturbation"].tolist() == ["C"]

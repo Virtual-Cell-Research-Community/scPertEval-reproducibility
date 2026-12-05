@@ -18,6 +18,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from models.baselines.baselines import (
     _tech_dup_halves,
+    crispr_informed_mean,
     fold_mean_baseline,
     interpolated_baseline,
     linear_baseline,
@@ -27,6 +28,7 @@ from workflows.predictions import build_prediction_manifest
 from workflows.run_contract import begin_run, complete_run, repository_revision
 
 MODEL_FUNCTIONS = {
+    "crispr-informed-mean": crispr_informed_mean,
     "no-change": no_change_baseline,
     "fold-mean": fold_mean_baseline,
     "linear": linear_baseline,
@@ -80,6 +82,8 @@ def predict_perturbation_baseline(
 ) -> ad.AnnData:
     """Compute one baseline using the full non-test development pool."""
     development_fold = _development_fold(fold)
+    if model == "crispr-informed-mean":
+        return crispr_informed_mean(data, development_fold)
     if model == "no-change":
         return no_change_baseline(data, development_fold)
     if model == "fold-mean":

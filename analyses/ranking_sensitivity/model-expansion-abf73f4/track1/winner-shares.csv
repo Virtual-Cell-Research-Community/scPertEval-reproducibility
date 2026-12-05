@@ -1,0 +1,17 @@
+task,model,winner_credit,n_protocols,winner_share,task_label
+essential_perturbation_generalization,cellflow,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,crispr-informed-mean,3.0,122,0.02459016393442623,Perturbation generalization
+essential_perturbation_generalization,fmlp-esm2,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,fmlp-genept,6.0,122,0.04918032786885246,Perturbation generalization
+essential_perturbation_generalization,fold-mean,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,gears,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,genepert,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,linear,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,no-change,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,occam,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,presage,21.0,122,0.1721311475409836,Perturbation generalization
+essential_perturbation_generalization,scgpt,23.0,122,0.1885245901639344,Perturbation generalization
+essential_perturbation_generalization,sclambda-native,3.0,122,0.02459016393442623,Perturbation generalization
+essential_perturbation_generalization,scouter,0.0,122,0.0,Perturbation generalization
+essential_perturbation_generalization,tabicl,66.0,122,0.5409836065573771,Perturbation generalization
+essential_perturbation_generalization,txpert-public,0.0,122,0.0,Perturbation generalization

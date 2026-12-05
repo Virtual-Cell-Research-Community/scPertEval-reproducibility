@@ -10,6 +10,10 @@ to authoritative sources and the workflows verify downloads before processing.
 Exact model and baseline predictions will be released separately as versioned
 research artifacts.
 
+The model expansion added six prediction adapters across three tracks. The
+report includes the frozen evaluator revisions, per-fold measurements and
+protocol-level rankings. [Model expansion results](docs/model-expansion-results.md)
+
 ## Repository roles
 
 | Repository | Responsibility |

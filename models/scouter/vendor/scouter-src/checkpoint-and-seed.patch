@@ -1,0 +1,68 @@
+diff --git a/scouter/Scouter.py b/scouter/Scouter.py
+index 956868f..6de730d 100644
+--- a/scouter/Scouter.py
++++ b/scouter/Scouter.py
+@@ -128,7 +128,7 @@ class Scouter():
+               lr=0.001,
+               sched_gamma=0.9,
+               n_epochs=40,
+-              patience=5):
++              patience=5, dataset_seed=24, batch_loss=None):
+         """
+         Trains the model with the given parameters.
+     
+@@ -152,8 +152,8 @@ class Scouter():
+             Number of epochs with no improvement after which training will be stopped. Defaults to 5.
+         """
+         nonzero_idx_dict = self.train_adata.uns[nonzero_idx_key]
+-        train_dataset = BalancedDataset(self.train_adata, key_label=self.key_label, key_embd_index=self.key_embd_index)
+-        val_dataset = BalancedDataset(self.val_adata, key_label=self.key_label, key_embd_index=self.key_embd_index)
++        train_dataset = BalancedDataset(self.train_adata, key_label=self.key_label, key_embd_index=self.key_embd_index, seed=dataset_seed)
++        val_dataset = BalancedDataset(self.val_adata, key_label=self.key_label, key_embd_index=self.key_embd_index, seed=dataset_seed)
+         train_loader = DataLoader(train_dataset, batch_size=batch_size, drop_last=True, shuffle=True)
+         val_loader = DataLoader(val_dataset, batch_size=batch_size, drop_last=False) if len(val_dataset) > 0 else None
+         
+@@ -170,12 +170,15 @@ class Scouter():
+             train_progress = tqdm(train_loader, desc=f"Epoch {epoch+1}/{n_epochs} - Training Batches", leave=True, unit="batch")
+             for ctrl_expr, true_expr, pert_idx, bcode in train_progress:
+                 ctrl_expr, true_expr, pert_idx = ctrl_expr.to(self.device), true_expr.to(self.device), pert_idx.to(self.device)
+-                group = self.train_adata[bcode,:].obs[self.key_label].values.tolist()
+                 optimizer.zero_grad()
+                 pred_expr = self.network(pert_idx, ctrl_expr)
+-                loss = gears_loss(pred_expr, true_expr, ctrl_expr, group, 
++                if batch_loss is None:
++                    group = self.train_adata[bcode,:].obs[self.key_label].values.tolist()
++                    loss = gears_loss(pred_expr, true_expr, ctrl_expr, group, 
+                                   nonzero_idx_dict=nonzero_idx_dict,
+                                   gamma=loss_gamma, lambda_=loss_lambda)
++                else:
++                    loss = batch_loss(pred_expr, true_expr, ctrl_expr, pert_idx, loss_gamma, loss_lambda)
+                 loss.backward()
+                 nn.utils.clip_grad_norm_(self.network.parameters(), max_norm=1.0)
+                 optimizer.step()
+@@ -190,11 +193,14 @@ class Scouter():
+                 with torch.no_grad():
+                     for ctrl_expr, true_expr, pert_idx, bcode in val_progress:
+                         ctrl_expr, true_expr, pert_idx = ctrl_expr.to(self.device), true_expr.to(self.device), pert_idx.to(self.device)
+-                        group = self.val_adata[bcode,:].obs[self.key_label].values.tolist()
+                         pred_expr = self.network(pert_idx, ctrl_expr)
+-                        loss = gears_loss(pred_expr, true_expr, ctrl_expr, group, 
++                        if batch_loss is None:
++                            group = self.val_adata[bcode,:].obs[self.key_label].values.tolist()
++                            loss = gears_loss(pred_expr, true_expr, ctrl_expr, group, 
+                                           nonzero_idx_dict=nonzero_idx_dict,
+                                           gamma=loss_gamma, lambda_=loss_lambda)
++                        else:
++                            loss = batch_loss(pred_expr, true_expr, ctrl_expr, pert_idx, loss_gamma, loss_lambda)
+                         val_loss += loss.item()
+                 val_loss /= len(val_loader)
+             else:
+@@ -217,7 +223,7 @@ class Scouter():
+                 if improvement > 0.001:  # Check if the improvement is greater than 0.001
+                     self.best_val_loss = val_loss
+                     epochs_no_improve = 0
+-                    best_model_state_dict = self.network.state_dict()
++                    best_model_state_dict = {k: v.detach().cpu().clone() for k, v in self.network.state_dict().items()}
+                 else:
+                     epochs_no_improve += 1
+     

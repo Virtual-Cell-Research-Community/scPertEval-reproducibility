@@ -114,6 +114,28 @@ def fold_mean_baseline(adata: ad.AnnData, fold: dict) -> ad.AnnData:
     return pred
 
 
+def crispr_informed_mean(adata: ad.AnnData, fold: dict) -> ad.AnnData:
+    """Wong et al. CRISPRi baseline, weighted equally per treated development cell."""
+    labels, development, targets = _fold_genes(adata, fold)
+    if set(development).intersection(targets):
+        raise ValueError("Development and test targets overlap")
+    indices = np.flatnonzero(np.isin(labels, development))
+    if not len(indices):
+        raise ValueError("No treated development cells")
+    columns = adata.var_names.get_indexer(targets)
+    if (columns < 0).any():
+        raise ValueError(f"Unmeasured test targets: {np.asarray(targets)[columns < 0].tolist()}")
+    total = np.zeros(adata.n_vars, dtype=np.float64)
+    for start in range(0, len(indices), 1024):
+        chunk = adata.X[indices[start : start + 1024]]
+        total += np.asarray(chunk.sum(axis=0, dtype=np.float64)).ravel()
+    prediction = np.tile((total / len(indices)).astype(np.float32), (len(targets), 1))
+    prediction[np.arange(len(targets)), columns] = 0
+    result = ad.AnnData(X=prediction, obs={"perturbation": targets})
+    result.var_names = adata.var_names.copy()
+    return result
+
+
 def linear_baseline(adata: ad.AnnData, fold: dict, pca_dim: int = 10, ridge: float = 0.1, seed: int = 42) -> ad.AnnData:
     """Ahlmann-Eltze et al.'s linear baseline: PCA embeddings + ridge bilinear regression.
 

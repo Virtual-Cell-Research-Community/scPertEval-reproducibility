@@ -1,0 +1,12 @@
+task,model,winner_credit,n_protocols,winner_share,task_label
+chemical_context_transfer,biolord,1.0,104,0.009615384615384616,Chemical context transfer
+chemical_context_transfer,cmonge-rdkit,2.0,104,0.019230769230769232,Chemical context transfer
+chemical_context_transfer,cpa,0.0,104,0.0,Chemical context transfer
+chemical_context_transfer,fold-mean,7.0,104,0.0673076923076923,Chemical context transfer
+chemical_context_transfer,latent-additive,2.0,104,0.019230769230769232,Chemical context transfer
+chemical_context_transfer,linear,4.0,104,0.038461538461538464,Chemical context transfer
+chemical_context_transfer,no-change,0.0,104,0.0,Chemical context transfer
+chemical_context_transfer,sams-vae-s,70.0,104,0.6730769230769231,Chemical context transfer
+chemical_context_transfer,scdisinfact,1.0,104,0.009615384615384616,Chemical context transfer
+chemical_context_transfer,state,0.0,104,0.0,Chemical context transfer
+chemical_context_transfer,trvae,17.0,104,0.16346153846153846,Chemical context transfer

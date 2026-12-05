@@ -1,0 +1,51 @@
+schema_version = 1
+id = "latent-additive"
+title = "LatentAdditive"
+capability = "population"
+modalities = ["chemical", "genetic"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/altoslabs/perturbench"
+revision = "c84038bc1ea409aa54f3832cfa6f34f5059adf0c"
+model_config = "src/perturbench/configs/model/latent_additive.yaml"
+model_config_sha256 = "ecf8069535ab6bf34138bf9593e2b776aa843eaf9005139d106d3c371acafcae"
+source_sha256 = "3c12651369b226d4a74bcbd09614af9ceecce18c7a1ab1e7b990b3ddd6d2084b"
+
+[adapter]
+path = "models/latent_additive/train_predict.py"
+environment = "models/pixi.toml#sams-vae-s"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "one-hot genetic target or drug-dose"
+context_conditioning = "one-hot cell line and uniformly sampled control from the same cell line"
+
+[input.views.replogle-nadig-four-context-50-cell]
+n_cells = 201043
+n_genes = 6640
+n_evaluation_conditions = 480
+raw_sha256 = "b655adbf027eb3f5934297e85f77600dea79bbffbee4ebb773cfcba45d74e87b"
+
+[input.views.sciplex3-nine-drug-context-transfer]
+n_cells = 25861
+n_genes = 8694
+n_evaluation_conditions = 33
+time_hours = 24
+raw_sha256 = "f18d5db7df17a55d1b8bac8664ee68b2cb87dff76fea1812ed1a5ee780380143"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "decoder conditional mean for each sampled marginal held-out control"
+
+[training]
+seeds = [42]
+batch_size = 4000
+max_epochs = 10
+min_epochs = 1
+patience = 50
+precision = "16-mixed"
+selection = "minimum validation loss"
+reference = "Pinned PerturBench model YAML, configs/trainer/default.yaml and configs/data/sciplex3.yaml (batch size also used by norman19.yaml); the same settings for both tracks"

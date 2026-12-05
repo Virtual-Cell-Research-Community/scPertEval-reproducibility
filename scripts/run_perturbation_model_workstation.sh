@@ -5,14 +5,14 @@ set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
     echo "usage: $0 <model> [adapter arguments ...]" >&2
-    echo "models: gears presage scgpt sclambda tabicl txpert-public genepert fmlp-genept fmlp-esm2 cellflow" >&2
+    echo "models: gears presage scgpt sclambda sclambda-native scouter tabicl txpert-public genepert fmlp-genept fmlp-esm2 cellflow" >&2
     exit 2
 fi
 
 MODEL="$1"
 shift
 case "${MODEL}" in
-    gears|presage|scgpt|sclambda|tabicl|txpert-public|genepert|fmlp-genept|fmlp-esm2|cellflow) ;;
+    gears|presage|scgpt|sclambda|sclambda-native|scouter|tabicl|txpert-public|genepert|fmlp-genept|fmlp-esm2|cellflow) ;;
     *) echo "unsupported model: ${MODEL}" >&2; exit 2 ;;
 esac
 
@@ -26,6 +26,9 @@ if [[ -n "${RUNS_ROOT:-}" && -n "${LOG_ROOT:-}" ]]; then
     # degraded SSHFS mount when the caller has selected local/fast scratch.
     DEFAULT_RUNS_ROOT="${RUNS_ROOT}"
     DEFAULT_LOG_ROOT="${LOG_ROOT}"
+elif [[ "${MODEL}" == "scouter" || "${MODEL}" == "sclambda-native" ]]; then
+    DEFAULT_RUNS_ROOT="${PROJECT_ROOT}/runs-model-expansion"
+    DEFAULT_LOG_ROOT="${PROJECT_ROOT}/logs/model-expansion"
 elif [[ -d "${SHARED_PROJECT_ROOT}" ]]; then
     DEFAULT_RUNS_ROOT="${SHARED_PROJECT_ROOT}/runs"
     DEFAULT_LOG_ROOT="${SHARED_PROJECT_ROOT}/logs/perturbation-production-workstation"
@@ -88,6 +91,11 @@ ENVIRONMENT="${MODEL}"
 ADAPTER="${MODEL}/train_predict.py"
 MODEL_ARGS=()
 case "${MODEL}" in
+    sclambda-native)
+        ENVIRONMENT="sclambda"
+        ADAPTER="sclambda/predict_population.py"
+        MODEL_ARGS+=(--source-runs-root "${SOURCE_RUNS_ROOT:-${SHARED_PROJECT_ROOT}/runs}")
+        ;;
     txpert-public)
         ADAPTER="txpert_public/train_predict.py"
         ;;

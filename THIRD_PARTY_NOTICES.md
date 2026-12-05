@@ -19,6 +19,11 @@ In particular:
   - [scLAMBDA](https://github.com/gefeiwang/scLAMBDA) is fetched from a pinned
     upstream revision when its environment is built (`GPL-3.0-only`).
 - **Open-source model packages and adapters:**
+  - The expansion uses pinned source revisions of Scouter, Occam, CMonge
+    and the PerturBench LatentAdditive model. The Occam adapter records
+    the separate terms for its graph and embedding inputs. [Scouter](https://github.com/PancakeZoy/scouter),
+    [Occam](https://github.com/IhabBendidi/Occam), [CMonge](https://github.com/AI4SCR/conditional-monge-gap),
+    [PerturBench](https://github.com/altoslabs/perturbench), [Occam feature provenance](models/occam/README.md).
   - [GEARS](https://github.com/snap-stanford/GEARS),
     [scGPT](https://github.com/bowang-lab/scGPT),
     [STATE](https://github.com/ArcInstitute/state) (`arc-state`),

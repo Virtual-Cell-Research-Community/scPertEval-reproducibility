@@ -1,0 +1,70 @@
+schema_version = 1
+id = "occam"
+title = "Occam (from scratch)"
+capability = "population"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation", "leave-one-context-out"]
+implementation_status = "candidate"
+
+[implementation]
+repository = "https://github.com/IhabBendidi/Occam"
+revision = "9ddb890e65ca1ec2f81882c78311002a75b52f67"
+license = "MIT"
+knowledge_repository = "https://huggingface.co/bendidiihab/Occam"
+knowledge_revision = "7dbad82fb333d64a0407a3455d1abd0a84bc0880"
+
+[adapter]
+path = "models/occam/train_predict.py"
+environment = "Pinned upstream pyproject.toml and run-specific environment lock"
+preparation = "models/occam/prepare_fold.py"
+population_export = "models/occam/predict.py"
+features = "models/occam/feature_tables.py"
+asset_audit = "models/occam/audit_assets.py"
+stage_runner = "models/occam/train_stage.py"
+
+[input]
+space = "normalize_total_10000_log1p"
+target_features = ["GO", "STRING", "GenePT", "ESM2-650M"]
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+
+[training]
+seeds = [42]
+initialization = "random"
+pretraining_epochs = 100
+unmasking_epochs = 100
+decoder_epochs = 200
+response_epochs = 150
+representation_and_decoder_config = "configs/representation.yaml"
+response_config = "configs/virtual_cell.yaml"
+
+[features]
+genept = "GenePT v2, protein and gene text, 3,072 components"
+genept_sha256 = "cd64611edab310b517cbb461295605a37821f6cd4f8ddae90ba18a2f861a6618"
+genept_track1_table_sha256 = "7bdd9a3c7d77b2cc90052d8ad28cd0ce6b87902f26c8390c71c3fa2ed41cff9c"
+genept_license = "CC-BY-4.0"
+genept_source = "https://zenodo.org/records/10833191"
+symbol_table = "HGNC approved and previous symbols"
+symbol_table_sha256 = "e6f1e245ac6bf195bb71f5b7f0f19f0eff29aebb566efa93a75caae8d0d90526"
+symbol_table_license = "CC0-1.0"
+esm2 = "facebook/esm2_t33_650M_UR50D"
+esm2_revision = "08e4846e537177426273712802403f7ba8261b6c"
+esm2_weights_sha256 = "a08adabb949fa67ad3c14b509d04fd60368b35007b0095e3358f81200c4f4db0"
+esm2_uniprot_table_sha256 = "0013a52c32c032cf9160f332389a112f8d2d6b0319b4de97c9fe301049be4c2c"
+esm2_track1_table_sha256 = "260d557d62e2a901c7410d5f1be857f9f7113df63ca9daf89b7460cb45128ed3"
+esm2_license = "MIT"
+protein_sequences = "UniProt UP000005640_9606, release 2026_04"
+protein_sequences_sha256 = "ec6dd87a301181dc6783895b33bd8e3bc7cbe239426d7da4bfd2ededa63bff31"
+protein_sequences_license = "CC-BY-4.0"
+graph_use = "Local benchmark use. Occam graph manifest restricts redistribution of its processed graph assets."
+
+[runtime]
+reference_python = "3.8.20"
+reference_torch = "2.4.1+cu121"
+reference_environment_sha256 = "2e948a1e5a878d930e71aaa270cf4b4a638378b0b818d1831ca6549557f4482c"
+production_python = "3.11.15"
+production_torch = "2.9.1+cu128"
+production_environment_sha256 = "159f0f5263a5f70b5e41bae4ad8bc11d19a08e935e040cc1a1d3a8539858c3c2"
+response_autocast = "bfloat16"

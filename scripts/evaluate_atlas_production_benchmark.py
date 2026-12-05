@@ -13,9 +13,10 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+import anndata as ad
 import pandas as pd
 
 from analyses.ranking_sensitivity.atlas_runtime import DEFAULT_ELIGIBILITY
@@ -31,6 +32,15 @@ from analyses.ranking_sensitivity.prediction_runtime import (
 from analyses.ranking_sensitivity.truth_coverage_runtime import DEFAULT_TASK_MANIFEST, load_truth_fold
 from workflows.evaluate import _load_prediction_for_evaluation
 from workflows.preparation_utils import file_checksum
+
+
+# Candidates are scored explicitly into an isolated result tree. The original
+# experiment manifests also identify frozen training splits and stay immutable.
+EXPANSION_CANDIDATES = {
+    "essential": {"scouter", "sclambda-native", "crispr-informed-mean", "occam"},
+    "genetic-context": {"latent-additive", "occam"},
+    "chemical-context": {"latent-additive", "cmonge-rdkit"},
+}
 
 
 @dataclass(frozen=True)
@@ -341,7 +351,10 @@ def main() -> int:
     parser.add_argument("--results-root", type=Path, required=True)
     parser.add_argument("--track", choices=["essential", "genetic-context", "chemical-context"], required=True)
     parser.add_argument("--fold", action="append", help="fold id; repeat to select multiple (default: every fold)")
-    parser.add_argument("--model", action="append", help="model id; repeat to select multiple (default: every model)")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--model", action="append", help="model in the frozen panel; repeatable")
+    selection.add_argument("--expansion-model", action="append", help="score a candidate separately; repeatable")
+    selection.add_argument("--sclambda-secondary", action="store_true", help="score the matched centroid lift on Track 1")
     parser.add_argument("--workers", type=int, default=0)
     args = parser.parse_args()
 
@@ -350,6 +363,27 @@ def main() -> int:
     model_data_root = args.model_data_root.resolve() if args.model_data_root else None
     runs_root = args.runs_root.resolve() if args.runs_root else project_root / "runs"
     track = tracks(project_root, model_data_root)[args.track]
+    if args.expansion_model and track.key == "chemical-context":
+        view = ad.read_h5ad(track.truth, backed="r")
+        try:
+            expected_time = _json(track.experiment_manifest)["time_hours"]
+            actual_times = pd.to_numeric(view.obs["time"], errors="raise")
+            if view.shape != (25861, 8694) or not actual_times.eq(expected_time).all():
+                parser.error(f"Track 3 requires 25,861 cells and 8,694 genes at {expected_time} h; "
+                             f"found {view.shape} and exposure counts {actual_times.value_counts(dropna=False).to_dict()}")
+            if file_checksum(track.truth) != "f18d5db7df17a55d1b8bac8664ee68b2cb87dff76fea1812ed1a5ee780380143":
+                parser.error("Track 3 expression differs from the frozen 24-hour view")
+        finally:
+            view.file.close()
+    if args.expansion_model:
+        unknown = set(args.expansion_model) - EXPANSION_CANDIDATES[args.track]
+        if unknown:
+            parser.error(f"unknown expansion candidates for {args.track}: {sorted(unknown)}")
+        track = replace(track, models=tuple(dict.fromkeys(args.expansion_model)))
+    if args.sclambda_secondary:
+        if args.track != "essential":
+            parser.error("the secondary scLAMBDA comparison requires Track 1")
+        track = replace(track, models=("sclambda-native-centroid-lift",))
     folds = args.fold or list(track.fold_ids)
     for fold_id in folds:
         evaluate_fold(

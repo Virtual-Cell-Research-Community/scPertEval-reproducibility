@@ -1,0 +1,38 @@
+schema_version = 1
+id = "sclambda-native"
+title = "scLAMBDA (native cells)"
+capability = "population"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+package = "gefeiwang/scLAMBDA"
+revision = "a5be849797eb26e098c7002b819a5261f51dbead"
+
+[adapter]
+path = "models/sclambda/predict_population.py"
+environment = "models/pixi.toml#sclambda"
+lockfile = "models/pixi.lock"
+
+[input]
+genept_sha256 = "cd64611edab310b517cbb461295605a37821f6cd4f8ddae90ba18a2f861a6618"
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "GenePT embedding for every perturbation in the frozen common cohort"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "one predicted cell per sampled control; match-observed"
+
+[training]
+seeds = [42]
+source_model = "sclambda"
+checkpoint_policy = "reuse checksum-verified matching fold and seed"
+control_size = 300
+scalability_patch = "categorical-embedding-table-v1"
+
+[resources]
+gpus = 1
+cpus = 16
+memory_gb = 256
+time = "2-00:00:00"

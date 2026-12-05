@@ -1,0 +1,33 @@
+schema_version = 1
+id = "scouter"
+title = "Scouter (GenePT v2)"
+capability = "population"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/PancakeZoy/scouter"
+revision = "fe2a73bdda02c9ec639bd55dabe758da2f7ff335"
+license = "MIT"
+
+[adapter]
+path = "models/scouter/train_predict.py"
+environment = "models/pixi.toml#scouter"
+lockfile = "models/pixi.lock"
+
+[input]
+genept_sha256 = "cd64611edab310b517cbb461295605a37821f6cd4f8ddae90ba18a2f861a6618"
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "GenePT v2 validated frozen-target table"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "match-observed native populations"
+
+[training]
+seeds = [42]
+epochs = 40
+batch_size = 256
+patience = 5
+validation = "reserved validation perturbations for loss-based checkpoint selection"
