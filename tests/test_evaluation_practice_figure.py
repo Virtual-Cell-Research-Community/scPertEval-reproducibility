@@ -223,8 +223,8 @@ def test_census_and_ranking_figures_render_from_source_data(tmp_path: Path):
         assert "Pairs of studies with no\nshared choice or protocol" in fig2_texts
         assert "in at least 2 studies" in fig3_texts
         assert "All protocol pairs" in fig3_texts
-        assert "Vary one evaluation choice at a time" in fig3_texts
-        assert "Compare specific pairs of options" in fig3_texts
+        assert "Vary one protocol component at a time" in fig3_texts
+        assert "Compare specific component choices" in fig3_texts
         assert "Example model-rank reversals" in fig3_texts
         assert not any("work" in t.lower() for t in fig2_texts + fig3_texts)
         assert not any("stage" in t.lower() for t in fig3_texts)

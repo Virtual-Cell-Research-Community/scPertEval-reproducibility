@@ -4,9 +4,9 @@ Reads only the exported census and ranking-sensitivity source data; nothing is r
 
     A  workflow: literature protocols → protocol implementation → model benchmark (B–E)
     B  all protocol pairs: fraction of protocol pairs picking a different #1 model, per benchmark task
-    C  single-choice sensitivity: 3 × 5 table with bottom 0–100% task-styled meters aligned with B's row lanes
-    D  specific option pairs: per-task 0–100% comparisons across seven common option switches
-    E  rank-reversal examples: full model rankings for two comparisons from D (E1, E2)
+    C  single-component sensitivity: 3 × 5 table with bottom 0–100% task-styled meters aligned with B's row lanes
+    D  specific component choices: per-task 0–100% comparisons across seven common component-choice switches
+    E  rank-reversal examples: full model rankings for two comparisons from D (†, ‡)
 
 From the repository root:
 
@@ -67,7 +67,7 @@ C_COLS: list[tuple[list[tuple[str, str]], str, str, list[str]]] = [
     ),
     (
         [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
-        "Population\n+ metric*",
+        "Population\n+ metric",
         "Pseudobulk / SC / DE",
         ["evaluation_family"],
     ),
@@ -91,19 +91,18 @@ C_COLS: list[tuple[list[tuple[str, str]], str, str, list[str]]] = [
     ),
 ]
 
-D_ROWS: list[tuple[str, list[tuple[str, str]], str, str, bool, str | None]] = [
-    ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes", "2,000 HVGs", False, None),
-    ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes", "Top-50 DEGs", False, "E1"),
-    ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered", "Control-centered", False, None),
-    ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson", "MSE", False, None),
-    ("Mean \u2194 Median", [("5.2", "reporting")], "Mean", "Median", False, None),
+D_ROWS: list[tuple[str, list[tuple[str, str]], str, str, bool]] = [
+    ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes", "2,000 HVGs", False),
+    ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes", "Top-50 DEGs", False),
+    ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered", "Control-centered", False),
+    ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson", "MSE", False),
+    ("Mean \u2194 Median", [("5.2", "reporting")], "Mean", "Median", False),
     (
         "Pseudobulk \u2194 Single-cell",
         [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
         "Pseudobulk",
         "Single-cell",
         True,
-        "E2",
     ),
     (
         "DE statistics \u2194 Pseudobulk",
@@ -111,9 +110,13 @@ D_ROWS: list[tuple[str, list[tuple[str, str]], str, str, bool, str | None]] = [
         "Pseudobulk",
         "DE statistics",
         True,
-        None,
     ),
 ]
+
+E_TARGETS: dict[tuple[str, str], str] = {
+    ("All genes \u2194 Top-50 DEGs", "essential_perturbation_generalization"): "\u2020",
+    ("Pseudobulk \u2194 Single-cell", "chemical_context_transfer"): "\u2021",
+}
 
 
 def _task_mono_style(task_id: str, *, dark: bool = False) -> dict[str, Any]:
@@ -618,8 +621,18 @@ def ranking_sensitivity_figure(
     # 2. Panels B & C headers and continuous horizontal row lanes
     hdr_top = wf_bot - 8.0 / h_pt
     for tag, xp, title, sub in (
-        ("B", 0.008, "All protocol pairs", "Protocols differ in 1 or more evaluation choices"),
-        ("C", 0.456, "Vary one evaluation choice at a time", "All other evaluation choices held identical"),
+        (
+            "B",
+            0.008,
+            "All protocol pairs",
+            "Protocols differ in 1 or more components (feature selection, metric, etc.)",
+        ),
+        (
+            "C",
+            0.456,
+            "Vary one protocol component at a time",
+            "All other components held identical",
+        ),
     ):
         fig.text(xp, hdr_top, tag, fontsize=TAG_SIZE, fontweight="bold", va="top", family=fam, color=c["foreground"])
         fig.text(
@@ -633,7 +646,13 @@ def ranking_sensitivity_figure(
             color=c["foreground"],
         )
         fig.text(
-            xp + 0.020, hdr_top - 10.5 / h_pt, sub, fontsize=SMALL_SIZE - 0.4, va="top", family=fam, color=c["muted"]
+            xp + 0.020,
+            hdr_top - 10.5 / h_pt,
+            sub,
+            fontsize=SMALL_SIZE - 0.4,
+            va="top",
+            family=fam,
+            color=c["muted"],
         )
 
     c_hdr_pt = 38.0
@@ -644,6 +663,85 @@ def ranking_sensitivity_figure(
     x0_lane, lane_w = 0.010, 0.982
     x0_b, bars_w = 0.192, 0.216
     x0_c, heat_w = 0.464, 0.524
+
+    # Shared bar-scale key for B–D in the open 38 pt band directly above Panel B
+    key_bg = "#141923" if dark else "#F8FAFC"
+    key_edge = "#27303F" if dark else "#DCE3EC"
+    key_sub_col = "#94A3B8" if dark else "#475569"
+    key_track_bg = "#0E1117" if dark else "#EEF2F6"
+    key_track_edge = "#334155" if dark else "#CBD5E1"
+    key_bar_fill = "#94A3B8" if dark else "#64748B"
+    key_bar_edge = "#CBD5E1" if dark else "#475569"
+
+    ax_bk = fig.add_axes((0.010, bc_panel_bot + bc_panel_h, 0.438, c_hdr_pt / h_pt))
+    ax_bk.set_facecolor("none")
+    for spine in ax_bk.spines.values():
+        spine.set_visible(False)
+    bkw_pt = 0.438 * w_pt
+    ax_bk.set_xlim(0, bkw_pt)
+    ax_bk.set_ylim(0, c_hdr_pt)
+    ax_bk.set_xticks([])
+    ax_bk.set_yticks([])
+
+    key_h, key_y = 22.0, 6.5
+    ax_bk.add_patch(
+        FancyBboxPatch(
+            (0.5, key_y),
+            bkw_pt - 6.0,
+            key_h,
+            boxstyle="round,pad=0,rounding_size=3.0",
+            facecolor=key_bg,
+            edgecolor=key_edge,
+            lw=0.65,
+            zorder=1,
+        )
+    )
+    icon_x, icon_cy, icon_w, icon_h = 8.0, key_y + key_h / 2, 16.5, 5.0
+    ax_bk.add_patch(
+        Rectangle(
+            (icon_x, icon_cy - icon_h / 2),
+            icon_w,
+            icon_h,
+            facecolor=key_track_bg,
+            edgecolor=key_track_edge,
+            lw=0.5,
+            zorder=2,
+        )
+    )
+    ax_bk.add_patch(
+        Rectangle(
+            (icon_x, icon_cy - icon_h / 2),
+            icon_w * 0.62,
+            icon_h,
+            facecolor=key_bar_fill,
+            edgecolor=key_bar_edge,
+            lw=0.55,
+            zorder=3,
+        )
+    )
+    ax_bk.text(
+        29.5,
+        key_y + key_h - 6.8,
+        "Bar scale in B\u2013D (0\u2013100%)",
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.35,
+        fontweight="bold",
+        family=fam,
+        color=c["foreground"],
+        zorder=3,
+    )
+    ax_bk.text(
+        29.5,
+        key_y + 6.5,
+        "% of protocol pairs where a different model ranks #1",
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.55,
+        family=fam,
+        color=key_sub_col,
+        zorder=3,
+    )
 
     def row_cy_pt(ri: int) -> float:
         return ((2 - ri) - (-0.5)) / 3.0 * bc_panel_pt
@@ -702,8 +800,8 @@ def ranking_sensitivity_figure(
         ax_b.axvline(gx, color=zero_line_col if gx == 0.0 else grid_line_col, lw=0.6 if gx == 0.0 else 0.45, zorder=1)
     ax_b.set_yticks([])
     ax_b.set_xticks([0.0, 0.5, 1.0])
-    ax_b.set_xticklabels(["0%", "50%", "100%"], fontsize=SMALL_SIZE - 0.1, family=fam, color=c["muted"])
-    ax_b.tick_params(axis="x", length=0, pad=2)
+    ax_b.set_xticklabels(["0%", "50%", "100%"], fontsize=SMALL_SIZE - 0.35, family=fam, color=c["muted"])
+    ax_b.tick_params(axis="x", length=0, pad=1.2)
     for ri, tid in enumerate(BENCHMARK_TASKS):
         y = 2 - ri
         row_d = dis_by_task.loc[tid]
@@ -897,31 +995,9 @@ def ranking_sensitivity_figure(
                         )
                     )
 
-    lbl_y = bc_panel_bot - 10.5 / h_pt
-    fig.text(
-        x0_b + bars_w * 0.48,
-        lbl_y,
-        "Pairs picking a different #1 model",
-        ha="center",
-        va="top",
-        fontsize=BASE_SIZE - 0.45,
-        family=fam,
-        color=c["foreground"],
-    )
-    fig.text(
-        x0_c + heat_w * 0.50,
-        lbl_y,
-        "Matched pairs picking a different #1 model  (*coupled choices)",
-        ha="center",
-        va="top",
-        fontsize=BASE_SIZE - 0.45,
-        family=fam,
-        color=c["foreground"],
-    )
-
-    # 3. Panel D: specific pairs of options across the 3 benchmark tasks
-    de_top = bc_panel_bot - 26.5 / h_pt
-    de_bot = 26.0 / h_pt
+    # 3. Panel D: specific component choices across the 3 benchmark tasks
+    de_top = bc_panel_bot - 20.0 / h_pt
+    de_bot = 16.0 / h_pt
     de_h = de_top - de_bot
     fig.text(
         0.008,
@@ -936,7 +1012,7 @@ def ranking_sensitivity_figure(
     fig.text(
         0.026,
         de_top + 1.5 / h_pt,
-        "Compare specific pairs of options",
+        "Compare specific component choices",
         fontsize=BASE_SIZE - 0.05,
         fontweight="bold",
         va="top",
@@ -946,7 +1022,7 @@ def ranking_sensitivity_figure(
     fig.text(
         0.026,
         de_top - 8.2 / h_pt,
-        "Protocols differ only in the two listed options",
+        "Protocols differ only in the two listed choices",
         fontsize=SMALL_SIZE - 0.45,
         va="top",
         family=fam,
@@ -1030,7 +1106,7 @@ def ranking_sensitivity_figure(
 
         st_m = _task_mono_style(tid, dark=dark)
         sub_t = points_all[points_all["task"] == tid].set_index("contrast") if not points_all.empty else pd.DataFrame()
-        for (raw_name, _, _, _, _, etag), y in zip(D_ROWS, ys, strict=True):
+        for (raw_name, _, _, _, _), y in zip(D_ROWS, ys, strict=True):
             if not sub_t.empty and raw_name in sub_t.index:
                 r = float(sub_t.loc[raw_name, "winner_change_rate"])
                 if r > 0:
@@ -1090,33 +1166,23 @@ def ranking_sensitivity_figure(
                         color=st_m["inside_ink"],
                         zorder=4,
                     )
-            if ti == 2 and etag:
-                ax_t.text(
-                    1.12,
-                    y,
-                    f"\u2192{etag}",
-                    ha="left",
-                    va="center",
-                    fontsize=SMALL_SIZE - 1.1,
-                    fontweight="bold",
-                    family=fam,
-                    color=etag_col,
-                    clip_on=False,
-                )
+                sym = E_TARGETS.get((raw_name, tid))
+                if sym:
+                    ax_t.text(
+                        r + 0.06,
+                        y + 0.06,
+                        sym,
+                        ha="left",
+                        va="center",
+                        fontsize=SMALL_SIZE - 0.25,
+                        fontweight="bold",
+                        family=fam,
+                        color=etag_col,
+                        clip_on=False,
+                        zorder=5,
+                    )
 
-    d_cols_center = (x0_cols[0] + x0_cols[2] + col_w) / 2
-    fig.text(
-        d_cols_center,
-        13.0 / h_pt,
-        "Matched pairs picking a different #1 model",
-        ha="center",
-        va="top",
-        fontsize=SMALL_SIZE - 0.25,
-        family=fam,
-        color=c["foreground"],
-    )
-
-    # Left label axis of D: dedicated left-margin colored section badges + plain-text option pairs
+    # Left label axis of D: dedicated left-margin colored section badges + plain-text choice pairs
     ax_dl = fig.add_axes((0.0, de_bot, x0_cols[0], plot_h))
     ax_dl.set_facecolor("none")
     for spine in ax_dl.spines.values():
@@ -1136,7 +1202,7 @@ def ranking_sensitivity_figure(
     ax_dl.text(
         dl_w - 4.5,
         y_to_pt(1.36),
-        "Coupled choices",
+        "Coupled components",
         ha="right",
         va="center",
         fontsize=SMALL_SIZE - 1.0,
@@ -1147,7 +1213,7 @@ def ranking_sensitivity_figure(
 
     badge_left_x = 8.0
     text_right_x = dl_w - 5.0
-    for (_, rbadges, opt_a, opt_b, _, _), yd in zip(D_ROWS, ys, strict=True):
+    for (_, rbadges, opt_a, opt_b, _), yd in zip(D_ROWS, ys, strict=True):
         yp = y_to_pt(yd)
         cur = badge_left_x
         for sec, stk in rbadges:
@@ -1189,14 +1255,14 @@ def ranking_sensitivity_figure(
     fig.text(
         0.528,
         de_top - 8.2 / h_pt,
-        "Full model rankings for two comparisons from D (E1, E2)",
+        "Full model rankings for two comparisons from D (\u2020, \u2021)",
         fontsize=SMALL_SIZE - 0.45,
         va="top",
         family=fam,
         color=c["muted"],
     )
 
-    bump_bot = 20.0 / h_pt
+    bump_bot = 19.0 / h_pt
     bump_h = (de_top - 36.0 / h_pt) - bump_bot
     ex1 = bump_src[bump_src["selection_order"] == 1] if "selection_order" in bump_src.columns else pd.DataFrame()
     ex3 = bump_src[bump_src["selection_order"] == 3] if "selection_order" in bump_src.columns else pd.DataFrame()
@@ -1206,7 +1272,7 @@ def ranking_sensitivity_figure(
             (0.516, bump_bot, 0.220, bump_h),
             ex1,
             task_id="essential_perturbation_generalization",
-            title="E1 \u00b7 Genetic, few-shot",
+            title="\u2020 Genetic, few-shot",
             subtitle="Pseudobulk R\u00b2, uncentered",
             badges=[("2.2", "representation")],
             label_a="All genes",
@@ -1220,7 +1286,7 @@ def ranking_sensitivity_figure(
             (0.740, bump_bot, 0.240, bump_h),
             ex3,
             task_id="chemical_context_transfer",
-            title="E2 \u00b7 Chemical, zero-shot",
+            title="\u2021 Chemical, zero-shot",
             subtitle="All genes, uncentered",
             badges=[("2.4", "representation"), ("3", "metrics")],
             label_a="Single-cell\n(MMD)",
