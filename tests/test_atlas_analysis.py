@@ -114,6 +114,10 @@ def test_factor_pair_separates_evaluation_family_score_and_space() -> None:
         metric_family="auprc",
     )
     assert factor_for_pair(pbulk_deg, de_auprc_deg) is None
+    for set_metric in ("topk-overlap", "jaccard", "set-overlap-at-n", "set-overlap-at-truth-size"):
+        de_set_deg = de_auprc_deg.copy()
+        de_set_deg["metric_family"] = set_metric
+        assert factor_for_pair(pbulk_deg, de_set_deg) is None
 
 
 def test_select_bump_examples_covers_tasks_then_adds_a_factor() -> None:

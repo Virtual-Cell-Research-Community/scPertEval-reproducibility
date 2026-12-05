@@ -230,6 +230,10 @@ CLASSIFIER_METRICS = frozenset(
         "class-precision",
         "class-recall",
         "deg-set-intersection",
+        "jaccard",
+        "set-overlap-at-n",
+        "set-overlap-at-truth-size",
+        "topk-overlap",
     }
 )
 
