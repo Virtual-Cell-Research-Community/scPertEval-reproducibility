@@ -198,9 +198,9 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-atlas-7163d15-scperteval-a957c57/details",
-        "protocols": "all 124 families",
-        "execution_host": "beast"
+        "path": "results/ranking-sensitivity-expanded-atlas-7163d15-scperteval-a957c57/details",
+        "protocols": "all 124 families across 149 model-fold bundles (16 perturbation-generalization, 9 genetic-context, and 11 chemical-context models)",
+        "execution_host": "beauty + beast"
       }
     ],
     "cellflow_runs_root": {
@@ -208,6 +208,15 @@
       "fit_on": "train plus validation perturbations (development_pool = train-plus-validation)",
       "training_commit": "5085b33",
       "replaces": "runs/replogle-weissman-2022-k562-essential/cellflow (train perturbations only), scored separately for comparison"
+    },
+    "model_expansion_runs_root": {
+      "path": "runs-model-expansion/runs",
+      "models_added": {
+        "essential_perturbation_generalization": ["crispr-informed-mean", "occam", "sclambda-native", "scouter"],
+        "genetic_context_transfer": ["latent-additive", "occam"],
+        "chemical_context_transfer": ["cmonge-rdkit", "latent-additive"]
+      },
+      "replaces": "sclambda-native (native single-cell populations from the verified scLAMBDA checkpoints) replaces runs/replogle-weissman-2022-k562-essential/sclambda (300-control centroids + lift); paired native-vs.-lift comparison archived in runs-model-expansion/secondary"
     },
     "note": "One fresh scoring pass at the pinned scPertEval revision; no scores are reused from earlier universes.",
     "bundle_match": "one completion record per model/fold/seed, bound to its prediction checksum"

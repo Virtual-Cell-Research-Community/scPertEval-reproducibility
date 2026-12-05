@@ -1,0 +1,2 @@
+task,n_protocol_pairs,n_winner_disagreements,winner_disagreement_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
+essential_perturbation_generalization,7626,4915,0.6445056386047732,0.24825159541918002,0.25,Perturbation generalization

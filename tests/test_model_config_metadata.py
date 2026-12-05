@@ -63,12 +63,25 @@ def test_ranked_baseline_tomls_declare_unified_point_capability_and_output_space
 
 def test_crispr_mean_weights_treated_cells_and_excludes_controls_and_test():
     from scipy.sparse import csr_matrix
+
     from models.baselines.perturbation_baselines import predict_perturbation_baseline
 
-    data = ad.AnnData(csr_matrix([[1., 2.], [3., 4.], [8., 9.], [99., 99.], [77., 77.]]))
+    data = ad.AnnData(csr_matrix([[1.0, 2.0], [3.0, 4.0], [8.0, 9.0], [99.0, 99.0], [77.0, 77.0]]))
     data.var_names = ["A", "C"]
     data.obs["perturbation"] = ["A", "A", "B", "C", "control"]
     fold = {"train": ["ctrl", "A+ctrl"], "val": ["B+ctrl"], "test": ["C+ctrl"]}
     result = predict_perturbation_baseline("crispr-informed-mean", data, fold)
-    np.testing.assert_allclose(result.X, [[4., 0.]])
+    np.testing.assert_allclose(result.X, [[4.0, 0.0]])
     assert result.obs["perturbation"].tolist() == ["C"]
+
+
+def test_every_ranked_and_expansion_model_has_figure_label_and_color() -> None:
+    from analyses.ranking_sensitivity.atlas_figures import BASELINES, MODEL_COLORS, MODEL_LABELS
+    from scripts.evaluate_atlas_production_benchmark import EXPANSION_CANDIDATES, tracks
+
+    all_models = {
+        model for track in tracks(ROOT).values() for model in (*track.models, *EXPANSION_CANDIDATES.get(track.key, ()))
+    }
+    assert all_models <= set(MODEL_LABELS)
+    assert all_models <= set(MODEL_COLORS)
+    assert {"no-change", "fold-mean", "crispr-informed-mean", "linear"} == BASELINES

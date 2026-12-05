@@ -188,7 +188,7 @@ def winner_share_plot(shares: pd.DataFrame, *, dark: bool = False, tag: str | No
         + scale_color_identity()
         + scale_y_continuous(limits=(0, 1), breaks=[0, 0.25, 0.5, 0.75, 1], labels=percent, expand=(0, 0))
         + labs(x="", y="Share of protocols won by each model (tied winners share credit)", tag=tag)
-        + guides(fill=guide_legend(nrow=2))
+        + guides(fill=guide_legend(nrow=3))
         + paper_theme(dark)
         + theme(
             legend_position="bottom",
@@ -342,7 +342,7 @@ FIGURES = {
     # height (a Plotnine composition would give both the same panel height).
     "winner-shares": (
         lambda source, dark: winner_share_plot(_read(source, "winner-shares.csv"), dark=dark, tag="A"),
-        2.3,
+        2.5,
     ),
     "level-contrasts": (
         lambda source, dark: contrast_plot(_read(source, "concrete-factor-contrasts.csv"), dark=dark, tag="B"),

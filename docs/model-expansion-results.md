@@ -1,8 +1,8 @@
 # Ranking-sensitivity model expansion
 
-The 5 December 2026 expansion used seed 42, PerturbationEvaluationAtlas `11f3618` and scPertEval `abf73f4847060a4e8e71d01fb487cdfa0cac39cd`. The repository subsequently adopted Atlas `7163d15` and scPertEval `a957c57`, adding two genetic evaluation protocols. Reusing the saved predictions with that release requires a new scoring pass. The tables here report the original expansion on its frozen revisions.
+The 5 December 2026 expansion used seed 42 and has now been scored under the repository's pinned PerturbationEvaluationAtlas `7163d15` and scPertEval `a957c5760754b6290f5baf2683447419274acbdb` release (124 eligible protocol families). The tables below report the `a957c57` / `7163d15` results; the initial expansion snapshot scored on Atlas `11f3618` and scPertEval `abf73f4` (122 families) is preserved alongside it.
 
-The linked source data include the final rankings, fold inventory, stage timings and paired scLAMBDA results. Other archive paths in this report are relative to the private benchmark run directory. [Versioned source data](../analyses/ranking_sensitivity/model-expansion-abf73f4/)
+The linked source data include the final rankings, fold inventory, stage timings and paired scLAMBDA results ([current `a957c57` source data](../analyses/ranking_sensitivity/model-expansion-a957c57/); [initial `abf73f4` source data](../analyses/ranking_sensitivity/model-expansion-abf73f4/)). Prediction archives are stored under `runs-model-expansion/` on shared storage (`runs/` and `secondary/`).
 
 Each score completion records the hashes of the evaluator, experiment, split, protocol manifest, eligible families and prediction. All 65 Track 1 and 28 Track 2 baseline score bundles matched the corresponding new folds on those evaluation inputs. Native scLAMBDA replaces the earlier scLAMBDA entry when assembling the expanded Track 1 panel. The separate paired comparison uses `secondary-scores`. Each run's `resolved-run.json` identifies its isolated source snapshot, input checksums and command.
 
@@ -10,8 +10,8 @@ All 34 primary model–fold runs and five secondary scLAMBDA populations passed.
 
 | Track | Primary model–fold runs | Ranked models | Eligible protocols | Protocol pairs choosing different winners, original → expanded |
 |---|---:|---:|---:|---:|
-| Unseen genetic target | 20 | 16 | 122 | 61.51% → 64.45% |
-| Genetic context transfer | 8 | 9 | 122 | 50.36% → 52.97% |
+| Unseen genetic target | 20 | 16 | 124 | 61.55% → 64.45% |
+| Genetic context transfer | 8 | 9 | 124 | 50.39% → 53.40% |
 | Chemical context transfer, 24 hours | 6 | 11 | 104 | 46.53% → 51.77% |
 
 ## Hardware and interrupted training
@@ -24,7 +24,7 @@ The five folds contain 271, 271, 270, 270 and 270 held-out targets, respectively
 
 - **Wong's CRISPR-informed mean** uses every treated development cell. The full fold 0 point export took 11.26 seconds on CPU and 5,907,440 KiB peak host RSS. Folds 1–4 together took 30.07 seconds. The five point predictions and their five control-residual population lifts are in `runs/replogle-weissman-2022-k562-essential/crispr-informed-mean`.
 - **Native scLAMBDA** used the five matching, checksum-verified original checkpoints. The five exports took 197.85, 200.32, 204.36, 201.76 and 200.29 seconds, respectively. Sampled GPU peaks were 466, 510, 502, 514 and 498 MiB. The native populations and their exact generated-cell centroids are in `runs/replogle-weissman-2022-k562-essential/sclambda-native`.
-- **Matched scLAMBDA lift** uses those archived native-cell centroids. Readback checks covered 187,658 cells and 11,577,176 target–gene means across all five folds. All centroids were nonnegative, so clipping changed zero coordinates. The largest absolute deviation between a post-lift mean and its native-cell mean was below 4.65 × 10⁻⁷ expression units. The per-condition errors and clipping counts are in `secondary/replogle-weissman-2022-k562-essential/sclambda-native-centroid-lift/fold-*/seed-42/logs/metrics.csv`. The expanded primary ranking includes native scLAMBDA once. Across 122 eligible protocols, the paired comparison gave native and lifted populations 33 outright wins each, with 56 ties under the frozen tolerance. The largest absolute mean-score difference across the 81 centroid protocols was 3.71 × 10⁻⁷. The 15 population protocols favored the lift 12 times and the native output three times. Protocol-level values are in `rankings/secondary-sclambda/protocol-means.csv`.
+- **Matched scLAMBDA lift** uses those archived native-cell centroids. Readback checks covered 187,658 cells and 11,577,176 target–gene means across all five folds. All centroids were nonnegative, so clipping changed zero coordinates. The largest absolute deviation between a post-lift mean and its native-cell mean was below 4.65 × 10⁻⁷ expression units. The per-condition errors and clipping counts are in `secondary/replogle-weissman-2022-k562-essential/sclambda-native-centroid-lift/fold-*/seed-42/logs/metrics.csv`. The expanded primary ranking includes native scLAMBDA once. Across 124 eligible protocols, the paired comparison gave native and lifted populations 33 outright wins each, with 58 ties under the frozen tolerance. The largest absolute mean-score difference across the 83 centroid protocols was 3.70 × 10⁻⁷. The 15 population protocols favored the lift 12 times and the native output three times. Protocol-level values are in [`secondary-sclambda/protocol-means.csv`](../analyses/ranking_sensitivity/model-expansion-a957c57/secondary-sclambda/protocol-means.csv).
 - **Scouter** ran in the locked Linux Pixi environment with the GenePT v2 table whose SHA-256 is `cd64611edab310b517cbb461295605a37821f6cd4f8ddae90ba18a2f861a6618`. Its batched implementation of the upstream loss passed value and gradient comparisons, including unbalanced conditions and unequal gene masks. Fold 0 took 323.52 seconds including export, used 1,770 MiB of GPU memory and 20,180,792 KiB peak host RSS. All five production folds completed in 323.52, 288.96, 297.52, 289.41 and 315.72 seconds, respectively. Their respective sampled GPU peaks were 1,770, 1,770, 1,286, 1,770 and 1,770 MiB. The canonical `runs/replogle-weissman-2022-k562-essential/scouter` resolves to the production archive in `fast-runs`. The uncompleted original-loss timing run is retained under `diagnostics/scouter-reference-loss`.
 
 **Occam** completed all five full-budget scratch fits. The five nonoverlapping test folds cover 1,352 targets and 187,658 cells. The GPU launchers ran for 11.03 hours in total. The table gives synchronized model-stage times, full launcher time and sampled device peak. Exact-command restarts, hardware UUIDs, host RSS, checkpoint provenance and prediction hashes are indexed in `occam-runtime/reports/track1/production-current.json`.
@@ -39,7 +39,7 @@ The five folds contain 271, 271, 270, 270 and 270 held-out targets, respectively
 
 ### Final Track 1 rankings
 
-The final panel contains 16 models, 80 model–fold score bundles and 2,639,104 score rows. All 122 protocols and 7,381 protocol pairs passed the frozen coverage rule. TabICL won 66 protocols, scGPT 23, PRESAGE 21, fMLP-GenePT six, Wong’s mean three and native scLAMBDA three. Scouter’s best rank was second and Occam’s was third. Their median ranks were tenth and fourteenth, respectively. Winners differed in 4,757 of 7,381 protocol pairs (64.45%), up from 4,540 (61.51%) in the 13-model frozen panel. Adding Occam to the preceding 15-model expansion changed no protocol winner. The final analysis is in `rankings/essential/scouter+sclambda-native+crispr-informed-mean+occam` in the run archive. [Track 1 protocol rankings](../analyses/ranking_sensitivity/model-expansion-abf73f4/track1/protocol-rankings.csv)
+The final panel contains 16 models, 80 model–fold score bundles and 2,682,368 score rows. All 124 protocols and 7,626 protocol pairs passed the frozen coverage rule. TabICL won 67 protocols, scGPT 23, PRESAGE 22, fMLP-GenePT six, Wong’s mean three and native scLAMBDA three. Scouter’s best rank was second and Occam’s was third. Their median ranks were tenth and fourteenth, respectively. Winners differed in 4,915 of 7,626 protocol pairs (64.45%), up from 4,694 (61.55%) in the 13-model panel. [Track 1 protocol rankings](../analyses/ranking_sensitivity/model-expansion-a957c57/track1/protocol-rankings.csv)
 
 ## Track 2
 
@@ -53,8 +53,6 @@ All four LatentAdditive exports passed the same checks, yielding 171,491 cells o
 | RPE1 | 44,188 | 290.82 | 5,376 |
 | HepG2 | 36,725 | 354.98 | 5,374 |
 | Jurkat | 45,289 | 309.45 | 5,374 |
-
-The eight-model Track 2 panel scored all 122 protocols. Adding LatentAdditive changed no protocol winner. The linear baseline won 76 and the fold mean won 40. Winners differed in 3,717 of 7,381 protocol pairs (50.36%). The complete analysis is in `rankings/genetic-context/latent-additive` in the run archive.
 
 **Occam** has verified STRING v11.5 evidence for all three targets absent from the upstream vocabulary. The extensions preserve the upstream graph and include both directions of each edge to an original vocabulary member.
 
@@ -75,7 +73,7 @@ All four full-budget Track 2 Occam folds passed on 171,491 cells. The table give
 | HepG2 | 635.37 | 1,145.96 | 1,950.77 | 5,043.53 | 15.05 | 2.49 | 6,528 |
 | Jurkat | 215.07 | 352.23 | 842.98 | 2,498.91 | 9.55 | 1.10 | 7,506 |
 
-The final nine-model Track 2 panel qualified all 122 protocols. The linear baseline won 76, the fold mean 35, and Occam five. All five Occam wins used transposed retrieval with pseudobulk expression and absolute or squared error. Occam’s median rank was fourth and LatentAdditive’s was seventh. Winners differed in 3,910 of 7,381 protocol pairs (52.97%), compared with 3,717 (50.36%) in the original panel. The remote analysis is in `rankings/genetic-context/latent-additive+occam` in the run archive. [Track 2 protocol rankings](../analyses/ranking_sensitivity/model-expansion-abf73f4/track2/protocol-rankings.csv)
+The final nine-model Track 2 panel qualified all 124 protocols (36 model–fold score bundles and 2,142,720 score rows). The linear baseline won 77, the fold mean 35, Occam six, CPA two, no-change two, bioLORD one and STATE one. All six Occam wins used transposed retrieval with pseudobulk expression and absolute or squared error. Occam’s median rank was fourth and LatentAdditive’s was 6.5 (seventh on the 122-protocol `abf73f4` snapshot, where LatentAdditive alone changed no winner before adding Occam). Winners differed in 4,072 of 7,626 protocol pairs (53.40%), compared with 3,843 (50.39%) in the seven-model panel. [Track 2 protocol rankings](../analyses/ranking_sensitivity/model-expansion-a957c57/track2/protocol-rankings.csv)
 
 ### Occam representative timing
 
@@ -109,6 +107,6 @@ CMonge-RDKit also passed all three 24-hour folds. Each used one full-gene autoen
 | K562 | 9.35 | 0.35 | 38.97 | 30.60 | 82.45 |
 | MCF7 | 9.49 | 0.35 | 33.83 | 25.43 | 72.32 |
 
-Across the eleven-model chemical panel, 104 of 108 scored protocols met the frozen headline eligibility rule. SAMS-VAE-S won 70, trVAE 17, the fold mean seven and the linear baseline four. CMonge-RDKit and LatentAdditive each won two protocols, with median ranks of fifth and ninth, respectively. biolord and scDisInFact each won one. The number of protocol pairs choosing different winners increased from 2,492 of 5,356 (46.53%) in the original panel to 2,773 (51.77%). The final rankings are in `rankings/chemical-context/latent-additive+cmonge-rdkit` in the run archive. [Track 3 protocol rankings](../analyses/ranking_sensitivity/model-expansion-abf73f4/track3/protocol-rankings.csv)
+Across the eleven-model chemical panel, 104 of 108 scored protocols met the frozen headline eligibility rule. SAMS-VAE-S won 70, trVAE 17, the fold mean seven and the linear baseline four. CMonge-RDKit and LatentAdditive each won two protocols, with median ranks of fifth and ninth, respectively. biolord and scDisInFact each won one. The number of protocol pairs choosing different winners increased from 2,492 of 5,356 (46.53%) in the original panel to 2,773 (51.77%). [Track 3 protocol rankings](../analyses/ranking_sensitivity/model-expansion-a957c57/track3/protocol-rankings.csv)
 
 CMonge's historical timing artifacts are in `historical-timing/runs/sciplex3-nine-drug-context-transfer/cmonge-rdkit`. Its A549 fold took 13.06 seconds for the full-gene autoencoder, 0.60 seconds for the latent cache, 59.13 seconds for 10,000 synchronized OT steps including periodic diagnostics, and 40.25 seconds for export. The process took 118.43 seconds and peaked at 2,380 MiB of GPU memory. The K562 and MCF7 folds took 131.39 and 104.24 seconds and peaked at 2,382 and 2,380 MiB, respectively. Their stage logs are alongside the A549 archive. Historical LatentAdditive timing artifacts are in `latent-additive/timing-only/sciplex3-mixed-24-72h`. These runs were started before the exposure audit revealed the conflict. They have been excluded from the expansion rankings.

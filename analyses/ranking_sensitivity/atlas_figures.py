@@ -54,23 +54,29 @@ SHORT_TASK_LABELS = {
 TASK_COLORS = BENCHMARK_TASK_COLORS
 FACTOR_LABELS = {factor: axis_label(factor) for factor in RANKING_FACTORS}
 MIN_FACTOR_CONTRASTS = 10
-BASELINES = {"no-change", "fold-mean", "linear"}
+BASELINES = {"no-change", "fold-mean", "crispr-informed-mean", "linear"}
 MODEL_LABELS = {
     "biolord": "bioLORD",
     "cellflow": "CellFlow",
+    "cmonge-rdkit": "CMonge-RDKit",
     "cpa": "CPA",
+    "crispr-informed-mean": "CRISPR-informed mean",
     "fmlp-esm2": "fMLP-ESM2",
     "fmlp-genept": "fMLP-GenePT",
     "fold-mean": "Fold mean",
     "gears": "GEARS",
     "genepert": "GenePert",
+    "latent-additive": "LatentAdditive",
     "linear": "Linear",
     "no-change": "No change",
+    "occam": "OCCAM",
     "presage": "PRESAGE",
     "sams-vae-s": "SAMS-VAE",
     "scdisinfact": "scDisInFact",
     "scgpt": "scGPT",
     "sclambda": "scLAMBDA",
+    "sclambda-native": "scLAMBDA",
+    "scouter": "Scouter",
     "state": "STATE",
     "tabicl": "TabICLv2",
     "trvae": "trVAE",
@@ -81,6 +87,9 @@ MODEL_COLORS = {
     "presage": "#E69F00",
     "scgpt": "#56B4E9",
     "sclambda": "#009E73",
+    "sclambda-native": "#009E73",
+    "scouter": "#EE7733",
+    "occam": "#2563EB",
     "tabicl": "#CC79A7",
     "txpert-public": "#D55E00",
     "genepert": "#F0E442",
@@ -91,10 +100,13 @@ MODEL_COLORS = {
     "cpa": "#999933",
     "biolord": "#DDCC77",
     "scdisinfact": "#AA4499",
+    "latent-additive": "#0D9488",
+    "cmonge-rdkit": "#D97706",
     "trvae": "#882255",
     "sams-vae-s": "#661100",
     "no-change": "#A0A7B2",
     "fold-mean": "#707784",
+    "crispr-informed-mean": "#555D6B",
     "linear": "#3F4858",
 }
 LEVEL_LABELS = {

@@ -1,0 +1,10 @@
+task,model,winner_credit,n_protocols,winner_share,task_label
+genetic_context_transfer,biolord,1.0,124,0.008064516129032258,Genetic context transfer
+genetic_context_transfer,cpa,2.0,124,0.016129032258064516,Genetic context transfer
+genetic_context_transfer,fold-mean,35.0,124,0.28225806451612906,Genetic context transfer
+genetic_context_transfer,latent-additive,0.0,124,0.0,Genetic context transfer
+genetic_context_transfer,linear,77.0,124,0.6209677419354839,Genetic context transfer
+genetic_context_transfer,no-change,2.0,124,0.016129032258064516,Genetic context transfer
+genetic_context_transfer,occam,6.0,124,0.04838709677419355,Genetic context transfer
+genetic_context_transfer,scdisinfact,0.0,124,0.0,Genetic context transfer
+genetic_context_transfer,state,1.0,124,0.008064516129032258,Genetic context transfer

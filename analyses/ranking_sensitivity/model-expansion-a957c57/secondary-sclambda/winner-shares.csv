@@ -1,0 +1,3 @@
+task,model,winner_credit,n_protocols,winner_share,task_label
+essential_perturbation_generalization,sclambda-native,62.0,124,0.5,Perturbation generalization
+essential_perturbation_generalization,sclambda-native-centroid-lift,62.0,124,0.5,Perturbation generalization
