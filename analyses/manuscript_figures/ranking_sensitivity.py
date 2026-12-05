@@ -6,7 +6,7 @@ Reads only the exported census and ranking-sensitivity source data; nothing is r
     B  all protocol pairs: fraction of protocol pairs picking a different #1 model, per benchmark task
     C  single-component sensitivity: 3 × 5 table with bottom 0–100% task-styled meters aligned with B's row lanes
     D  specific component choices: per-task 0–100% comparisons across seven common component-choice switches
-    E  rank-reversal examples: full model rankings for two comparisons from D (†, ‡)
+    E  rank-reversal examples: full model rankings for two individual protocol pairs
 
 From the repository root:
 
@@ -112,11 +112,6 @@ D_ROWS: list[tuple[str, list[tuple[str, str]], str, str, bool]] = [
         True,
     ),
 ]
-
-E_TARGETS: dict[tuple[str, str], str] = {
-    ("All genes \u2194 Top-50 DEGs", "essential_perturbation_generalization"): "\u2020",
-    ("Pseudobulk \u2194 Single-cell", "chemical_context_transfer"): "\u2021",
-}
 
 
 def _task_mono_style(task_id: str, *, dark: bool = False) -> dict[str, Any]:
@@ -444,12 +439,16 @@ def _draw_panel_a(
 
 def _draw_single_bump(
     fig: Any,
-    rect: tuple[float, float, float, float],
+    col_x: float,
+    col_w: float,
+    e_body_bot: float,
+    e_body_top: float,
     df: pd.DataFrame,
     *,
     task_id: str,
-    title: str,
-    subtitle: str,
+    task_title: str,
+    fixed_text: str,
+    comp_name: str,
     badges: list[tuple[str, str]],
     label_a: str,
     label_b: str,
@@ -459,20 +458,21 @@ def _draw_single_bump(
     c = colors(dark)
     bg_line = "#374151" if dark else "#CBD5E1"
     win_colors = ("#F8FAFC", "#FB7185") if dark else ("#0F172A", "#BE123C")
+    fig_w_pt, fig_h_pt = fig.get_figwidth() * 72.0, fig.get_figheight() * 72.0
 
-    ax = fig.add_axes(rect)
+    top_h = 20.0 / fig_h_pt
+    bot_h = 22.5 / fig_h_pt
+    bump_rect = (col_x, e_body_bot + bot_h, col_w, (e_body_top - top_h) - (e_body_bot + bot_h))
+
+    ax = fig.add_axes(bump_rect)
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.set_facecolor(c["background"])
 
     n_models = len(df)
     ax.set_xlim(-0.88, 2.15)
-    ax.set_ylim(n_models + 0.65, 0.25)
-    ax.set_xticks([0.0, 1.0])
-    ax.set_xticklabels(
-        [label_a, label_b], fontsize=SMALL_SIZE - 0.1, linespacing=1.05, family=fam, color=c["foreground"]
-    )
-    ax.tick_params(axis="x", length=0, pad=2.5)
+    ax.set_ylim(n_models + 0.60, 0.30)
+    ax.set_xticks([])
     ax.set_yticks([])
 
     for xv in (0.0, 1.0):
@@ -537,45 +537,115 @@ def _draw_single_bump(
             color="#64748B" if dark else "#94A3B8",
         )
 
-    # Header: colored taxonomy section badges + monochrome task swatch + title + subtitle
-    fig_w_pt, fig_h_pt = fig.get_figwidth() * 72.0, fig.get_figheight() * 72.0
-    hw_pt, hh_pt = rect[2] * fig_w_pt, 22.0
-    ax_h = fig.add_axes((rect[0], rect[1] + rect[3] + 1.0 / fig_h_pt, rect[2], hh_pt / fig_h_pt))
+    col_w_pt = col_w * fig_w_pt
+    xmid_pt = (0.5 - (-0.88)) / 3.03 * col_w_pt
+
+    # Top header: task swatch + bold task title, then explicit `Fixed: ...` context
+    th_pt = top_h * fig_h_pt
+    ax_h = fig.add_axes((col_x, e_body_top - top_h, col_w, top_h))
     ax_h.set_facecolor("none")
     for spine in ax_h.spines.values():
         spine.set_visible(False)
     ax_h.set_xticks([])
     ax_h.set_yticks([])
-    ax_h.set_xlim(0, hw_pt)
-    ax_h.set_ylim(0, hh_pt)
+    ax_h.set_xlim(0, col_w_pt)
+    ax_h.set_ylim(0, th_pt)
 
-    bws = [12.5 if len(t) > 1 else 9.2 for t, _ in badges]
-    tot_b = sum(bws) + 1.4 * (len(bws) - 1)
-    est_t = len(title) * 3.05 + 11.5
-    cur_x = max(1.0, (hw_pt - (tot_b + 3.5 + est_t)) / 2)
-    for (sec, stk), bw in zip(badges, bws, strict=True):
-        draw_section_badge(ax_h, cur_x, 15.0, sec, stk, dark=dark, fam=fam, h=7.2, fontsize=4.4, fixed_w=bw)
-        cur_x += bw + 1.4
-    _draw_task_swatch(ax_h, cur_x + 2.0, 15.0, 7.6, 5.4, task_id, dark=dark, zorder=5)
+    title_w = _text_width_pt(fig, ax_h, task_title, fontsize=SMALL_SIZE - 0.1, fontweight="bold", family=fam)
+    sx = max(2.0, xmid_pt + 3.0 - (7.6 + 2.8 + title_w) / 2)
+    _draw_task_swatch(ax_h, sx, th_pt - 5.2, 7.6, 5.4, task_id, dark=dark, zorder=5)
     ax_h.text(
-        cur_x + 11.8,
-        15.0,
-        title,
+        sx + 10.4,
+        th_pt - 5.2,
+        task_title,
         ha="left",
         va="center",
-        fontsize=SMALL_SIZE - 0.15,
+        fontsize=SMALL_SIZE - 0.1,
         fontweight="bold",
         family=fam,
         color=c["foreground"],
         clip_on=False,
     )
     ax_h.text(
-        hw_pt / 2,
-        4.5,
-        subtitle,
+        xmid_pt + 3.0,
+        4.2,
+        f"Fixed: {fixed_text}",
         ha="center",
         va="center",
-        fontsize=SMALL_SIZE - 0.55,
+        fontsize=SMALL_SIZE - 0.65,
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
+
+    # Bottom axis: bold `label_a  vs.  label_b` + snugly spaced `[badge] Component` centered directly below
+    bh_pt = bot_h * fig_h_pt
+    ax_bt = fig.add_axes((col_x, e_body_bot, col_w, bot_h))
+    ax_bt.set_facecolor("none")
+    for spine in ax_bt.spines.values():
+        spine.set_visible(False)
+    ax_bt.set_xticks([])
+    ax_bt.set_yticks([])
+    ax_bt.set_xlim(0, col_w_pt)
+    ax_bt.set_ylim(0, bh_pt)
+
+    is_multiline = "\n" in label_a or "\n" in label_b
+    lbl_top_y = bh_pt - 1.2 if is_multiline else bh_pt - 3.6
+    vs_top_y = bh_pt - 2.6 if is_multiline else bh_pt - 3.9
+    ax_bt.text(
+        xmid_pt - 6.0,
+        lbl_top_y,
+        label_a,
+        ha="right",
+        va="top",
+        fontsize=SMALL_SIZE - 0.35,
+        fontweight="bold",
+        linespacing=0.95,
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+    ax_bt.text(
+        xmid_pt,
+        vs_top_y,
+        "vs.",
+        ha="center",
+        va="top",
+        fontsize=SMALL_SIZE - 0.85,
+        style="italic",
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
+    ax_bt.text(
+        xmid_pt + 6.0,
+        lbl_top_y,
+        label_b,
+        ha="left",
+        va="top",
+        fontsize=SMALL_SIZE - 0.35,
+        fontweight="bold",
+        linespacing=0.95,
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+
+    bws = [11.8 if len(s) > 1 else 8.8 for s, _ in badges]
+    tot_b = sum(bws) + 1.3 * (len(bws) - 1)
+    comp_w = _text_width_pt(fig, ax_bt, comp_name, fontsize=SMALL_SIZE - 0.75, fontweight="normal", family=fam)
+    cur = xmid_pt - (tot_b + 2.8 + comp_w) / 2
+    by_c = 4.2
+    for (sec, stk), b_w in zip(badges, bws, strict=True):
+        draw_section_badge(ax_bt, cur, by_c, sec, stk, dark=dark, fam=fam, h=6.5, fontsize=4.15, fixed_w=b_w)
+        cur += b_w + 1.3
+    ax_bt.text(
+        cur + 1.5,
+        by_c,
+        comp_name,
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.75,
         family=fam,
         color=c["muted"],
         clip_on=False,
@@ -1044,7 +1114,6 @@ def ranking_sensitivity_figure(
     short_hdrs = ["Genetic\nfew-shot", "Genetic\nzero-shot", "Chemical\nzero-shot"]
     row_sep_col = "#1E2636" if dark else "#EEF2F6"
     lbl_sep_col = "#1E2636" if dark else "#F1F5F9"
-    etag_col = "#94A3B8" if dark else "#475569"
     inside_halo_bg = "#141923" if dark else "#FFFFFF"
 
     for ti, tid in enumerate(BENCHMARK_TASKS):
@@ -1166,21 +1235,6 @@ def ranking_sensitivity_figure(
                         color=st_m["inside_ink"],
                         zorder=4,
                     )
-                sym = E_TARGETS.get((raw_name, tid))
-                if sym:
-                    ax_t.text(
-                        r + 0.06,
-                        y + 0.06,
-                        sym,
-                        ha="left",
-                        va="center",
-                        fontsize=SMALL_SIZE - 0.25,
-                        fontweight="bold",
-                        family=fam,
-                        color=etag_col,
-                        clip_on=False,
-                        zorder=5,
-                    )
 
     # Left label axis of D: dedicated left-margin colored section badges + plain-text choice pairs
     ax_dl = fig.add_axes((0.0, de_bot, x0_cols[0], plot_h))
@@ -1231,7 +1285,7 @@ def ranking_sensitivity_figure(
             color=c["foreground"],
         )
 
-    # 4. Panel E: full model rankings for two comparisons from D
+    # 4. Panel E: full model rankings for two individual protocol pairs
     fig.text(
         0.510,
         de_top + 2.0 / h_pt,
@@ -1255,25 +1309,29 @@ def ranking_sensitivity_figure(
     fig.text(
         0.528,
         de_top - 8.2 / h_pt,
-        "Full model rankings for two comparisons from D (\u2020, \u2021)",
+        "Full model rankings for two individual protocol pairs",
         fontsize=SMALL_SIZE - 0.45,
         va="top",
         family=fam,
         color=c["muted"],
     )
 
-    bump_bot = 19.0 / h_pt
-    bump_h = (de_top - 36.0 / h_pt) - bump_bot
+    e_body_top = de_top - 17.0 / h_pt
+    e_body_bot = 10.5 / h_pt
     ex1 = bump_src[bump_src["selection_order"] == 1] if "selection_order" in bump_src.columns else pd.DataFrame()
     ex3 = bump_src[bump_src["selection_order"] == 3] if "selection_order" in bump_src.columns else pd.DataFrame()
     if not ex1.empty:
         _draw_single_bump(
             fig,
-            (0.516, bump_bot, 0.220, bump_h),
+            0.514,
+            0.222,
+            e_body_bot,
+            e_body_top,
             ex1,
             task_id="essential_perturbation_generalization",
-            title="\u2020 Genetic, few-shot",
-            subtitle="Pseudobulk R\u00b2, uncentered",
+            task_title="Genetic, few-shot",
+            fixed_text="Pseudobulk R\u00b2, uncentered",
+            comp_name="Feature selection",
             badges=[("2.2", "representation")],
             label_a="All genes",
             label_b="Top-50 DEGs",
@@ -1283,11 +1341,15 @@ def ranking_sensitivity_figure(
     if not ex3.empty:
         _draw_single_bump(
             fig,
-            (0.740, bump_bot, 0.240, bump_h),
+            0.742,
+            0.242,
+            e_body_bot,
+            e_body_top,
             ex3,
             task_id="chemical_context_transfer",
-            title="\u2021 Chemical, zero-shot",
-            subtitle="All genes, uncentered",
+            task_title="Chemical, zero-shot",
+            fixed_text="All genes, uncentered",
+            comp_name="Population + metric",
             badges=[("2.4", "representation"), ("3", "metrics")],
             label_a="Single-cell\n(MMD)",
             label_b="Pseudobulk\n(Pearson)",
