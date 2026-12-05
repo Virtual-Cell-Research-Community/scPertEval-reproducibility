@@ -39,9 +39,9 @@ from analyses.ranking_sensitivity.atlas_runtime import (
 def test_every_eligible_family_resolves_to_one_concrete_protocol():
     families = load_eligible_families()
     protocols = build_protocols()
-    assert len(protocols) == 122
+    assert len(protocols) == 124
     assert [protocol.name for protocol in protocols] == families["family_id"].tolist()
-    assert len({protocol.name for protocol in protocols}) == 122
+    assert len({protocol.name for protocol in protocols}) == 124
     assert all(not protocol.parameterised for protocol in protocols)
 
 
@@ -61,7 +61,7 @@ def test_target_policy_is_part_of_the_executable_panel():
     # Retrieval families resolve target policies on the shared gene axis (tests/test_retrieval.py).
     direct = families[families["cross_perturbation_group"] == ""]
     target_rows = direct[direct["target_operation"] != "no_target_operation"]
-    assert len(target_rows) == 7
+    assert len(target_rows) == 8
     for family_id, row in target_rows.iterrows():
         protocol = protocols[family_id]
         operation = row["target_operation"]
@@ -193,7 +193,7 @@ def test_constant_prediction_scores_zero_while_constant_truth_remains_nan():
 
 
 @pytest.mark.parametrize("rank_by", ["absolute_effect", "significance"])
-def test_zero_and_constant_de_predictions_score_zero_independent_of_gene_order(rank_by: str):
+def test_zero_and_constant_de_predictions_match_scperteval_analytical_ties_and_empty_set_guards(rank_by: str):
     gt = PerturbationDEResult(
         np.array([6.0, -5.0, 0.1, -0.2, 0.05, 0.0]),
         np.array([1e-4, 2e-4, 0.8, 0.7, 0.9, 1.0]),
@@ -202,31 +202,40 @@ def test_zero_and_constant_de_predictions_score_zero_independent_of_gene_order(r
     zero_pred = PerturbationDEResult(np.zeros(6), np.ones(6), np.ones(6))
     const_pred = PerturbationDEResult(np.full(6, 2.0), np.full(6, 0.2), np.full(6, 0.2))
 
+    # Thresholded set metrics (top_k=None, padj=0.05) yield empty predicted sets -> 0.0.
     for pred in (zero_pred, const_pred):
-        assert de_overlap(gt, pred, None, k=2, rank_by=rank_by) == 0.0
-        assert de_overlap_at_truth_size(gt, pred, None, rank_by=rank_by) == 0.0
-        assert de_precision(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
-        assert de_recall(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
-        assert de_f1(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
-        assert de_jaccard(gt, pred, None, top_k=2, rank_by=rank_by) == 0.0
+        assert de_precision(gt, pred, None, rank_by=rank_by) == 0.0
+        assert de_recall(gt, pred, None, rank_by=rank_by) == 0.0
+        assert de_f1(gt, pred, None, rank_by=rank_by) == 0.0
+        assert de_jaccard(gt, pred, None, rank_by=rank_by) == 0.0
 
-    # When 0 < n_pos < top_k, precision@k divides by k (not n_pos).
+    # Top-k selectors share all 6 tied slots analytically -> exact chance (2/6 = 1/3; Jaccard 11/45).
+    for pred in (zero_pred, const_pred):
+        assert de_overlap(gt, pred, None, k=2, rank_by=rank_by) == pytest.approx(1.0 / 3.0)
+        assert de_overlap_at_truth_size(gt, pred, None, rank_by=rank_by) == pytest.approx(1.0 / 3.0)
+        assert de_precision(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(1.0 / 3.0)
+        assert de_recall(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(1.0 / 3.0)
+        assert de_f1(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(1.0 / 3.0)
+        assert de_jaccard(gt, pred, None, top_k=2, rank_by=rank_by) == pytest.approx(11.0 / 45.0)
+
+    # 1 strict positive at index 0 + 1 slot split across 5 tied zero genes (including index 1) -> (1 + 0.2)/2 = 0.6.
     one_pos_pred = PerturbationDEResult(
         np.array([4.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
         np.array([0.01, 1.0, 1.0, 1.0, 1.0, 1.0]),
         np.array([0.01, 1.0, 1.0, 1.0, 1.0, 1.0]),
     )
-    assert de_precision(gt, one_pos_pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.5)
+    assert de_precision(gt, one_pos_pred, None, top_k=2, rank_by=rank_by) == pytest.approx(0.6)
 
-    # When ground truth has 0 significant DEGs, de_jaccard returns NaN instead of scoring no-change 1.0.
+    # When ground truth has 0 significant DEGs, de_jaccard returns NaN for both thresholded and top_k variants.
     empty_gt = PerturbationDEResult(
         np.array([0.2, -0.1, 0.05, 0.0, 0.0, 0.0]),
         np.full(6, 0.9),
         np.full(6, 0.95),
     )
     for pred in (zero_pred, one_pos_pred):
-        outcome = de_jaccard(empty_gt, pred, None, top_k=2, rank_by=rank_by)
-        assert np.isnan(outcome.value) and outcome.undefined_reason == "no_ground_truth_positive_degs"
+        for tk in (None, 2):
+            outcome = de_jaccard(empty_gt, pred, None, top_k=tk, rank_by=rank_by)
+            assert np.isnan(outcome.value) and outcome.undefined_reason == "no_ground_truth_positive_degs"
 
 
 @pytest.mark.parametrize("rank_by", ["absolute_effect", "significance"])
@@ -288,8 +297,9 @@ def test_signed_macro_f1_direction_concordance_and_weighted_r2():
         pvalue_adj=np.ones(4),
         effect_size=np.array([4e-6, 2e-6, 1e-7, 0.0]),
     )
-    assert de_overlap(signed_gt, noisy_null, None, k=2, rank_by="absolute_effect") == 0.0
-    assert de_overlap_at_truth_size(signed_gt, noisy_null, None, rank_by="absolute_effect") == 0.0
+    assert de_overlap(signed_gt, noisy_null, None, k=2, rank_by="absolute_effect") == pytest.approx(0.5)
+    assert de_overlap_at_truth_size(signed_gt, noisy_null, None, rank_by="absolute_effect") == pytest.approx(0.5)
+    assert de_jaccard(signed_gt, noisy_null, None, padj=0.05) == 0.0
     assert de_direction_concordance(signed_gt, noisy_null, None, padj=0.05) == 0.0
     assert de_direction_concordance(signed_gt, noisy_null, None, padj=None) == 0.0
     assert de_spearman(signed_gt, noisy_null, None, degs_only=False) == 0.0
@@ -298,7 +308,7 @@ def test_signed_macro_f1_direction_concordance_and_weighted_r2():
 
 
 def test_no_unintended_duplicate_protocols_exist_across_the_canonical_universe():
-    """No two protocols in the canonical 122-family universe produce identical score vectors."""
+    """No two protocols in the canonical 124-family universe produce identical score vectors."""
     import anndata as ad
     import pandas as pd
 

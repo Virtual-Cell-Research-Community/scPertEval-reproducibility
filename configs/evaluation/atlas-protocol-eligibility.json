@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "atlas-protocol-eligibility",
   "atlas": {
-    "revision": "11f36188bcd79dbe5155e3d0aa9cac12290a8151",
+    "revision": "7163d15dec30fa66b8cdfafa2b14e86e74a0077f",
     "source_path": "data/protocols.csv",
     "minimum_independent_works": 2,
     "required_columns": [
