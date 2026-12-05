@@ -209,9 +209,11 @@ def test_census_and_ranking_figures_render_from_source_data(tmp_path: Path):
     census, ranking, scope = _source_data(tmp_path)
     fig2 = evaluation_practice_figure(census)
     fig3 = ranking_sensitivity_figure(census, ranking, scope_audit=scope)
+    fig3_dark = ranking_sensitivity_figure(census, ranking, dark=True, scope_audit=scope)
     try:
         assert len([ax for ax in fig2.axes if ax.get_visible()]) >= 5
         assert len([ax for ax in fig3.axes if ax.get_visible()]) >= 6
+        assert len([ax for ax in fig3_dark.axes if ax.get_visible()]) >= 6
         fig2_texts = [t.get_text() for ax in fig2.axes for t in ax.texts] + [t.get_text() for t in fig2.texts]
         fig3_texts = [t.get_text() for ax in fig3.axes for t in ax.texts] + [t.get_text() for t in fig3.texts]
         assert "None 40%" in fig2_texts
@@ -220,11 +222,17 @@ def test_census_and_ranking_figures_render_from_source_data(tmp_path: Path):
         assert "Study-pair comparison" in fig2_texts
         assert "Pairs of studies with no\nshared choice or protocol" in fig2_texts
         assert "in at least 2 studies" in fig3_texts
+        assert "All protocol pairs" in fig3_texts
+        assert "Vary one protocol component at a time" in fig3_texts
+        assert "Compare specific component choices" in fig3_texts
+        assert "Example model-rank reversals" in fig3_texts
         assert not any("work" in t.lower() for t in fig2_texts + fig3_texts)
-        assert not any("nan" in t.lower() for t in fig2_texts)
+        assert not any("stage" in t.lower() for t in fig3_texts)
+        assert not any("nan" in t.lower() for t in fig2_texts + fig3_texts)
     finally:
         plt.close(fig2)
         plt.close(fig3)
+        plt.close(fig3_dark)
 
 
 def test_workflow_numbers_reject_a_scope_audit_smaller_than_the_ranked_universe(tmp_path: Path):
