@@ -67,7 +67,7 @@ C_COLS: list[tuple[list[tuple[str, str]], str, str, list[str]]] = [
     ),
     (
         [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
-        "Population\n+ metric",
+        "Embedding +\npopulation\nsummarization\n+ metric",
         "Pseudobulk / SC / DE",
         ["evaluation_family"],
     ),
@@ -725,10 +725,10 @@ def ranking_sensitivity_figure(
             color=c["muted"],
         )
 
-    c_hdr_pt = 38.0
+    c_hdr_pt = 45.0
     bc_panel_pt = 74.0
     bc_panel_h = bc_panel_pt / h_pt
-    bc_panel_bot = hdr_top - 22.0 / h_pt - c_hdr_pt / h_pt - bc_panel_h
+    bc_panel_bot = hdr_top - 21.0 / h_pt - c_hdr_pt / h_pt - bc_panel_h
 
     x0_lane, lane_w = 0.010, 0.982
     x0_b, bars_w = 0.192, 0.216
@@ -753,7 +753,7 @@ def ranking_sensitivity_figure(
     ax_bk.set_xticks([])
     ax_bk.set_yticks([])
 
-    key_h, key_y = 22.0, 6.5
+    key_h, key_y = 22.0, 9.5
     ax_bk.add_patch(
         FancyBboxPatch(
             (0.5, key_y),
@@ -973,19 +973,19 @@ def ranking_sensitivity_figure(
 
         ax_ch.text(
             cc,
-            13.5,
+            11.8,
             title,
             ha="center",
             va="bottom",
-            fontsize=SMALL_SIZE - 0.5,
+            fontsize=SMALL_SIZE - 0.55,
             fontweight="bold",
-            linespacing=0.94,
+            linespacing=0.92,
             family=fam,
             color=c["foreground"],
         )
         ax_ch.text(
             cc,
-            3.0,
+            2.8,
             concrete_sub,
             ha="center",
             va="bottom",
