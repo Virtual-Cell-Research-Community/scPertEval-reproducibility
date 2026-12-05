@@ -24,9 +24,8 @@ from typing import Any
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import to_rgb
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 
 from analyses.figure_style import (
@@ -55,7 +54,23 @@ from analyses.vocabulary import BENCHMARK_TASKS, CENSUS_TASKS
 DEFAULT_OUTPUT = Path("figures/ranking-sensitivity")
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FIGURE_HEIGHT_IN = 5.58
-SLATE_SEQUENTIAL = ("#F1F5F9", "#1E293B")
+
+
+def _rel_luminance(color_hex: str) -> float:
+    r, g, b = to_rgb(color_hex)
+
+    def _lin(ch: float) -> float:
+        return ch / 12.92 if ch <= 0.03928 else ((ch + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def _text_width_pt(fig: Any, ax: Any, text: str, **kwargs: Any) -> float:
+    t = ax.text(0, 0, text, **kwargs)
+    fig.canvas.draw()
+    bb = t.get_window_extent(renderer=fig.canvas.get_renderer())
+    t.remove()
+    return bb.width * 72.0 / fig.dpi
 
 
 def _draw_two_protocol_header(
@@ -131,9 +146,29 @@ def _draw_two_protocol_header(
             else:
                 fill, edge, lw, ink, wt = card_bg, fixed_edge, 0.55, fixed_ink, "normal"
             ax.add_patch(
-                FancyBboxPatch((sx, y_row - ph / 2), bw, ph, boxstyle="round,pad=0,rounding_size=1.8", facecolor=fill, edgecolor=edge, linewidth=lw, zorder=3)
+                FancyBboxPatch(
+                    (sx, y_row - ph / 2),
+                    bw,
+                    ph,
+                    boxstyle="round,pad=0,rounding_size=1.8",
+                    facecolor=fill,
+                    edgecolor=edge,
+                    linewidth=lw,
+                    zorder=3,
+                )
             )
-            ax.text(sx + bw / 2, y_row, txt, ha="center", va="center", fontsize=SMALL_SIZE - 1.15, fontweight=wt, family=fam, color=ink, zorder=4)
+            ax.text(
+                sx + bw / 2,
+                y_row,
+                txt,
+                ha="center",
+                va="center",
+                fontsize=SMALL_SIZE - 1.15,
+                fontweight=wt,
+                family=fam,
+                color=ink,
+                zorder=4,
+            )
             sx += bw + gap
 
     ax_x = arrow_x_frac * w_pt
@@ -152,35 +187,44 @@ def _draw_two_protocol_header(
 
 def _draw_single_bump(
     fig: Any,
-    rect: tuple[float, float, float, float],
+    col_x: float,
+    col_w: float,
+    e_body_bot: float,
+    e_body_top: float,
     df: pd.DataFrame,
     *,
-    title: str,
-    context_sub: str,
+    task_id: str,
+    task_title: str,
+    fixed_text: str,
+    comp_name: str,
     badges: list[tuple[str, str]],
     label_a: str,
     label_b: str,
-    win_colors: tuple[str, str],
     dark: bool,
     fam: str,
 ) -> None:
     c = colors(dark)
     bg_line = "#374151" if dark else "#CBD5E1"
-    ax = fig.add_axes(rect)
+    win_colors = ("#F8FAFC", "#FB7185") if dark else ("#0F172A", "#BE123C")
+    fig_w_pt, fig_h_pt = fig.get_figwidth() * 72.0, fig.get_figheight() * 72.0
+
+    top_h = 31.0 / fig_h_pt
+    bot_h = 15.0 / fig_h_pt
+    bump_rect = (col_x, e_body_bot + bot_h, col_w, (e_body_top - top_h) - (e_body_bot + bot_h))
+
+    ax = fig.add_axes(bump_rect)
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.set_facecolor(c["background"])
 
     n_models = len(df)
-    ax.set_xlim(-0.82, 2.12)
-    ax.set_ylim(n_models + 0.65, 0.25)
-    ax.set_xticks([0.0, 1.0])
-    ax.set_xticklabels([label_a, label_b], fontsize=SMALL_SIZE - 0.35, linespacing=1.05, family=fam, color=c["foreground"])
-    ax.tick_params(axis="x", length=0, pad=3)
+    ax.set_xlim(-0.88, 2.15)
+    ax.set_ylim(n_models + 0.60, 0.30)
+    ax.set_xticks([])
     ax.set_yticks([])
 
     for xv in (0.0, 1.0):
-        ax.plot([xv, xv], [1.0, n_models], color=c["grid"], linewidth=0.65, zorder=1)
+        ax.plot([xv, xv], [1.0, n_models], color=c["grid"], linewidth=0.7, zorder=1)
 
     for r in df.itertuples(index=False):
         ra, rb = float(r.rank_a), float(r.rank_b)
@@ -188,25 +232,27 @@ def _draw_single_bump(
         wb = str(r.winner_b).lower() == "true"
         if not (wa or wb):
             ax.plot([0.0, 1.0], [ra, rb], color=bg_line, linewidth=0.75, zorder=2)
-            ax.scatter([0.0, 1.0], [ra, rb], s=7.5, color=bg_line, zorder=2)
+            ax.scatter([0.0, 1.0], [ra, rb], s=7.0, color=bg_line, zorder=2)
 
+    used_left: set[int] = set()
     for r in df.itertuples(index=False):
         ra, rb = float(r.rank_a), float(r.rank_b)
         wa = str(r.winner_a).lower() == "true"
         wb = str(r.winner_b).lower() == "true"
         if not (wa or wb):
             continue
+        used_left.add(round(ra))
         col = win_colors[0] if wa else win_colors[1]
         m_lbl = MODEL_LABELS.get(r.model, r.model)
-        ax.plot([0.0, 1.0], [ra, rb], color=col, linewidth=1.6, zorder=4)
-        ax.scatter([0.0, 1.0], [ra, rb], s=17, color=col, zorder=5)
+        ax.plot([0.0, 1.0], [ra, rb], color=col, linewidth=1.7, zorder=4)
+        ax.scatter([0.0, 1.0], [ra, rb], s=18, color=col, zorder=5)
         ax.text(
             -0.08,
             ra,
-            f"#{int(ra)} {m_lbl}" if wa else f"#{int(ra)}",
+            f"#1 {m_lbl}" if wa else f"#{round(ra)}",
             ha="right",
             va="center",
-            fontsize=SMALL_SIZE - 0.45,
+            fontsize=SMALL_SIZE - 0.35,
             fontweight="bold" if wa else "normal",
             family=fam,
             color=col if wa else c["muted"],
@@ -216,10 +262,10 @@ def _draw_single_bump(
         ax.text(
             1.08,
             rb,
-            f"{m_lbl} #{int(rb)}" if wb else f"#{int(rb)}",
+            f"{m_lbl} #1" if wb else f"#{round(rb)}",
             ha="left",
             va="center",
-            fontsize=SMALL_SIZE - 0.45,
+            fontsize=SMALL_SIZE - 0.35,
             fontweight="bold" if wb else "normal",
             family=fam,
             color=col if wb else c["muted"],
@@ -227,32 +273,151 @@ def _draw_single_bump(
             clip_on=False,
         )
 
-    ax.text(-0.08, n_models, f"#{n_models}", ha="right", va="center", fontsize=SMALL_SIZE - 0.85, family=fam, color=c["muted"])
+    if n_models not in used_left:
+        ax.text(
+            -0.08,
+            n_models,
+            f"#{n_models}",
+            ha="right",
+            va="center",
+            fontsize=SMALL_SIZE - 0.65,
+            family=fam,
+            color="#64748B" if dark else "#94A3B8",
+        )
 
-    left, bottom, width, height = rect
-    hdr_h_pt = 19.0
-    hdr_h = hdr_h_pt / (fig.get_figheight() * 72.0)
-    ax_h = fig.add_axes((left, bottom + height, width, hdr_h))
+    col_w_pt = col_w * fig_w_pt
+    xmid_pt = (0.5 - (-0.88)) / 3.03 * col_w_pt
+
+    # Top header: task color swatch + bold task title, then `Fixed: ...` and `Varied: [badge] ...` together
+    th_pt = top_h * fig_h_pt
+    ax_h = fig.add_axes((col_x, e_body_top - top_h, col_w, top_h))
     ax_h.set_facecolor("none")
     for spine in ax_h.spines.values():
         spine.set_visible(False)
     ax_h.set_xticks([])
     ax_h.set_yticks([])
-    hw_pt = width * TEXT_WIDTH_IN * 72.0
-    ax_h.set_xlim(0, hw_pt)
-    ax_h.set_ylim(0, hdr_h_pt)
+    ax_h.set_xlim(0, col_w_pt)
+    ax_h.set_ylim(0, th_pt)
 
-    badge_ws = [max(10.5, len(tag) * 3.1 + 4.4) for tag, _ in badges]
-    badges_total = sum(badge_ws) + max(0, len(badges) - 1) * 1.8
-    tw_est = len(title) * 3.05
-    total_w = badges_total + 3.2 + tw_est
-    bx = min(max(-4.0, (hw_pt - total_w) / 2), hw_pt - total_w - 3.0)
-    cur_bx = bx
-    for tag, st_key in badges:
-        w_used = draw_section_badge(ax_h, cur_bx, 13.5, tag, st_key, dark=dark, fam=fam, h=7.8, pad_x=2.0, fontsize=4.7)
-        cur_bx += w_used + 1.8
-    ax_h.text(cur_bx + 1.4, 13.5, title, ha="left", va="center", fontsize=SMALL_SIZE - 0.25, fontweight="bold", family=fam, color=c["foreground"], clip_on=False)
-    ax_h.text(hw_pt / 2, 3.5, context_sub, ha="center", va="center", fontsize=SMALL_SIZE - 0.65, family=fam, color=c["muted"], clip_on=False)
+    title_w = _text_width_pt(fig, ax_h, task_title, fontsize=SMALL_SIZE - 0.1, fontweight="bold", family=fam)
+    sw_w, sw_h = 8.4, 4.8
+    sx = max(2.0, xmid_pt - (sw_w + 3.0 + title_w) / 2)
+    ty = th_pt - 5.2
+    ax_h.add_patch(
+        Rectangle((sx, ty - sw_h / 2), sw_w, sw_h, facecolor=BENCHMARK_TASK_COLORS[task_id], edgecolor="none", zorder=5)
+    )
+    ax_h.text(
+        sx + sw_w + 3.0,
+        ty,
+        task_title,
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.1,
+        fontweight="bold",
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+    ax_h.text(
+        xmid_pt,
+        14.5,
+        f"Fixed: {fixed_text}",
+        ha="center",
+        va="center",
+        fontsize=SMALL_SIZE - 0.70,
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
+
+    pre_txt = "Varied: "
+    pre_w = _text_width_pt(fig, ax_h, pre_txt, fontsize=SMALL_SIZE - 0.70, family=fam)
+    b_ws = [9.0 if len(sec) == 1 else 11.8 for sec, _ in badges]
+    b_gap = 1.3
+    comp_w = _text_width_pt(fig, ax_h, comp_name, fontsize=SMALL_SIZE - 0.70, fontweight="bold", family=fam)
+    tot_w = pre_w + sum(b_ws) + b_gap * max(0, len(b_ws) - 1) + 2.4 + comp_w
+    cur_x = xmid_pt - tot_w / 2
+    vy = 5.2
+    ax_h.text(
+        cur_x,
+        vy,
+        pre_txt,
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.70,
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
+    cur_x += pre_w
+    for (sec, st_key), bw in zip(badges, b_ws, strict=True):
+        draw_section_badge(ax_h, cur_x, vy, sec, st_key, dark=dark, fam=fam, h=6.8, fontsize=4.25, fixed_w=bw)
+        cur_x += bw + b_gap
+    ax_h.text(
+        cur_x + 1.1,
+        vy,
+        comp_name,
+        ha="left",
+        va="center",
+        fontsize=SMALL_SIZE - 0.70,
+        fontweight="bold",
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+
+    # Bottom axis: bold `label_a vs. label_b`
+    bh_pt = bot_h * fig_h_pt
+    ax_bt = fig.add_axes((col_x, e_body_bot, col_w, bot_h))
+    ax_bt.set_facecolor("none")
+    for spine in ax_bt.spines.values():
+        spine.set_visible(False)
+    ax_bt.set_xticks([])
+    ax_bt.set_yticks([])
+    ax_bt.set_xlim(0, col_w_pt)
+    ax_bt.set_ylim(0, bh_pt)
+
+    is_multiline = "\n" in label_a or "\n" in label_b
+    lbl_top_y = bh_pt - (1.2 if is_multiline else 3.2)
+    vs_top_y = bh_pt - (3.6 if is_multiline else 3.5)
+    ax_bt.text(
+        xmid_pt - 6.0,
+        lbl_top_y,
+        label_a,
+        ha="right",
+        va="top",
+        fontsize=SMALL_SIZE - 0.40,
+        fontweight="bold",
+        linespacing=0.95,
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
+    ax_bt.text(
+        xmid_pt,
+        vs_top_y,
+        "vs.",
+        ha="center",
+        va="top",
+        fontsize=SMALL_SIZE - 0.85,
+        style="italic",
+        family=fam,
+        color=c["muted"],
+        clip_on=False,
+    )
+    ax_bt.text(
+        xmid_pt + 6.0,
+        lbl_top_y,
+        label_b,
+        ha="left",
+        va="top",
+        fontsize=SMALL_SIZE - 0.40,
+        fontweight="bold",
+        linespacing=0.95,
+        family=fam,
+        color=c["foreground"],
+        clip_on=False,
+    )
 
 
 def ranking_sensitivity_figure(
@@ -310,7 +475,11 @@ def ranking_sensitivity_figure(
         (
             "Protocol implementation",
             [
-                ("__LOGO__", (f"{numbers['implemented_protocols']} of {numbers['recurring_protocols']}", "implemented via"), logo_path),
+                (
+                    "__LOGO__",
+                    (f"{numbers['implemented_protocols']} of {numbers['recurring_protocols']}", "implemented via"),
+                    logo_path,
+                ),
             ],
         ),
         (
@@ -337,10 +506,10 @@ def ranking_sensitivity_figure(
     )
 
     # 2. Inline comparison headers + 5-slot pipeline schematics aligned 1-to-1 with Panel C columns
-    x0_b = 0.222
+    x0_b = 0.190
     x_max = 1.05
-    bars_w = 0.240
-    x0_c = x0_b + bars_w + 0.036
+    bars_w = 0.268
+    x0_c = 0.498
     heat_w = 0.992 - x0_c
 
     hdr_c_pt = 42.0
@@ -359,7 +528,7 @@ def ranking_sensitivity_figure(
         fig,
         (0.032, bc_panel_top + 3.0 / height_pt, left_w, hdr_top - (bc_panel_top + 3.0 / height_pt)),
         title_bold="All protocol pairs",
-        title_sub="differ in 1 or more choices",
+        title_sub="differ in one or more choices",
         row1=[
             ("All genes", True, "representation"),
             ("Pseudobulk", True, "representation"),
@@ -381,9 +550,9 @@ def ranking_sensitivity_figure(
     )
 
     # Panel C column geometry (exact 5-slot pipeline order 2.2 | 2.4+3 | 2.5 | 3 | 5.2,
-    # shared across top schematic, headers, and heatmap for exact 1-to-1 alignment)
+    # shared across top schematic, headers, and bar lanes for exact 1-to-1 alignment)
     cw_total_pt = heat_w * width_pt
-    cell_gap_pt = 2.6
+    cell_gap_pt = 4.2
     cell_w_pt = (cw_total_pt - 4 * cell_gap_pt) / 5.0
     col_lefts = [i * (cell_w_pt + cell_gap_pt) for i in range(5)]
     col_centers = [x + cell_w_pt / 2 for x in col_lefts]
@@ -404,7 +573,7 @@ def ranking_sensitivity_figure(
     ax_c_top.text(
         cw_total_pt / 2,
         hdr_c_pt - 4.5,
-        "Matched protocol pairs (1 choice or coupled set varied)",
+        "Matched protocol pairs (one choice or coupled set varied)",
         ha="center",
         va="center",
         fontsize=SMALL_SIZE - 0.15,
@@ -416,7 +585,7 @@ def ranking_sensitivity_figure(
     ph = 9.6
     y1 = hdr_c_pt - 16.2
     y2 = hdr_c_pt - 27.6
-    pill_w = cell_w_pt - 1.4
+    pill_w = min(cell_w_pt - 0.4, (cw_total_pt - 4 * 2.6) / 5.0 - 1.4)
 
     ax_c_top.text(
         -2.4,
@@ -455,9 +624,29 @@ def ranking_sensitivity_figure(
                 fill, edge, lw, ink, wt = card_bg, fixed_edge, 0.55, fixed_ink, "normal"
             px = col_centers[col_i] - pill_w / 2
             ax_c_top.add_patch(
-                FancyBboxPatch((px, y_row - ph / 2), pill_w, ph, boxstyle="round,pad=0,rounding_size=1.8", facecolor=fill, edgecolor=edge, linewidth=lw, zorder=3)
+                FancyBboxPatch(
+                    (px, y_row - ph / 2),
+                    pill_w,
+                    ph,
+                    boxstyle="round,pad=0,rounding_size=1.8",
+                    facecolor=fill,
+                    edgecolor=edge,
+                    linewidth=lw,
+                    zorder=3,
+                )
             )
-            ax_c_top.text(col_centers[col_i], y_row, txt, ha="center", va="center", fontsize=SMALL_SIZE - 1.15, fontweight=wt, family=fam, color=ink, zorder=4)
+            ax_c_top.text(
+                col_centers[col_i],
+                y_row,
+                txt,
+                ha="center",
+                va="center",
+                fontsize=SMALL_SIZE - 1.15,
+                fontweight=wt,
+                family=fam,
+                color=ink,
+                zorder=4,
+            )
 
     ax_c_top.add_patch(
         FancyArrowPatch(
@@ -471,20 +660,39 @@ def ranking_sensitivity_figure(
         )
     )
 
-    # 3. Panels B & C
+    # 3. Panels B & C (shared horizontal row dividers + consistent task-colored 0-100% bars)
     n_tasks = len(BENCHMARK_TASKS)
+    y_pos = [n_tasks - 1 - i for i in range(n_tasks)]
+    lane_bg = "#141923" if dark else "#F8FAFC"
+    zero_col = "#64748B" if dark else "#94A3B8"
+    bc_sep_col = "#242D3D" if dark else "#DCE2EA"
+    lane_sep_col = "#1E2636" if dark else "#E5EAF0"
+
+    ax_bg = fig.add_axes((0.028, bc_panel_bottom, 0.992 - 0.028, bc_panel_h))
+    ax_bg.set_facecolor("none")
+    for spine in ax_bg.spines.values():
+        spine.set_visible(False)
+    ax_bg.set_xlim(0, 1)
+    ax_bg.set_ylim(-0.5, n_tasks - 0.5)
+    ax_bg.set_xticks([])
+    ax_bg.set_yticks([])
+    for sep_y in (0.5, 1.5):
+        ax_bg.axhline(sep_y, color=bc_sep_col, linewidth=0.55, zorder=0)
+
     ax_b = fig.add_axes((x0_b, bc_panel_bottom, bars_w, bc_panel_h))
-    ax_b.set_facecolor(c["background"])
+    ax_b.set_facecolor("none")
     for spine in ax_b.spines.values():
         spine.set_visible(False)
     ax_b.set_xlim(0, x_max)
     ax_b.set_ylim(-0.5, n_tasks - 0.5)
-    for gx in (0.0, 0.5, 1.0):
-        ax_b.axvline(gx, color=c["grid"], linewidth=0.45, zorder=0)
+    ax_b.axvline(0.0, color=zero_col, linewidth=0.55, zorder=1)
+    ax_b.axvline(0.5, color=c["grid"], linewidth=0.45, linestyle=":", zorder=0)
+    ax_b.axvline(1.0, color=c["grid"], linewidth=0.45, linestyle=":", zorder=0)
 
-    y_pos = [n_tasks - 1 - i for i in range(n_tasks)]
     ax_b.set_yticks(y_pos)
-    ax_b.set_yticklabels([CENSUS_TASKS[t] for t in BENCHMARK_TASKS], fontsize=BASE_SIZE - 0.4, family=fam, color=c["foreground"])
+    ax_b.set_yticklabels(
+        [short_task_names[t] for t in BENCHMARK_TASKS], fontsize=BASE_SIZE - 0.4, family=fam, color=c["foreground"]
+    )
     ax_b.tick_params(axis="y", length=0, pad=5)
     ax_b.set_xticks([0.0, 0.5, 1.0])
     ax_b.set_xticklabels(["0%", "50%", "100%"], fontsize=BASE_SIZE - 0.5, family=fam, color=c["foreground"])
@@ -493,18 +701,16 @@ def ranking_sensitivity_figure(
     for i, row in enumerate(dis.itertuples(index=False)):
         y = n_tasks - 1 - i
         rate = float(row.winner_disagreement_rate)
-        ax_b.barh(y, rate, height=0.62, color=BENCHMARK_TASK_COLORS[row.task], edgecolor="none", zorder=2)
+        ax_b.barh(y, rate, height=0.60, color=BENCHMARK_TASK_COLORS[row.task], edgecolor="none", zorder=2)
         ax_b.text(
-            rate + 0.022,
+            rate + 0.03,
             y,
-            row.label,
+            f"{rate:.0%}",
             ha="left",
             va="center",
-            fontsize=SMALL_SIZE - 0.1,
-            linespacing=1.05,
+            fontsize=SMALL_SIZE,
             family=fam,
             color=c["foreground"],
-            bbox={"facecolor": c["background"], "edgecolor": "none", "pad": 0.35},
             zorder=3,
         )
 
@@ -514,15 +720,23 @@ def ranking_sensitivity_figure(
     )
 
     c_cols = [
-        ([("2.2", "representation")], "Feature\nselection &\nweighting", ["feature_panel", "target_policy", "weighting"]),
-        ([("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Embedding +\npopulation\nsummarization\n+ metric", ["evaluation_family"]),
+        (
+            [("2.2", "representation")],
+            "Feature\nselection &\nweighting",
+            ["feature_panel", "target_policy", "weighting"],
+        ),
+        (
+            [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
+            "Embedding +\npopulation\nsummarization\n+ metric",
+            ["evaluation_family"],
+        ),
         ([("2.5", "representation")], "Perturbation\neffect isolation", ["centering"]),
         ([("3", "metrics")], "Metric", ["score_function"]),
         ([("5.2", "reporting")], "Aggregation", ["aggregation"]),
     ]
 
     ax_c = fig.add_axes((x0_c, bc_panel_bottom, heat_w, bc_panel_h))
-    ax_c.set_facecolor(c["background"])
+    ax_c.set_facecolor("none")
     for spine in ax_c.spines.values():
         spine.set_visible(False)
     ax_c.set_xlim(0, cw_total_pt)
@@ -544,27 +758,62 @@ def ranking_sensitivity_figure(
         ax_c_hdr.plot([gx_pt, gx_pt], [0.0, bc_header_pt], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
         ax_c.plot([gx_pt, gx_pt], [-0.46, n_tasks - 0.54], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
 
-    cmap = LinearSegmentedColormap.from_list("winner_change_slate", list(SLATE_SEQUENTIAL))
     for col_idx, (col_badges, col_title, factor_keys) in enumerate(c_cols):
         cx_pt = col_lefts[col_idx]
         cc_pt = col_centers[col_idx]
         if len(col_badges) == 1:
             st = stages[col_badges[0][1]]
-            ax_c_hdr.plot([cx_pt + 1.0, cx_pt + cell_w_pt - 1.0], [1.5, 1.5], color=st["accent"], linewidth=1.6, solid_capstyle="butt")
+            ax_c_hdr.plot(
+                [cx_pt + 1.0, cx_pt + cell_w_pt - 1.0],
+                [1.2, 1.2],
+                color=st["accent"],
+                linewidth=1.6,
+                solid_capstyle="butt",
+            )
             sec, st_key = col_badges[0]
             bw = 14.5
-            draw_section_badge(ax_c_hdr, cc_pt - bw / 2, bc_header_pt - 4.0, sec, st_key, dark=dark, fam=fam, h=7.8, fontsize=4.9, fixed_w=bw)
+            draw_section_badge(
+                ax_c_hdr,
+                cc_pt - bw / 2,
+                bc_header_pt - 4.0,
+                sec,
+                st_key,
+                dark=dark,
+                fam=fam,
+                h=7.8,
+                fontsize=4.9,
+                fixed_w=bw,
+            )
         else:
             st0 = stages[col_badges[0][1]]
             st1 = stages[col_badges[-1][1]]
-            ax_c_hdr.plot([cx_pt + 1.0, cc_pt + 4.5], [1.5, 1.5], color=st0["accent"], linewidth=1.6, solid_capstyle="butt")
-            ax_c_hdr.plot([cc_pt + 4.5, cx_pt + cell_w_pt - 1.0], [1.5, 1.5], color=st1["accent"], linewidth=1.6, solid_capstyle="butt")
+            ax_c_hdr.plot(
+                [cx_pt + 1.0, cc_pt + 4.5], [1.2, 1.2], color=st0["accent"], linewidth=1.6, solid_capstyle="butt"
+            )
+            ax_c_hdr.plot(
+                [cc_pt + 4.5, cx_pt + cell_w_pt - 1.0],
+                [1.2, 1.2],
+                color=st1["accent"],
+                linewidth=1.6,
+                solid_capstyle="butt",
+            )
             b_ws = [9.8 if len(sec) == 1 else 13.0 for sec, _ in col_badges]
             b_gap = 1.6
             tot_bw = sum(b_ws) + b_gap * (len(col_badges) - 1)
             cur_bx = cc_pt - tot_bw / 2
             for (sec, st_key), bw in zip(col_badges, b_ws, strict=True):
-                draw_section_badge(ax_c_hdr, cur_bx, bc_header_pt - 4.0, sec, st_key, dark=dark, fam=fam, h=7.6, fontsize=4.55, fixed_w=bw)
+                draw_section_badge(
+                    ax_c_hdr,
+                    cur_bx,
+                    bc_header_pt - 4.0,
+                    sec,
+                    st_key,
+                    dark=dark,
+                    fam=fam,
+                    h=7.6,
+                    fontsize=4.55,
+                    fixed_w=bw,
+                )
                 cur_bx += bw + b_gap
 
         ax_c_hdr.text(
@@ -581,19 +830,96 @@ def ranking_sensitivity_figure(
             clip_on=False,
         )
 
-        sub_f = cleaned_f[cleaned_f["factor"].isin(factor_keys)].groupby("task")[["n_matched_contrasts", "n_winner_changes"]].sum()
+        pad_x = 1.5
+        bx0 = cx_pt + pad_x
+        bw_full = cell_w_pt - 2 * pad_x
+        ax_c.add_patch(
+            Rectangle((cx_pt, -0.46), cell_w_pt, n_tasks - 0.08, facecolor=lane_bg, edgecolor="none", zorder=0)
+        )
+        ax_c.plot([bx0, bx0], [-0.46, n_tasks - 0.54], color=zero_col, linewidth=0.55, zorder=1)
+        ax_c.plot(
+            [bx0 + 0.5 * bw_full, bx0 + 0.5 * bw_full],
+            [-0.46, n_tasks - 0.54],
+            color=c["grid"],
+            linewidth=0.50,
+            linestyle=":",
+            zorder=1,
+        )
+        for sep_y in (0.5, 1.5):
+            ax_c.plot([cx_pt, cx_pt + cell_w_pt], [sep_y, sep_y], color=lane_sep_col, linewidth=0.50, zorder=1)
+
+        ax_c.text(
+            bx0,
+            -0.56,
+            "0%",
+            ha="left",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
+            clip_on=False,
+        )
+        ax_c.text(
+            bx0 + bw_full,
+            -0.56,
+            "100%",
+            ha="right",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
+            clip_on=False,
+        )
+
+        sub_f = (
+            cleaned_f[cleaned_f["factor"].isin(factor_keys)]
+            .groupby("task")[["n_matched_contrasts", "n_winner_changes"]]
+            .sum()
+        )
         for row_idx, task in enumerate(BENCHMARK_TASKS):
             y = n_tasks - 1 - row_idx
             n = int(sub_f.loc[task, "n_matched_contrasts"]) if task in sub_f.index else 0
             k = int(sub_f.loc[task, "n_winner_changes"]) if task in sub_f.index else 0
             rate = k / n if n else 0.0
-            fill = cmap(float(np.clip(rate, 0.0, 1.0)))
-            ink = "#FFFFFF" if rate > 0.50 else LIGHT["foreground"]
-            ax_c.add_patch(Rectangle((cx_pt, y - 0.43), cell_w_pt, 0.86, facecolor=fill, edgecolor=c["background"], linewidth=0.8, zorder=2))
-            ax_c.text(cc_pt, y + 0.13, f"{rate:.0%}" if n else "\u2013", ha="center", va="center", fontsize=SMALL_SIZE, family=fam, color=ink, zorder=3)
-            ax_c.text(cc_pt, y - 0.18, f"{k}/{n}" if n else "", ha="center", va="center", fontsize=SMALL_SIZE - 0.8, family=fam, color=ink, zorder=3)
+            tcol = BENCHMARK_TASK_COLORS[task]
+            bar_is_dark = _rel_luminance(tcol) < 0.25
 
-    bc_title_y = bc_panel_bottom - 10.5 / height_pt
+            bar_h = 0.60
+            if rate > 0:
+                ax_c.add_patch(
+                    Rectangle((bx0, y - bar_h / 2), rate * bw_full, bar_h, facecolor=tcol, edgecolor="none", zorder=2)
+                )
+            else:
+                ax_c.plot(
+                    [bx0, bx0], [y - 0.18, y + 0.18], color=tcol, linewidth=1.35, solid_capstyle="round", zorder=3
+                )
+
+            if rate >= 0.55:
+                ax_c.text(
+                    bx0 + rate * bw_full - 2.2,
+                    y,
+                    f"{rate:.0%}",
+                    ha="right",
+                    va="center",
+                    fontsize=SMALL_SIZE - 0.55,
+                    family=fam,
+                    color="#FFFFFF" if bar_is_dark else LIGHT["foreground"],
+                    zorder=3,
+                )
+            elif rate > 0:
+                ax_c.text(
+                    bx0 + rate * bw_full + 2.2,
+                    y,
+                    f"{rate:.0%}",
+                    ha="left",
+                    va="center",
+                    fontsize=SMALL_SIZE - 0.55,
+                    family=fam,
+                    color=c["foreground"],
+                    zorder=3,
+                )
+
+    bc_title_y = bc_panel_bottom - 11.5 / height_pt
     fig.text(
         x0_b + bars_w * (0.5 / x_max),
         bc_title_y,
@@ -617,105 +943,171 @@ def ranking_sensitivity_figure(
         color=c["foreground"],
     )
     for tag, xp in (("B", tag_x), ("C", x0_c - 0.022)):
-        fig.text(xp, hdr_top + 1.0 / height_pt, tag, fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
+        fig.text(
+            xp,
+            hdr_top + 1.0 / height_pt,
+            tag,
+            fontsize=TAG_SIZE,
+            fontweight="bold",
+            va="top",
+            ha="left",
+            family=fam,
+            color=c["foreground"],
+        )
 
-    # 4. Panels D (Selected concrete contrasts: 5 strictly 1-choice + 2 coupled) & E (2 Model rank-reversal bump plots)
+    # 4. Panel D (3 separated task bar columns) & Panel E (2 model rank-reversal bump plots)
     de_top = bc_panel_bottom - 34.0 / height_pt
     de_bottom = 29.0 / height_pt
     de_h = de_top - de_bottom
 
-    pooled_all, points_all = contrast_data(contrasts) if not contrasts.empty else (pd.DataFrame(columns=["contrast", "rate", "label"]), pd.DataFrame(columns=["contrast", "task", "winner_change_rate"]))
+    _, points_all = (
+        contrast_data(contrasts)
+        if not contrasts.empty
+        else (
+            pd.DataFrame(columns=["contrast", "rate", "label"]),
+            pd.DataFrame(columns=["contrast", "task", "winner_change_rate"]),
+        )
+    )
 
     # Each row: (raw_name, badges, display_label, y_coord, is_coupled)
     selected_switches = [
-        ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes \u2194 2,000 HVGs", 6.45, False),
-        ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes \u2194 Top-50 DEGs", 5.45, False),
-        ("Control-centered \u2194 Uncentered", [("2.5", "representation")], "Uncentered \u2194 Control-centered", 4.45, False),
-        ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson \u2194 MSE", 3.45, False),
-        ("Mean \u2194 Median", [("5.2", "reporting")], "Mean \u2194 Median", 2.45, False),
-        ("Pseudobulk \u2194 Single-cell", [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 Single-cell", 0.78, True),
-        ("DE statistics \u2194 Pseudobulk", [("2.4", "representation"), ("3", "metrics")], "Pseudobulk \u2194 DE statistics", -0.22, True),
+        ("All genes \u2194 2,000 HVGs", [("2.2", "representation")], "All genes vs. 2,000 HVGs", 6.45, False),
+        ("All genes \u2194 Top-50 DEGs", [("2.2", "representation")], "All genes vs. Top-50 DEGs", 5.45, False),
+        (
+            "Control-centered \u2194 Uncentered",
+            [("2.5", "representation")],
+            "Uncentered vs. Control-centered",
+            4.45,
+            False,
+        ),
+        ("Pearson \u2194 MSE", [("3", "metrics")], "Pearson vs. MSE", 3.45, False),
+        ("Mean \u2194 Median", [("5.2", "reporting")], "Mean vs. Median", 2.45, False),
+        (
+            "Pseudobulk \u2194 Single-cell",
+            [("2.3", "representation"), ("2.4", "representation"), ("3", "metrics")],
+            "Pseudobulk vs. Single-cell",
+            0.78,
+            True,
+        ),
+        (
+            "DE statistics \u2194 Pseudobulk",
+            [("2.4", "representation"), ("3", "metrics")],
+            "Pseudobulk vs. DE statistics",
+            -0.22,
+            True,
+        ),
     ]
     d_y_min, d_y_max = -0.72, 7.10
     d_div_y = 1.72
+    row_seps = (5.95, 4.95, 3.95, 2.95, 0.28)
+    short_hdrs = ["Genetic\nfew-shot", "Genetic\nzero-shot", "Chemical\nzero-shot"]
 
-    x0_d_plot = 0.285
-    d_w = 0.200
-    ax_d = fig.add_axes((x0_d_plot, de_bottom, d_w, de_h - 12.0 / height_pt))
-    ax_d.set_facecolor(c["background"])
-    for spine in ax_d.spines.values():
-        spine.set_visible(False)
+    x0_cols = [0.284, 0.352, 0.420]
+    col_w = 0.058
+    lbl_end = 0.280
+    plot_h = de_h - 24.0 / height_pt
+    row_sep_col = "#1E2636" if dark else "#ECEFF4"
 
-    ax_d.set_xlim(-0.03, 1.40)
-    ax_d.set_ylim(d_y_min, d_y_max)
-    for gx in (0.0, 0.5, 1.0):
-        ax_d.axvline(gx, color=c["grid"], linewidth=0.45, zorder=0)
-    ax_d.axhline(d_div_y, color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
-    ax_d.set_yticks([])
-    ax_d.set_xticks([0.0, 0.5, 1.0])
-    ax_d.set_xticklabels(["0%", "50%", "100%"], fontsize=BASE_SIZE - 0.5, family=fam, color=c["foreground"])
-    ax_d.tick_params(axis="x", length=0, pad=2)
+    for ti, tid in enumerate(BENCHMARK_TASKS):
+        ax_t = fig.add_axes((x0_cols[ti], de_bottom, col_w, plot_h))
+        ax_t.set_facecolor(lane_bg)
+        for spine in ax_t.spines.values():
+            spine.set_visible(False)
+        ax_t.set_xlim(0.0, 1.02)
+        ax_t.set_ylim(d_y_min, d_y_max)
+        ax_t.axvline(0.0, color=zero_col, linewidth=0.55, zorder=1)
+        ax_t.axvline(0.5, color=c["grid"], linewidth=0.50, linestyle=":", zorder=0)
+        ax_t.axvline(1.0, color=c["grid"], linewidth=0.45, linestyle=":", zorder=0)
+        ax_t.axhline(d_div_y, color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
+        for sep_y in row_seps:
+            ax_t.axhline(sep_y, color=row_sep_col, linewidth=0.45, zorder=0)
+        ax_t.set_yticks([])
+        ax_t.set_xticks([])
 
-    pooled_idx = pooled_all.set_index("contrast") if not pooled_all.empty else pd.DataFrame()
-    task_offsets = {
-        "essential_perturbation_generalization": 0.17,
-        "genetic_context_transfer": 0.0,
-        "chemical_context_transfer": -0.17,
-    }
-    ax_d.text(
-        1.22,
-        d_y_max - 0.08,
-        "Sum across\n3 tasks",
-        ha="center",
-        va="bottom",
-        fontsize=SMALL_SIZE - 1.0,
-        fontweight="bold",
-        linespacing=1.02,
-        family=fam,
-        color=c["muted"],
-        clip_on=False,
-    )
+        ax_t.text(
+            0.0,
+            d_y_min - 0.14,
+            "0%",
+            ha="left",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
+            clip_on=False,
+        )
+        ax_t.text(
+            1.0,
+            d_y_min - 0.14,
+            "100%",
+            ha="right",
+            va="top",
+            fontsize=SMALL_SIZE - 1.25,
+            family=fam,
+            color=c["muted"],
+            clip_on=False,
+        )
 
-    for raw_name, _, _, y, _ in selected_switches:
-        if not pooled_idx.empty and raw_name in pooled_idx.index:
-            pr = pooled_idx.loc[raw_name]
-            ax_d.plot([0.0, float(pr["rate"])], [y, y], color=c["grid"], linewidth=5.0, solid_capstyle="butt", zorder=1)
-            ax_d.text(1.22, y, str(pr["label"]), ha="center", va="center", fontsize=SMALL_SIZE - 0.65, family=fam, color=c["muted"])
-        if not points_all.empty:
-            sub_pts = points_all[points_all["contrast"] == raw_name]
-            for pt in sub_pts.itertuples(index=False):
-                col = BENCHMARK_TASK_COLORS[pt.task]
-                is_few = CENSUS_TASKS[pt.task].endswith("Few-shot")
-                face = col if is_few else c["background"]
-                ax_d.scatter(
-                    [float(pt.winner_change_rate)],
-                    [y + task_offsets[pt.task]],
-                    s=13,
-                    facecolors=face,
-                    edgecolors=col,
-                    linewidths=0.85,
-                    zorder=3,
-                )
+        col = BENCHMARK_TASK_COLORS[tid]
+        hdr_ax_y = de_bottom + plot_h + 15.5 / height_pt
+        ax_sw = fig.add_axes((x0_cols[ti], hdr_ax_y, col_w, 7.0 / height_pt))
+        ax_sw.set_facecolor("none")
+        for spine in ax_sw.spines.values():
+            spine.set_visible(False)
+        sw_w_pt = col_w * width_pt
+        ax_sw.set_xlim(0, sw_w_pt)
+        ax_sw.set_ylim(0, 7.0)
+        ax_sw.set_xticks([])
+        ax_sw.set_yticks([])
+        bar_sw = 11.0
+        ax_sw.add_patch(Rectangle(((sw_w_pt - bar_sw) / 2, 1.4), bar_sw, 4.4, facecolor=col, edgecolor="none"))
 
-    d_lbl_h = de_h - 12.0 / height_pt
-    ax_d_lbl = fig.add_axes((0.0, de_bottom, x0_d_plot, d_lbl_h))
+        ax_t.set_title(
+            short_hdrs[ti],
+            fontsize=SMALL_SIZE - 0.95,
+            fontweight="bold",
+            linespacing=0.94,
+            color=c["foreground"],
+            family=fam,
+            pad=2.8,
+        )
+
+        sub_t = points_all[points_all["task"] == tid].set_index("contrast") if not points_all.empty else pd.DataFrame()
+        for raw_name, _, _, y, _ in selected_switches:
+            if not sub_t.empty and raw_name in sub_t.index:
+                r = float(sub_t.loc[raw_name, "winner_change_rate"])
+                if r > 0:
+                    ax_t.barh(y, r, height=0.56, color=col, edgecolor="none", zorder=2)
+                else:
+                    ax_t.plot(
+                        [0.0, 0.0],
+                        [y - 0.17, y + 0.17],
+                        color=col,
+                        linewidth=1.35,
+                        solid_capstyle="round",
+                        zorder=3,
+                        clip_on=False,
+                    )
+
+    ax_d_lbl = fig.add_axes((0.0, de_bottom, lbl_end, plot_h))
     ax_d_lbl.set_facecolor("none")
     for spine in ax_d_lbl.spines.values():
         spine.set_visible(False)
     ax_d_lbl.set_xticks([])
     ax_d_lbl.set_yticks([])
-    dl_w = x0_d_plot * width_pt
-    dl_h = d_lbl_h * height_pt
+    dl_w = lbl_end * width_pt
+    dl_h = plot_h * height_pt
     ax_d_lbl.set_xlim(0, dl_w)
     ax_d_lbl.set_ylim(0, dl_h)
 
     def _y_to_pt(yv: float) -> float:
         return (yv - d_y_min) / (d_y_max - d_y_min) * dl_h
 
+    for sep_y in row_seps:
+        ax_d_lbl.plot([8.0, dl_w - 2.0], [_y_to_pt(sep_y), _y_to_pt(sep_y)], color=row_sep_col, linewidth=0.5, zorder=0)
     div_yp = _y_to_pt(d_div_y)
-    ax_d_lbl.plot([10.0, dl_w - 3.5], [div_yp, div_yp], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
+    ax_d_lbl.plot([8.0, dl_w - 2.0], [div_yp, div_yp], color=c["muted"], linewidth=0.55, linestyle=":", zorder=1)
     ax_d_lbl.text(
-        dl_w - 3.5,
+        dl_w - 3.0,
         div_yp - 2.0,
         "Coupled choices",
         ha="right",
@@ -726,30 +1118,35 @@ def ranking_sensitivity_figure(
         color=c["muted"],
     )
 
-    badge_slot_r = dl_w - 3.5
-    single_badge_w = 14.5
-    single_lbl_rx = badge_slot_r - single_badge_w - 3.2
-    coupled_lbl_rx = badge_slot_r - (12.8 + 1.5 + 12.8 + 1.5 + 10.0) - 3.2
+    badge_left_x = 8.0
     for _, row_badges, disp_lbl, yd, is_coupled in selected_switches:
         yp = _y_to_pt(yd)
+        cur_bx = badge_left_x
         if not is_coupled:
             sec, st_key = row_badges[0]
-            bx = badge_slot_r - single_badge_w
-            draw_section_badge(ax_d_lbl, bx, yp, sec, st_key, dark=dark, fam=fam, h=7.6, fontsize=4.7, fixed_w=single_badge_w)
-            lbl_rx = single_lbl_rx
+            draw_section_badge(ax_d_lbl, cur_bx, yp, sec, st_key, dark=dark, fam=fam, h=7.2, fontsize=4.5, fixed_w=13.5)
         else:
-            cur_rx = badge_slot_r
-            for sec, st_key in reversed(row_badges):
-                bw = 10.0 if len(sec) == 1 else 12.8
-                bx = cur_rx - bw
-                draw_section_badge(ax_d_lbl, bx, yp, sec, st_key, dark=dark, fam=fam, h=7.4, fontsize=4.5, fixed_w=bw)
-                cur_rx = bx - 1.5
-            lbl_rx = coupled_lbl_rx
-        ax_d_lbl.text(lbl_rx, yp, disp_lbl, ha="right", va="center", fontsize=SMALL_SIZE - 0.45, family=fam, color=c["foreground"])
+            for sec, st_key in row_badges:
+                bw = 9.2 if len(sec) == 1 else 11.8
+                draw_section_badge(
+                    ax_d_lbl, cur_bx, yp, sec, st_key, dark=dark, fam=fam, h=7.0, fontsize=4.3, fixed_w=bw
+                )
+                cur_bx += bw + 1.3
+        ax_d_lbl.text(
+            dl_w - 3.0,
+            yp,
+            disp_lbl,
+            ha="right",
+            va="center",
+            fontsize=SMALL_SIZE - 0.50,
+            family=fam,
+            color=c["foreground"],
+        )
 
+    d_cols_center = 0.5 * (x0_cols[0] + (x0_cols[-1] + col_w))
     fig.text(
-        x0_d_plot + d_w * (0.5 / 1.43),
-        (29.0 - 12.5) / height_pt,
+        d_cols_center,
+        (29.0 - 11.5) / height_pt,
         "Fraction of matched protocol pairs selecting\na different winning model",
         ha="center",
         va="top",
@@ -758,41 +1155,69 @@ def ranking_sensitivity_figure(
         family=fam,
         color=c["foreground"],
     )
-    fig.text(tag_x, de_top + 2.0 / height_pt, "D", fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
+    fig.text(
+        tag_x,
+        de_top + 2.0 / height_pt,
+        "D",
+        fontsize=TAG_SIZE,
+        fontweight="bold",
+        va="top",
+        ha="left",
+        family=fam,
+        color=c["foreground"],
+    )
 
     x0_e = 0.514
-    fig.text(x0_e - 0.012, de_top + 2.0 / height_pt, "E", fontsize=TAG_SIZE, fontweight="bold", va="top", ha="left", family=fam, color=c["foreground"])
+    fig.text(
+        x0_e - 0.012,
+        de_top + 2.0 / height_pt,
+        "E",
+        fontsize=TAG_SIZE,
+        fontweight="bold",
+        va="top",
+        ha="left",
+        family=fam,
+        color=c["foreground"],
+    )
 
-    bump_bot = 20.0 / height_pt
-    bump_h = (de_top - 22.0 / height_pt) - bump_bot
+    e_body_top = de_top + 0.5 / height_pt
+    e_body_bot = 6.0 / height_pt
 
     ex1 = bump_src[bump_src["selection_order"] == 1] if "selection_order" in bump_src.columns else pd.DataFrame()
     ex3 = bump_src[bump_src["selection_order"] == 3] if "selection_order" in bump_src.columns else pd.DataFrame()
     if not ex1.empty:
         _draw_single_bump(
             fig,
-            (0.518, bump_bot, 0.226, bump_h),
+            0.516,
+            0.224,
+            e_body_bot,
+            e_body_top,
             ex1,
-            title="Genetic single, Few-shot",
-            context_sub="Pseudobulk R\u00b2, uncentered",
+            task_id="essential_perturbation_generalization",
+            task_title="Genetic, few-shot",
+            fixed_text="Pseudobulk R\u00b2, uncentered",
+            comp_name="Feature selection",
             badges=[("2.2", "representation")],
             label_a="All genes",
             label_b="Top-50 DEGs",
-            win_colors=("#EC7A98", "#5CAEE0") if dark else ("#B83B5E", "#1F6FA8"),
             dark=dark,
             fam=fam,
         )
     if not ex3.empty:
         _draw_single_bump(
             fig,
-            (0.744, bump_bot, 0.246, bump_h),
+            0.746,
+            0.242,
+            e_body_bot,
+            e_body_top,
             ex3,
-            title="Chemical single, Zero-shot",
-            context_sub="All genes, uncentered",
+            task_id="chemical_context_transfer",
+            task_title="Chemical, zero-shot",
+            fixed_text="All genes, uncentered",
+            comp_name="Population + metric",
             badges=[("2.4", "representation"), ("3", "metrics")],
             label_a="Single-cell\n(MMD)",
             label_b="Pseudobulk\n(Pearson)",
-            win_colors=("#CBD5E1", "#A78BD6") if dark else ("#475569", "#6D4C9E"),
             dark=dark,
             fam=fam,
         )

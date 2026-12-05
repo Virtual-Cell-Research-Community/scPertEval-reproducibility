@@ -29,7 +29,7 @@ protocol-level rankings. [Model expansion results](docs/model-expansion-results.
   reproducing the original paper figures in their frozen historical environment.
 - `analyses/protocol_behavior/` — the maintained, manifest-driven DRF and DEG
   protocol-behavior analysis. Its separate UV project pins the exact
-  `scPertEval` revision recorded in each production manifest (`abf73f4` for `production-v2.json`).
+  `scPertEval` revision recorded in each production manifest (`a957c57` for `production-v2.json`).
 - `analyses/ranking_sensitivity/` — figures built from retained benchmark
   predictions and tidy evaluation results.
 - `analyses/manuscript_figures/` — composite publication figures and tables

@@ -242,11 +242,11 @@ def test_cross_perturbation_decomposition_pairs_retrieval_with_the_same_direct_d
     assert decompose("retrieval-rank-cosine").distance == "cosine"
 
 
-def test_universe_contains_exactly_fourteen_dataset_wide_retrieval_protocols():
+def test_universe_contains_exactly_fifteen_dataset_wide_retrieval_protocols():
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    assert len(protocols) == 122
+    assert len(protocols) == 124
     retrieval = {name: protocol for name, protocol in protocols.items() if protocol.group == "atlas-retrieval"}
-    assert len(retrieval) == 14
+    assert len(retrieval) == 15
     assert all(protocol.scope == "dataset" and protocol.better == "lower" for protocol in retrieval.values())
     # Stacking every perturbation into one matrix requires one shared gene axis.
     assert all(not protocol.space.per_pert for protocol in retrieval.values())
@@ -260,6 +260,7 @@ def test_universe_contains_exactly_fourteen_dataset_wide_retrieval_protocols():
         "atlas-c4166e2afe1f",
         "atlas-e030a20cff9d",
         "atlas-e162cc36646b",
+        "atlas-ee5aae67a234",
     ]
     # Panel exclusion maps the query target onto the panel; the full-axis family keeps the original path.
     for name in exclusion:

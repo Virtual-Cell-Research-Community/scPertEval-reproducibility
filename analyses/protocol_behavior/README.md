@@ -2,7 +2,7 @@
 
 This directory is the maintained successor to the frozen original-paper analysis
 in `analyses/scperteval-paper-v1/`. It is deliberately a separate UV project and
-pins scPertEval commit `abf73f4847060a4e8e71d01fb487cdfa0cac39cd`. The workflow
+pins scPertEval commit `a957c5760754b6290f5baf2683447419274acbdb`. The workflow
 uses current concrete `Protocol` objects, current feature spaces, pure DE metrics,
 and the current `prepare()` / `calibrate()` / `de()` interfaces.
 
@@ -33,9 +33,9 @@ Two production generations are explicit:
   `results/protocol_behavior/production-v1`; treat both as immutable.
 - `production-v2.json` replaces GWPS with the current K562 Essential benchmark
   and retains the four genetic and three 24-hour SciPlex3 context units. The current
-  result tree, at scPertEval `abf73f4`, is
-  `results/protocol_behavior/production-v2-scperteval-abf73f4` (completed on Beauty,
-  2026-12-05). Earlier generations at `be21d38`, `774e600`, and `58ccc91` remain preserved for provenance.
+  result tree, at scPertEval `a957c57`, is
+  `results/protocol_behavior/production-v2-scperteval-a957c57` (completed on Beauty and Beast,
+  2026-12-05). Earlier generations at `abf73f4`, `be21d38`, `774e600`, and `58ccc91` remain preserved for provenance.
 
 For every analysis unit the workflow computes six full-cell DE combinations
 (three methods × two references), 20 CPU DRF protocols, two GPU Sinkhorn
