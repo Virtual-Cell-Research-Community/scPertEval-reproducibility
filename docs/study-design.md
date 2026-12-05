@@ -350,9 +350,9 @@ population-distance implementations, curated composite panels, and
 effect-weighted perturbation aggregation. Limma-dependent evaluation is
 postponed. The prespecified universe, derived from Atlas `0be116b`, contained 101 families. After
 model ranks over it had been inspected, post-hoc updates (`docs/ranking-sensitivity-atlas-scope-change.md`)
-admitted the recurring retrieval-rank families, expanded and deduplicated the curated Atlas to `06106b9`,
+admitted the recurring retrieval-rank families, expanded and deduplicated the curated Atlas to `11f3618`,
 canonicalized operationally equivalent protocol definitions prior to the `>= 2`-study recurrence cutoff,
-and rescored every protocol under scPertEval `be21d38fdf186bf735ee3f2f72cd42f6bb12808e`. The analysed universe contains 122 families (`122, 122, and 108` applicable per task), normalized by
+and rescored every protocol under scPertEval `abf73f4847060a4e8e71d01fb487cdfa0cac39cd`. The analysed universe contains 122 families (`122, 122, and 108` applicable per task), normalized by
 task in `configs/evaluation/atlas-task-protocol-manifest.csv`.
 
 Metrics remain separate; no cross-metric composite or global leaderboard is

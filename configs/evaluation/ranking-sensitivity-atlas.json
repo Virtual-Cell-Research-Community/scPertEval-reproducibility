@@ -60,7 +60,7 @@
     "same_evaluation_units_for_both_protocols": true,
     "candidate_minimum_common_fraction": 0.75,
     "candidate_is_frozen": true,
-    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 06106b9, scPertEval be21d38) was recomputed after model ranks over earlier universes had been inspected.",
+    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 11f3618, scPertEval abf73f4) was recomputed after model ranks over earlier universes had been inspected.",
     "allowed_undefined_reasons": [
       "constant_truth",
       "no_ground_truth_positives",
@@ -101,8 +101,8 @@
       "auroc": "NA"
     },
     "set_comparison": {
-      "both_empty": 1.0,
-      "one_empty": 0.0
+      "empty_ground_truth": "NA",
+      "nonempty_ground_truth_empty_prediction": 0.0
     },
     "invalid_or_nonfinite_model_output": "model_protocol_failure",
     "insufficient_observed_cells": "ground_truth_ineligible",
@@ -198,7 +198,7 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/details",
+        "path": "results/ranking-sensitivity-atlas-11f3618-scperteval-abf73f4/details",
         "protocols": "all 122 families",
         "execution_host": "beast"
       }

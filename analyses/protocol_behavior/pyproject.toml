@@ -11,7 +11,7 @@ dependencies = [
   "numpy>=1.26",
   "pandas>=2.1",
   "scipy>=1.12",
-  "scperteval[sinkhorn] @ git+https://github.com/Virtual-Cell-Research-Community/scPertEval.git@be21d38fdf186bf735ee3f2f72cd42f6bb12808e",
+  "scperteval[sinkhorn] @ git+https://github.com/Virtual-Cell-Research-Community/scPertEval.git@abf73f4847060a4e8e71d01fb487cdfa0cac39cd",
   "torch==2.5.1",
 ]
 

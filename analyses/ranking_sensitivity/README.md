@@ -111,10 +111,10 @@ the reference-free headline summaries:
 
 ```bash
 python -m analyses.ranking_sensitivity.atlas_analysis \
-  --details-root results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/details \
-  --availability results/ground-truth-coverage-atlas-06106b9-scperteval-be21d38/availability.csv \
-  --pair-coverage results/ground-truth-coverage-atlas-06106b9-scperteval-be21d38/pairwise-coverage-summary.csv \
-  --output results/ranking-sensitivity-atlas-06106b9-scperteval-be21d38/analysis
+  --details-root results/ranking-sensitivity-atlas-11f3618-scperteval-abf73f4/details \
+  --availability results/ground-truth-coverage-atlas-11f3618-scperteval-abf73f4/availability.csv \
+  --pair-coverage results/ground-truth-coverage-atlas-11f3618-scperteval-abf73f4/pairwise-coverage-summary.csv \
+  --output results/ranking-sensitivity-atlas-11f3618-scperteval-abf73f4/analysis
 ```
 
 The SDS directories are named by their Atlas and scPertEval pins. All 122

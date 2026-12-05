@@ -40,14 +40,32 @@ def _cosine_distances(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
     return 1.0 - np.clip(similarity, -1.0, 1.0)
 
 
+def _dedup_bilinear(fn, X: np.ndarray, Y: np.ndarray) -> np.ndarray:
+    """Evaluate a GEMM-backed pairwise kernel once per unique row so BLAS tiles cannot split exact ties."""
+    if X.shape[0] > 1:
+        unique_x, inverse_x = np.unique(X, axis=0, return_inverse=True)
+    else:
+        unique_x, inverse_x = X, None
+    if Y.shape[0] > 1:
+        unique_y, inverse_y = np.unique(Y, axis=0, return_inverse=True)
+    else:
+        unique_y, inverse_y = Y, None
+    dists = fn(unique_x, unique_y)
+    if inverse_x is not None:
+        dists = dists[inverse_x.ravel(), :]
+    if inverse_y is not None:
+        dists = dists[:, inverse_y.ravel()]
+    return dists
+
+
 def pairwise_distances(X: np.ndarray, Y: np.ndarray, distance: str) -> np.ndarray:
     """``(len(X), len(Y))`` distances; squared Euclidean is bit-identical to ``rank_retrieval``."""
     if distance == "squared_euclidean":
-        return _sq_dists(X, Y)
+        return _dedup_bilinear(_sq_dists, X, Y)
     if distance == "cityblock":
         return cdist(X, Y, metric="cityblock")
     if distance == "cosine":
-        return _cosine_distances(X, Y)
+        return _dedup_bilinear(_cosine_distances, X, Y)
     raise ValueError(f"unknown retrieval distance {distance!r}; expected one of {DISTANCES}")
 
 

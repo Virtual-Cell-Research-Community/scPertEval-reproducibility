@@ -335,3 +335,32 @@ def test_end_to_end_truth_self_retrieval_is_perfect_and_target_policies_resolve(
     assert len(availability) == len(added) * 5
     assert availability["ground_truth_defined"].all()
     assert (availability["self_score"] == 0).all()
+
+
+@pytest.mark.parametrize("distance", ["squared_euclidean", "cityblock", "cosine"])
+def test_retrieval_rank_deduplicates_tied_candidates_across_simd_gemm_tiles(distance: str):
+    rng = np.random.default_rng(12)
+    gt = [rng.normal(loc=i + 1.0, size=16) for i in range(33)]
+    constant = np.mean(gt, axis=0)
+    constant_pred = [constant.copy() for _ in range(33)]
+    const_scores = [o.value for o in retrieval_rank(gt, constant_pred, None, distance=distance, transpose=False)]
+    np.testing.assert_allclose(const_scores, 0.5, atol=0)
+
+    # Partial ties across row 0 and row 32 (straddling 32-row SIMD GEMM tiles) stay exact and order-invariant.
+    partial_pred = [rng.normal(size=16) for _ in range(33)]
+    partial_pred[32] = partial_pred[0].copy()
+    perm = rng.permutation(33)
+    base = np.array([o.value for o in retrieval_rank(gt, partial_pred, None, distance=distance, transpose=False)])
+    perm_scores = np.array(
+        [
+            o.value
+            for o in retrieval_rank(
+                [gt[i] for i in perm],
+                [partial_pred[i] for i in perm],
+                None,
+                distance=distance,
+                transpose=False,
+            )
+        ]
+    )
+    np.testing.assert_allclose(perm_scores, base[perm], atol=0)

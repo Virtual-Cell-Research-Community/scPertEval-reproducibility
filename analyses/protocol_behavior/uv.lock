@@ -1260,8 +1260,8 @@ wheels = [
 
 [[package]]
 name = "scperteval"
-version = "0.2.1.dev13+gbe21d38fd"
-source = { git = "https://github.com/Virtual-Cell-Research-Community/scPertEval.git?rev=be21d38fdf186bf735ee3f2f72cd42f6bb12808e#be21d38fdf186bf735ee3f2f72cd42f6bb12808e" }
+version = "0.2.1.dev17+gabf73f484"
+source = { git = "https://github.com/Virtual-Cell-Research-Community/scPertEval.git?rev=abf73f4847060a4e8e71d01fb487cdfa0cac39cd#abf73f4847060a4e8e71d01fb487cdfa0cac39cd" }
 dependencies = [
     { name = "anndata" },
     { name = "h5py" },
@@ -1316,7 +1316,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.1" },
     { name = "scipy", specifier = ">=1.12" },
-    { name = "scperteval", extras = ["sinkhorn"], git = "https://github.com/Virtual-Cell-Research-Community/scPertEval.git?rev=be21d38fdf186bf735ee3f2f72cd42f6bb12808e" },
+    { name = "scperteval", extras = ["sinkhorn"], git = "https://github.com/Virtual-Cell-Research-Community/scPertEval.git?rev=abf73f4847060a4e8e71d01fb487cdfa0cac39cd" },
     { name = "torch", specifier = "==2.5.1" },
 ]
 
