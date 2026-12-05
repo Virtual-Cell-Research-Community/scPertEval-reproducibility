@@ -1,0 +1,2 @@
+task,n_protocol_pairs,n_winner_disagreements,winner_disagreement_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
+chemical_context_transfer,5356,2773,0.5177371172516804,0.3437096883698825,0.34545454545454546,Chemical context transfer

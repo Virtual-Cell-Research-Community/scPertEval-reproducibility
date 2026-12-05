@@ -443,7 +443,14 @@ tfm-perturbation = { git = "https://github.com/royerlab/tfm-perturbation.git", r
 [feature.tabicl.tasks]
 smoke-test = "python -c \"import torch, tabicl, tfm_perturbation; from tfm_perturbation.models.transcriptomics.tabicl_multiview import TabICLMultiviewModel; print('torch', torch.__version__, 'cuda available:', torch.cuda.is_available())\""
 
+[feature.scouter.system-requirements]
+cuda = "12"
+
+[feature.scouter.dependencies]
+scouter-src = { path = "scouter/vendor/scouter-src" }
+
 [environments]
+scouter = { features = ["scouter"], no-default-feature = true }
 gears = { features = ["gears"], no-default-feature = true }
 scgpt = { features = ["scgpt"], no-default-feature = true }
 presage = { features = ["presage"], no-default-feature = true }

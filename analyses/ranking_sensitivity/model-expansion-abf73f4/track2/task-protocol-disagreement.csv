@@ -1,0 +1,2 @@
+task,n_protocol_pairs,n_winner_disagreements,winner_disagreement_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
+genetic_context_transfer,7381,3910,0.5297385178160141,0.29842764455283083,0.2777777777777778,Genetic context transfer

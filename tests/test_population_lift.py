@@ -268,7 +268,7 @@ def test_context_population_baselines_sample_independently_and_clip_nonnegative(
 
 @pytest.mark.parametrize("n_ctrl", [2500, 9000])
 def test_lifted_float32_csr_no_change_baseline_scores_exact_null_across_pbulk_and_de(n_ctrl: int) -> None:
-    """Lifted float32 CSR no-change stays exact zero on PBULK and DE even when n_ctrl > 8192."""
+    """Lifted float32 CSR no-change gives the pinned metrics' null scores, including above the control cap."""
     import scipy.sparse as sp
     import scperteval as spe
 
@@ -329,8 +329,12 @@ def test_lifted_float32_csr_no_change_baseline_scores_exact_null_across_pbulk_an
     assert scores["atlas-bce53484295e"] == 0.0
     assert scores["atlas-7e9e7b367b61"] == 0.0
     assert scores["atlas-3b8ab0f59021"] == 0.0
-    assert scores["atlas-07453ff7aff3"] == 0.0
-    assert scores["atlas-68b9c5ae47c4"] == 0.0
+    # With all predicted genes tied, each has inclusion probability k / n_genes.
+    truth_de = spe.de(prepared, method="t-test", target="gt_all_cells", reference="control")
+    truth_size = (truth_de.pvalue_adj.loc["G0"] <= 0.05).sum()
+    assert 0 < truth_size < n_genes
+    assert scores["atlas-07453ff7aff3"] == pytest.approx(truth_size / n_genes)
+    assert scores["atlas-68b9c5ae47c4"] == pytest.approx(50 / n_genes)
     assert scores["atlas-e1c8ece43a71"] == 0.0
     assert scores["atlas-5fbbf72e0e18"] == 0.0
     assert scores["atlas-428776a58af6"] == pytest.approx(0.5)

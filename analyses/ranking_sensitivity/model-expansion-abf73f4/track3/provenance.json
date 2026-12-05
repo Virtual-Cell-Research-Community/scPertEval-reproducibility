@@ -1,0 +1,24 @@
+{
+  "inputs": {
+    "availability_sha256": "f1e2f8a26d5016c2289e16e8882d5ee4de020d87032e63dcae5b126e30dd7fbf",
+    "examples_sha256": null,
+    "families_sha256": "5a26b5f78b40c6b14ec22ceb82a105625e179f3d46b37bb968aca5e73b0c74dc",
+    "pair_coverage_sha256": "d0896a7d8d648c225582a630ec37c7831e2f40be52da685d468d69c656de1c0e",
+    "task_manifest_sha256": "f88edd01b74cd5fb268bdefd5ea18909204033d803aca4ab1729e000b1241119"
+  },
+  "n_detail_bundles": 33,
+  "n_detail_rows": 117612,
+  "n_protocols_by_task": {
+    "chemical_context_transfer": 108
+  },
+  "primary_aggregation": "mean within fold, then equal mean across folds",
+  "coverage_threshold": 0.75,
+  "winner_tie_credit": "fractional",
+  "vote_weighting": "equal",
+  "scperteval_revision": "abf73f4847060a4e8e71d01fb487cdfa0cac39cd",
+  "source_data_sha256": {
+    "protocol-rankings.csv": "98bc800bec5706993075a8190c3f7d422352d44dcf5bebe7e08904ae59529392",
+    "task-protocol-disagreement.csv": "50f5d1e2ed65913bcb56cd2f2cee783e084cbf25a760e12b29fec5c39893db50",
+    "winner-shares.csv": "3694f37c2c7a78eb2eb1fe6287b75bacfe5a9a0e1ef0396312a64aad3b24a91a"
+  }
+}

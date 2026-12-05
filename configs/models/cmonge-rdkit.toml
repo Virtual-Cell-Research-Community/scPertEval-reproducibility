@@ -1,0 +1,53 @@
+schema_version = 1
+id = "cmonge-rdkit"
+title = "CMonge-RDKit"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/AI4SCR/conditional-monge-gap"
+revision = "195f5cd1822e7c7de7c7ee842a7e4082992ccc04"
+license = "MIT"
+reference = "https://doi.org/10.1038/s42256-026-01242-8"
+
+[adapter]
+path = "models/cmonge/train_predict.py"
+environment = "models/cmonge/requirements-linux.txt"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "Upstream RDKit descriptors standardized on the LINCS-Trapnell SMILES reference and natural-log nM dose"
+context_conditioning = "Source and target sampled in the same training context"
+descriptors_sha256 = "0523d1905f0468b434558cf5f9befeef5405ebbb7227fe0da2bd9680766cdbd1"
+
+[input.model_view]
+experiment = "sciplex3-nine-drug-context-transfer"
+time_hours = 24
+n_obs = 25861
+n_vars = 8694
+evaluation_conditions = 33
+raw_sha256 = "f18d5db7df17a55d1b8bac8664ee68b2cb87dff76fea1812ed1a5ee780380143"
+genes_sha256 = "184cac41c4e08f5f1cf4b31f211fa101c657dd59d86cc82a8819730099b4f865"
+experiment_sha256 = "2074254479ff7f912e3ccdbfe3fafdfca8983af4675349c6640416d06d74960c"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "raw decoder output for each sampled marginal held-out control"
+
+[training]
+seeds = [42]
+batch_size = 256
+autoencoder_epochs = 50
+autoencoder_hidden_dims = [512, 512]
+latent_dim = 50
+transport_steps = 10000
+transport_hidden_dims = [64, 64, 64, 64]
+learning_rate = 0.0001
+weight_decay = 0.00001
+epsilon_fitting = 1.0
+epsilon_regularizer = 0.01
+diagnostic_every = 100
+checkpoint_selection = "final weights after fixed budget; fit the full development pool"
+periodic_diagnostic = "mean joint loss on fixed in-sample batches of the declared validation pairs; no selection"

@@ -1,0 +1,29 @@
+package:
+  name: scouter-src
+  version: "0.1.0"
+source:
+  - git: https://github.com/PancakeZoy/scouter.git
+    rev: fe2a73bdda02c9ec639bd55dabe758da2f7ff335
+    patches:
+      - checkpoint-and-seed.patch
+build:
+  number: 0
+  script:
+    - mkdir -p "$PREFIX/lib/python3.11/site-packages"
+    - cp -r scouter "$PREFIX/lib/python3.11/site-packages/"
+requirements:
+  run:
+    - python 3.11.*
+    - pytorch-gpu >=2.0
+    - scanpy >=1.10
+    - anndata >=0.10
+    - pandas >=2.2
+    - numpy >=1.26
+    - scipy >=1.14
+    - matplotlib >=3.9
+    - seaborn >=0.13
+    - scikit-learn >=1.5
+    - tqdm
+    - requests
+about:
+  license: MIT

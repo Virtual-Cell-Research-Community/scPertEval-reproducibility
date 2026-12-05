@@ -1,0 +1,23 @@
+{
+  "score_sha256": {
+    "sclambda-native": {
+      "fold-0": "f0c098322f13af5fd7035ee64653c6a1d41229a09beebc263cc8a4ab058bba26",
+      "fold-1": "05be83b740cf306ab28328e51f328f8509237eb68c6b411f87bdbb26035496ae",
+      "fold-2": "0ce837b6dd8e55330c85b6ba24928b32796994522cbfc58d8bd82e2db2a8ed25",
+      "fold-3": "36f486b09b3b32c24184a0914adc559d88c3248f18d8f099f43add7e5f7590fe",
+      "fold-4": "794411748f669bb7d0445410e435c055512ecad069efac997a0f86ea21677fb8"
+    },
+    "sclambda-native-centroid-lift": {
+      "fold-0": "bdfc21da161ea303e94537dd02d4e38d9966713c504b1784e5b7fb005be6c9cd",
+      "fold-1": "8d366cf41a014418ed206a6ccc0f718036d3b2d193ee9374eed6fb877ced6349",
+      "fold-2": "6d1652e79047efb571ae731fbcdf2690e940f771f3e5aeb8e8f569e764e00897",
+      "fold-3": "c6bed69a419f00f399a0d1b5eb0d65c69e3e2c48ab8dcc6f7e0facf9a323da9f",
+      "fold-4": "ccbbcf93e015f6e2804a250c9a0afef8dcb2273f62eade4abfeb1a55d832f539"
+    }
+  },
+  "cells": 187658,
+  "target_gene_centroids": 11577176,
+  "negative_centroids": 0,
+  "max_clipping_change": 0.0,
+  "max_post_lift_mean_error": 4.640972335323568e-07
+}

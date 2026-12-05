@@ -132,27 +132,27 @@ def lift_prediction_population(
         prediction = prediction[:, truth_genes].copy()
 
     fold_spec = split["folds"][fold]
+    truth_obs = truth.obs
+    label_key = "perturbation"
     if "test_context" in fold_spec:
         required = {"context", "evaluation_condition"}
-        missing = sorted(required - set(truth.obs.columns))
+        missing = sorted(required - set(truth_obs.columns))
         if missing:
             raise ValueError(f"context-transfer truth is missing obs fields: {', '.join(missing)}")
-        context_mask = truth.obs["context"].astype(str) == str(fold_spec["test_context"])
-        local = _memory_copy(truth[context_mask.to_numpy(), truth_genes])
-        labels = local.obs["evaluation_condition"].astype(str).to_numpy()
-    else:
-        if "perturbation" not in truth.obs:
-            raise ValueError("perturbation-generalization truth is missing obs['perturbation']")
-    conditions = expected_test_conditions(split, fold, "population")
-    if "test_context" not in fold_spec:
-        eligible = truth.obs["perturbation"].astype(str).isin(["control", *conditions])
-        local = _memory_copy(truth[eligible.to_numpy(), truth_genes])
-        labels = local.obs["perturbation"].astype(str).to_numpy()
+        truth_obs = truth_obs.loc[truth_obs["context"].astype(str) == str(fold_spec["test_context"])]
+        label_key = "evaluation_condition"
+    if label_key not in truth_obs:
+        raise ValueError(f"truth is missing obs[{label_key!r}]")
 
-    control_indices = np.flatnonzero(labels == "control")
-    if not len(control_indices):
+    conditions = expected_test_conditions(split, fold, "population")
+    labels = truth_obs[label_key].astype(str)
+    control_names = truth_obs.index[labels == "control"]
+    if not len(control_names):
         raise ValueError("truth contains no eligible control cells")
-    raw_control_mean = np.maximum(_mean_f64(local.X[control_indices]), 0.0)
+    # Only control expression enters the lift. The treated rows supply sizes.
+    local = _memory_copy(truth[control_names])
+    control_indices = np.arange(local.n_obs)
+    raw_control_mean = np.maximum(_mean_f64(local.X), 0.0)
     de_control_indices = _scperteval_de_control_indices(control_indices)
     ref_control_mean = np.maximum(_mean_f64(local.X[de_control_indices]), 0.0)
     prediction_labels = prediction.obs["perturbation"].astype(str).to_numpy()
