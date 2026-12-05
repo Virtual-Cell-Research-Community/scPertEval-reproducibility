@@ -486,6 +486,8 @@ def de_jaccard(
     if invalid is not None:
         return invalid
     truth_pos = metrics._de_positives(gt, padj=padj, top_k=top_k, rank_by=rank_by)
+    if not truth_pos.any():
+        return MetricOutcome(float("nan"), "no_ground_truth_positive_degs")
     w_pred = _de_pred_weights(prediction, padj=padj, top_k=top_k, rank_by=rank_by)
     tied = (w_pred > 0.0) & (w_pred < 1.0)
     if not tied.any():
