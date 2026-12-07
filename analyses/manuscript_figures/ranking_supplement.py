@@ -66,32 +66,78 @@ FACTOR_ORDER = ["evaluation_family", "centering", "feature_panel", "score_functi
 METRIC_LABELS = {
     "pearson": "Pearson",
     "spearman": "Spearman",
+    "mse": "MSE",
     "squared-error": "MSE",
+    "mae": "MAE",
     "MAE": "MAE",
     "r2": "R²",
     "squared-pearson": "Squared Pearson",
     "energy-distance": "Energy distance",
     "mmd-rbf": "MMD",
     "sinkhorn-divergence": "Sinkhorn divergence",
+    "sinkhorn-distance": "Sinkhorn distance",
+    "wasserstein-1": "Wasserstein-1",
+    "wasserstein-2": "Wasserstein-2",
+    "sliced-wasserstein-1": "Sliced Wasserstein-1",
     "cosine": "Cosine",
     "explained-variance": "Explained variance",
     "clipped-r2": "Clipped R²",
     "topk-overlap": "Top-k overlap",
+    "topk-precision": "Precision@k",
     "auprc": "AUPRC",
     "auroc": "AUROC",
+    "precision": "DEG precision",
     "deg-set-precision": "DEG precision",
+    "recall": "DEG recall",
     "class-recall": "DEG recall",
+    "recall-at-k": "Recall@k",
     "macro-f1": "Macro F1",
     "f1": "F1",
     "jaccard": "Jaccard index",
     "set-overlap-at-truth-size": "Overlap at true-set size",
     "direction-concordance": "Direction concordance",
+    "transposed-retrieval-rank-mse": "Transposed retrieval rank (MSE)",
+    "transposed-retrieval-rank-MSE": "Transposed retrieval rank (MSE)",
+    "transposed-retrieval-rank-mae": "Transposed retrieval rank (MAE)",
+    "transposed-retrieval-rank-MAE": "Transposed retrieval rank (MAE)",
+    "transposed-retrieval-rank-cosine": "Transposed retrieval rank (cosine)",
+    "retrieval-rank-mse": "Retrieval rank (MSE)",
+    "retrieval-rank-rmse": "Retrieval rank (MSE)",
+    "retrieval-rank-mae": "Retrieval rank (MAE)",
+    "retrieval-rank-cosine": "Retrieval rank (cosine)",
 }
-POPULATION_LABELS = {"PBULK": "Pseudobulk", "SC": "Single-cell", "DE": "DE statistics"}
+POPULATION_LABELS = {
+    "pseudobulk": "Pseudobulk",
+    "single_cell": "Single-cell",
+    "differential_expression": "DE statistics",
+    "cell_composition": "Composition",
+    "gene_var": "Gene dispersion",
+    "gene_other_stat": "Other gene statistic",
+    "PBULK": "Pseudobulk",
+    "SC": "Single-cell",
+    "DE": "DE statistics",
+}
+SPACE_LABELS = {
+    "gene_expression": "Genes",
+    "pca": "PCA",
+    "nonlinear_latent": "Nonlinear latent",
+    "foundation_model": "Foundation model",
+    "biological_program": "Prior knowledge",
+    "other": "Other",
+    "not_applicable": "Not applicable",
+    "GEX": "Genes",
+    "PCA": "PCA",
+}
+WEIGHTING_LABELS = {
+    "unweighted": "Unweighted",
+    "weighted": "Weighted",
+    "uniform": "Unweighted",
+}
 CENTERING_LABELS = {
     "control-centered · reference=control": "Control-centered",
     "uncentered · reference=none": "Uncentered",
     "uncentered · reference=control": "Uncentered, control reference",
+    "pert-centered · reference=training_perturbations": "Perturbation-centered",
 }
 TARGET_LABELS = {
     "exclude_own_target": "Own target excluded",
@@ -105,15 +151,17 @@ def task_label(task: str, sep: str = ", ") -> str:
 
 
 def feature_label(level: str) -> str:
-    """'DEG/significance · k=50' → 'Top-50 DEGs'; effect-ranked DEG sets say so."""
+    """'deg/significance · k=50' → 'Top-50 DEGs'; effect-ranked DEG sets say so."""
 
     selection, _, k = level.partition(" · k=")
     feature_set, _, basis = selection.partition("/")
-    if feature_set == "All":
+    fs = feature_set.lower()
+    if fs == "all":
         return "All genes"
-    if feature_set in {"HVG", "HEG"}:
-        return f"{int(k):,} {feature_set}s" if k.isdigit() else f"{feature_set}s"
-    if feature_set == "DEG":
+    if fs in {"hvg", "heg"}:
+        tag = fs.upper()
+        return f"{int(k):,} {tag}s" if k.isdigit() else f"{tag}s"
+    if fs == "deg":
         if k == "all":
             label = "All significant DEGs"
         elif k == "truth_set_size":
@@ -121,12 +169,16 @@ def feature_label(level: str) -> str:
         else:
             label = f"Top-{k} DEGs"
         return f"{label} by effect size" if basis == "effect" else label
+    if fs == "other" and k == "hvg4000_deg25_union":
+        return "4,000 HVGs ∪ top-25 DEGs"
     return level
 
 
 def level_label(factor: str, level: str) -> str:
     if factor == "evaluation_family":
         return POPULATION_LABELS.get(level, level)
+    if factor == "expression_space":
+        return SPACE_LABELS.get(level, level)
     if factor == "score_function":
         return METRIC_LABELS.get(level, level.replace("-", " ").capitalize())
     if factor == "feature_panel":
@@ -135,6 +187,12 @@ def level_label(factor: str, level: str) -> str:
         return CENTERING_LABELS.get(level, level)
     if factor == "target_policy":
         return TARGET_LABELS.get(level, level)
+    if factor == "weighting":
+        if level in WEIGHTING_LABELS:
+            return WEIGHTING_LABELS[level]
+        if "de_statistic" in level.lower():
+            return "DE-statistic weights"
+        return "Weighted" if level.startswith(("weighted", "continuous")) else level.capitalize()
     return level.capitalize()
 
 

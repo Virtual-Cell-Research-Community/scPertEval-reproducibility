@@ -1,22 +1,27 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "atlas-protocol-eligibility",
   "atlas": {
-    "revision": "7163d15dec30fa66b8cdfafa2b14e86e74a0077f",
+    "revision": "6ecd92a0ac8267852b57c8bb37e828d98f2c198d",
     "source_path": "data/protocols.csv",
     "minimum_independent_works": 2,
     "required_columns": [
       "protocol_id",
       "work_id",
+      "population",
+      "metric_family",
       "target_gene_policy",
-      "ranking_equivalence_family",
-      "wide_display_family"
+      "wide_display_family",
+      "de_definition"
     ]
   },
   "identity": {
     "exclude_reporting_aggregation": true,
     "fields": [
       "population",
+      "single_cell_comparison",
+      "gene_other_stat",
+      "de_polarity",
       "space",
       "centering",
       "reference_population",
@@ -45,18 +50,12 @@
     "exclude_all_panel_targets": "exclude_all_panel_targets"
   },
   "metric_equivalence_overrides": {
-    "absolute-error": "MAE",
-    "MAE": "MAE",
-    "mse": "squared-error",
-    "MSE": "squared-error",
-    "squared-error": "squared-error",
-    "euclidean-l2": "squared-error",
-    "l2-distance": "squared-error",
+    "mse": "mse",
+    "rmse": "mse",
     "topk-precision": "topk-overlap",
     "topk-overlap": "topk-overlap",
     "mmd": "mmd-rbf",
-    "mmd-rbf": "mmd-rbf",
-    "biased-multibandwidth-rbf-MMD": "mmd-rbf"
+    "mmd-rbf": "mmd-rbf"
   },
   "canonical_parameters": {
     "feature_k_by_bin": {
@@ -77,20 +76,20 @@
       "sinkhorn-divergence": "scPertEval existing implementation"
     },
     "feature_k_by_feature_set": {
-      "Other": "hvg4000_deg25_union"
+      "other": "hvg4000_deg25_union"
     },
     "retrieval": {
       "candidate_set": "every evaluation unit of the task fold",
       "normalization": "zero-based rank of the matching candidate divided by (n_candidates - 1); 0 is a perfect top-1 retrieval",
       "tie_breaking": "exact analytical mid-rank (n_strictly_better + 0.5 * (n_equal - 1)) / (n_candidates - 1); zero-norm cosine predictions receive 0.5",
       "distance_by_metric": {
-        "MSE": "squared_euclidean",
+        "mse": "squared_euclidean",
         "rmse": "squared_euclidean",
-        "MAE": "cityblock",
+        "mae": "cityblock",
         "cosine": "cosine"
       },
       "union_panel": {
-        "feature_set": "Other",
+        "feature_set": "other",
         "hvg_k": 4000,
         "per_unit_deg_top_k": 25,
         "deg_adjusted_p_value_max": 0.05,
@@ -101,10 +100,10 @@
   },
   "scope": {
     "allowed_feature_sets": [
-      "All",
-      "HVG",
-      "HEG",
-      "DEG"
+      "all",
+      "hvg",
+      "heg",
+      "deg"
     ],
     "allowed_centering": [
       "uncentered",
@@ -116,60 +115,67 @@
       "none"
     ],
     "allowed_by_population": {
-      "PBULK": {
+      "pseudobulk": {
         "spaces": [
-          "GEX"
+          "gene_expression"
         ],
         "metrics": [
           "pearson",
           "r2",
-          "squared-error",
-          "MAE",
+          "mse",
+          "mae",
           "cosine",
           "spearman",
           "explained-variance",
           "squared-pearson",
           "clipped-r2",
           "direction-concordance",
-          "transposed-retrieval-rank-MSE",
-          "transposed-retrieval-rank-MAE",
+          "transposed-retrieval-rank-mse",
+          "transposed-retrieval-rank-mae",
           "transposed-retrieval-rank-cosine",
           "retrieval-rank-cosine",
-          "retrieval-rank-rmse"
+          "retrieval-rank-mse",
+          "retrieval-rank-mae"
         ]
       },
-      "DE": {
+      "differential_expression": {
         "spaces": [
-          "GEX"
+          "gene_expression"
         ],
+        "de_polarities_by_metric": {
+          "macro-f1": [
+            "signed_classes"
+          ],
+          "direction-concordance": [
+            "signed"
+          ],
+          "default": [
+            "unsigned"
+          ]
+        },
         "metrics": [
-          "average-precision",
           "auprc",
-          "deg-identification-auprc",
           "auroc",
           "topk-overlap",
           "direction-concordance",
           "set-overlap-at-truth-size",
-          "set-overlap-at-n",
           "jaccard",
           "f1",
           "macro-f1",
-          "mean-rowwise-rmse",
           "spearman",
-          "balanced-accuracy",
-          "class-precision",
-          "deg-set-precision",
-          "class-recall",
-          "class-f1",
-          "deg-set-intersection",
-          "MAE",
-          "squared-error"
+          "precision",
+          "recall",
+          "mae",
+          "mse"
         ]
       },
-      "SC": {
+      "single_cell": {
         "spaces": [
-          "GEX",
-          "PCA"
+          "gene_expression",
+          "pca"
+        ],
+        "single_cell_comparisons": [
+          "joint_distribution"
         ],
         "metrics": [
           "energy-distance",
@@ -205,20 +211,24 @@
       "unlisted_reason": "cross_perturbation_group_out_of_scope",
       "additional_feature_sets": {
         "perturbation_discrimination": [
-          "Other"
+          "other"
         ],
         "identity_matching": [
-          "Other"
+          "other"
         ]
       }
     }
   },
   "de_method_aliases": {
+    "wilcoxon_mann_whitney": "rank_sum",
     "wilcoxon_rank_sum": "rank_sum",
     "mann_whitney_u": "rank_sum",
     "t_test": "t_test",
+    "t_test_overestim_var": "t_test_overestim_var",
     "limma": "limma",
     "deseq2": "deseq2",
+    "edger": "edger",
+    "effect_size_only": "effect_size_only",
     "other": "other",
     "unknown": "unspecified",
     "": "unspecified"
@@ -226,8 +236,11 @@
   "scperteval_de_support": {
     "rank_sum": "existing",
     "t_test": "existing",
+    "t_test_overestim_var": "existing",
+    "effect_size_only": "existing",
     "limma": "not_implemented",
     "deseq2": "not_implemented",
+    "edger": "not_implemented",
     "other": "not_actionable",
     "unspecified": "use_family_canonical_backend"
   },
@@ -260,20 +273,22 @@
       "prespecified_n_families": 101
     },
     "operational_canonicalization": {
-      "decided_on": "2026-12-02",
+      "decided_on": "2026-12-06",
       "post_hoc": true,
       "rules": [
-        "DE representations always compare perturbed and control populations against control without centroid subtraction, so DE centering normalizes to uncentered and reference_population to control.",
-        "Direct and perturbation-discrimination retrieval PBULK protocols using translation-invariant L1/L2 distances (MAE, squared-error, transposed-retrieval-rank-MSE, transposed-retrieval-rank-MAE, retrieval-rank-rmse) satisfy (P - c) - (G - c) = P - G under fold control-mean subtraction, so control-centered normalizes to uncentered with reference_population == none.",
-        "Uncentered PBULK/SC representations use no reference population, so reference_population normalizes to none.",
-        "Full-universe panels (feature_set == All) already include every measured gene on the fold axis, so All + force_include_target normalizes to All + no_target_operation for both direct and dataset-wide retrieval protocols.",
-        "HVG and HEG panels with unspecified k (feature_k_bin == '') normalize to the canonical default bins (>1000 -> 2000 for HVG; 251-1000 -> 1000 for HEG).",
-        "Fixed-k DEG panels with unspecified ('') or unknown ('other') ranking basis normalize to 'effect' (canonical_parameters.deg_rank_by == absolute_effect).",
-        "DE set-overlap-at-truth-size with blank feature_k_bin normalizes to 'truth-set-sized' (with blank/other ranking basis normalized to 'effect').",
-        "Full-universe DE classifiers (auroc, auprc, f1, macro-f1, deg-set-precision) annotated with feature_set == DEG and blank feature_k_bin normalize to feature_set == All.",
-        "Thresholded all-significant-DEG sets (feature_set == DEG with blank feature_k_bin) normalize feature_ranking_basis to 'significance'.",
-        "DE topk-overlap annotated with feature_set == All and blank feature_k_bin normalizes to top-100 effect-ranked DEGs (feature_set == DEG, feature_ranking_basis == effect, feature_k_bin == 51-250).",
-        "Context-level split sampling annotations (evaluation_sampling == 'other' on non-pooled per-condition evaluations) and preprocessed expression-matrix universe descriptors (feature_universe_set in {All, HVG}) normalize to blank on the standardized benchmark folds, while curated feature universes remain excluded."
+        "differential_expression representations always compare perturbed and control populations against control without centroid subtraction, so centering normalizes to uncentered and reference_population to control.",
+        "Direct and perturbation-discrimination retrieval pseudobulk protocols using translation-invariant L1/L2 distances (mae, mse, transposed-retrieval-rank-mse, transposed-retrieval-rank-mae, retrieval-rank-mse, retrieval-rank-mae) satisfy (P - c) - (G - c) = P - G under fold control-mean subtraction, so control-centered normalizes to uncentered with reference_population == none.",
+        "Uncentered pseudobulk/single_cell representations use no reference population, so reference_population normalizes to none.",
+        "single_cell protocols retain single_cell_comparison (marginal_distribution vs. joint_distribution) so 1D marginal and multivariate joint distributional metrics never merge; only joint_distribution is in scPertEval scope.",
+        "differential_expression protocols retain de_polarity from de_definition.evaluated_object and de_definition.target_class so signed per-class (up | down | unchanged) and 3-class metrics never merge with unsigned binary DEG evaluations.",
+        "Full-universe panels (feature_set == all) already include every measured gene on the fold axis, so all + force_include_target normalizes to all + no_target_operation for both direct and dataset-wide retrieval protocols.",
+        "hvg and heg panels with unspecified k (feature_k_bin == '') normalize to the canonical default bins (>1000 -> 2000 for hvg; 251-1000 -> 1000 for heg).",
+        "Fixed-k deg panels with unspecified ('') or unknown ('other') ranking basis normalize to 'effect' (canonical_parameters.deg_rank_by == absolute_effect).",
+        "differential_expression set-overlap-at-truth-size annotated with feature_set in {deg, all} and blank feature_k_bin normalizes to feature_set == deg and feature_k_bin == 'truth-set-sized' (with blank/other ranking basis normalized to 'effect').",
+        "Full-universe differential_expression classifiers (auroc, auprc, f1, macro-f1, precision, recall) annotated with feature_set == deg and blank feature_k_bin normalize to feature_set == all.",
+        "Thresholded all-significant-DEG sets (feature_set == deg with blank feature_k_bin) normalize feature_ranking_basis to 'significance'.",
+        "differential_expression topk-overlap annotated with feature_set == all and blank feature_k_bin normalizes to top-100 effect-ranked DEGs (feature_set == deg, feature_ranking_basis == effect, feature_k_bin == 51-250).",
+        "Context-level split sampling annotations (evaluation_sampling == 'other' on non-pooled per-condition evaluations) and preprocessed expression-matrix universe descriptors (feature_universe_set in {all, hvg}) normalize to blank on the standardized benchmark folds, while curated feature universes remain excluded."
       ]
     }
   },

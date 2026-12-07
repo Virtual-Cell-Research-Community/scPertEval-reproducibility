@@ -22,10 +22,12 @@ _PREFIXES = (
 )
 
 RETRIEVAL_DISTANCES = {
-    "MSE": "squared_euclidean",
+    "mse": "squared_euclidean",
     "rmse": "squared_euclidean",
-    "MAE": "cityblock",
+    "mae": "cityblock",
     "cosine": "cosine",
+    "MSE": "squared_euclidean",
+    "MAE": "cityblock",
 }
 """Atlas distance suffix → candidate-ordering distance.
 
@@ -34,8 +36,8 @@ use the squared Euclidean distance of ``scperteval.protocols.metrics.rank_retrie
 """
 
 DIRECT_SCORE_FUNCTION = {
-    "squared_euclidean": "squared-error",
-    "cityblock": "MAE",
+    "squared_euclidean": "mse",
+    "cityblock": "mae",
     "cosine": "cosine",
 }
 """Retrieval distance → the direct profile score function with the same distance."""

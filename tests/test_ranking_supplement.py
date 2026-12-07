@@ -16,13 +16,15 @@ TASKS = list(BENCHMARK_TASKS)
 
 
 def test_feature_levels_read_as_gene_sets():
-    assert feature_label("All · k=all") == "All genes"
-    assert feature_label("HVG · k=2000") == "2,000 HVGs"
-    assert feature_label("DEG/significance · k=50") == "Top-50 DEGs"
-    assert feature_label("DEG/effect · k=50") == "Top-50 DEGs by effect size"
-    assert feature_label("DEG/significance · k=all") == "All significant DEGs"
-    assert level_label("evaluation_family", "SC") == "Single-cell"
-    assert level_label("score_function", "squared-error") == "MSE"
+    assert feature_label("all · k=all") == "All genes"
+    assert feature_label("hvg · k=2000") == "2,000 HVGs"
+    assert feature_label("deg/significance · k=50") == "Top-50 DEGs"
+    assert feature_label("deg/effect · k=50") == "Top-50 DEGs by effect size"
+    assert feature_label("deg/significance · k=all") == "All significant DEGs"
+    assert feature_label("other · k=hvg4000_deg25_union") == "4,000 HVGs ∪ top-25 DEGs"
+    assert level_label("evaluation_family", "single_cell") == "Single-cell"
+    assert level_label("score_function", "mse") == "MSE"
+    assert level_label("weighting", "unweighted") == "Unweighted"
 
 
 def test_contrasts_pool_over_tasks_and_drop_thinly_supported_points():

@@ -4,21 +4,21 @@
   "selection_policy": "Transparent illustrative examples chosen after inspecting the complete candidate table; not used for headline inference.",
   "examples": [
     {
-      "comparison_id": "essential_perturbation_generalization|atlas-2941cd03a59a|atlas-9d5a81b78415",
+      "comparison_id": "essential_perturbation_generalization|atlas-82fa0e6eeea5|atlas-a59ef7a63008",
       "rationale": "Perturbation-generalization example contrasting all genes with the top 50 significance-ranked DEGs."
     },
     {
-      "comparison_id": "genetic_context_transfer|atlas-3d0c98d117ec|atlas-943d06b9f50a",
+      "comparison_id": "genetic_context_transfer|atlas-aba5a0c5e9da|atlas-c71f67d8c406",
       "rationale": "Genetic context-transfer example contrasting control-centered effects with uncentered expression."
     },
     {
-      "comparison_id": "chemical_context_transfer|atlas-5891c67acb2a|atlas-727bef1a4b26",
+      "comparison_id": "chemical_context_transfer|atlas-91bc534a0bfd|atlas-a742ad649071",
       "rationale": "Chemical context-transfer example contrasting pseudobulk Pearson with population MMD on all genes."
     },
     {
-      "comparison_id": "chemical_context_transfer|aggregation|atlas-e54e61617f0d",
+      "comparison_id": "chemical_context_transfer|aggregation|atlas-a73f96af6466",
       "rationale": "Chemical context-transfer example contrasting mean and median perturbation aggregation."
     }
   ],
-  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes. 2026-12-03: after the sci-Plex 3 24h filter and Atlas 5ebed37/scPertEval be21d38 rerun, top-50 DEG R2 (atlas-9d5a81b78415) no longer reversed winners between mean and median on chemical context transfer; replaced by all-genes pseudobulk MSE (atlas-e54e61617f0d)."
+  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes. 2026-12-03: after the sci-Plex 3 24h filter and Atlas 5ebed37/scPertEval be21d38 rerun, top-50 DEG R2 (atlas-9d5a81b78415) no longer reversed winners between mean and median on chemical context transfer; replaced by all-genes weighted pseudobulk MSE (atlas-e54e61617f0d, renamed atlas-a73f96af6466 under Atlas v4 6ecd92a)."
 }

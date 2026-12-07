@@ -119,8 +119,66 @@ def has_target_gene(group: str | None) -> bool:
 
 
 RAW_MATRIX_SLOTS = 7
-"""Number of ``__``-separated base slots in an Atlas ``matrix_column`` before any metric suffix."""
+"""Minimum number of ``__``-separated base slots in an Atlas ``matrix_column`` (7 for ``pseudobulk``,
+``cell_composition``, and ``gene_var``; 8 when a disambiguating sub-object slot follows ``population`` for
+``differential_expression``, ``single_cell``, or ``gene_other_stat``)."""
+SUBOBJECT_POPULATIONS = frozenset({"differential_expression", "single_cell", "gene_other_stat"})
+SUBOBJECT_SLUGS = frozenset(
+    {
+        "de-score",
+        "de-ranking",
+        "deg-set",
+        "deg-direction",
+        "marginal",
+        "joint",
+        "skewness",
+        "excess_kurtosis",
+        "zero_count",
+    }
+)
 TARGET_NOT_APPLICABLE = "target-not_applicable"
+
+
+@dataclass(frozen=True)
+class ParsedMatrixColumn:
+    """Structured slots of a 7- or 8-slot v4 Atlas ``matrix_column`` string."""
+
+    population: str
+    subobject: str
+    space: str
+    centering: str
+    feature: str
+    target: str
+    weighting: str
+    metric: str
+
+    def with_target(self, target: str) -> str:
+        head = [self.population, self.subobject] if self.subobject else [self.population]
+        return "__".join([*head, self.space, self.centering, self.feature, target, self.weighting, self.metric])
+
+
+def parse_matrix_column(column: str) -> ParsedMatrixColumn | None:
+    """Parse both 7-slot and 8-slot (sub-object-disambiguated) Atlas ``matrix_column`` strings."""
+
+    parts = column.split("__")
+    has_subobject = (
+        len(parts) >= RAW_MATRIX_SLOTS + 1
+        and parts[0] in SUBOBJECT_POPULATIONS
+        and parts[1] in SUBOBJECT_SLUGS
+    )
+    offset = 1 if has_subobject else 0
+    if len(parts) < RAW_MATRIX_SLOTS + offset:
+        return None
+    return ParsedMatrixColumn(
+        population=parts[0],
+        subobject=parts[1] if has_subobject else "",
+        space=parts[1 + offset],
+        centering=parts[2 + offset],
+        feature=parts[3 + offset],
+        target=parts[4 + offset],
+        weighting=parts[5 + offset],
+        metric="__".join(parts[6 + offset :]),
+    )
 
 
 def normalize_column_for_group(column: str, group: str | None = None) -> str:
@@ -128,11 +186,10 @@ def normalize_column_for_group(column: str, group: str | None = None) -> str:
 
     if has_target_gene(group):
         return column
-    parts = column.split("__")
-    if len(parts) < RAW_MATRIX_SLOTS:
+    parsed = parse_matrix_column(column)
+    if parsed is None:
         return column
-    parts[4] = TARGET_NOT_APPLICABLE
-    return "__".join(parts)
+    return parsed.with_target(TARGET_NOT_APPLICABLE)
 
 
 def _normalized_papers(group: str, papers: Mapping[str, Iterable[str]]) -> dict[str, set[str]]:
@@ -140,18 +197,24 @@ def _normalized_papers(group: str, papers: Mapping[str, Iterable[str]]) -> dict[
 
 
 def choice_parts(column: str, group: str | None = None) -> tuple[str, ...]:
-    """Project a 7-slot Atlas ``matrix_column`` onto the 6 taxonomy choices in :data:`AXES`.
+    """Project a 7- or 8-slot Atlas ``matrix_column`` onto the 6 taxonomy choices in :data:`AXES`.
 
-    Raw slots 3 (base feature panel) and 4 (target-gene handling) together form ``feature_selection``
-    on genetic tasks; non-genetic tasks have no perturbed target gene, so ``feature_selection`` uses
-    raw slot 3 alone there.
+    When present, the disambiguating sub-object slot (``de-score``/``de-ranking``/``deg-set``/``deg-direction``
+    on ``differential_expression``, ``marginal``/``joint`` on ``single_cell``, or ``skewness``/``excess_kurtosis``/
+    ``zero_count`` on ``gene_other_stat``) stays attached to ``representation`` so that left-to-right cumulative
+    prefixes in :func:`consensus_decay` refine monotonically to :func:`normalize_column_for_group` and ``metric``
+    remains a pure mathematical comparison operator plus cross-perturbation/axis qualifiers.
+
+    Base feature panel and target-gene handling together form ``feature_selection`` on genetic tasks;
+    non-genetic tasks have no perturbed target gene, so ``feature_selection`` uses the base panel alone there.
     """
 
-    parts = column.split("__")
-    if len(parts) < RAW_MATRIX_SLOTS:
-        return tuple(parts)
-    feature = f"{parts[3]}__{parts[4]}" if has_target_gene(group) else parts[3]
-    return (parts[0], parts[1], parts[2], feature, parts[5], "__".join(parts[6:]))
+    parsed = parse_matrix_column(column)
+    if parsed is None:
+        return tuple(column.split("__"))
+    representation = f"{parsed.population}__{parsed.subobject}" if parsed.subobject else parsed.population
+    feature = f"{parsed.feature}__{parsed.target}" if has_target_gene(group) else parsed.feature
+    return (representation, parsed.space, parsed.centering, feature, parsed.weighting, parsed.metric)
 
 
 def protocol_prefix(column: str, level: int, group: str | None = None) -> str:
@@ -319,11 +382,28 @@ def task_summary(groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
 def _pop_summarization_choice(protocol: Mapping[str, str]) -> str:
     """Population summarization mode across all reported protocols (Fig. 1 section 2.4)."""
     pop = protocol["population"]
-    if pop != "DE":
+    if pop == "gene_other_stat":
+        parsed = parse_matrix_column(protocol.get("matrix_column", ""))
+        if parsed is not None and parsed.subobject:
+            return f"gene_other_stat:{parsed.subobject}"
+        obs = json.loads(protocol["observed_representation"]) if protocol.get("observed_representation") else {}
+        for step in reversed(obs.get("steps") or []):
+            if step.get("operation") == "compute_gene_other_stat" and step.get("statistic"):
+                return f"gene_other_stat:{step['statistic']}"
+        return "gene_other_stat"
+    if pop not in ("differential_expression", "DE"):
+        if pop == "PBULK":
+            return "pseudobulk"
+        if pop == "SC":
+            return "single_cell"
         return pop
     obs = json.loads(protocol["observed_representation"]) if protocol.get("observed_representation") else {}
-    inp = obs.get("input_state", {}).get("population", "DE")
-    return inp if inp in ("PBULK", "SC") else "OTHER_DE"
+    inp = (obs.get("input_state") or {}).get("population", "differential_expression")
+    if inp in ("pseudobulk", "PBULK"):
+        return "pseudobulk"
+    if inp in ("single_cell", "SC"):
+        return "single_cell"
+    return "other_de"
 
 
 def _effect_isolation_choice(protocol: Mapping[str, str]) -> str:
@@ -331,7 +411,17 @@ def _effect_isolation_choice(protocol: Mapping[str, str]) -> str:
     pop = protocol["population"]
     ref = protocol["reference_population"]
     cent = protocol["centering"]
-    return f"DE:{ref}" if pop == "DE" else f"{cent}:{ref}"
+    return f"differential_expression:{ref}" if pop in ("differential_expression", "DE") else f"{cent}:{ref}"
+
+
+def _taxonomy_metric_choice(column: str) -> str:
+    """Stage-3 metric choice for Fig. 2C (retaining marginal/joint and DE-object family from Fig. 1 sections 3.2–3.5)."""
+    parsed = parse_matrix_column(column)
+    if parsed is None:
+        return column
+    if parsed.population in ("differential_expression", "single_cell") and parsed.subobject:
+        return f"{parsed.subobject}__{parsed.metric}"
+    return parsed.metric
 
 
 def taxonomy_choice_agreement(atlas: AtlasInputs, groups: Mapping[str, Mapping[str, set[str]]]) -> pd.DataFrame:
@@ -346,25 +436,25 @@ def taxonomy_choice_agreement(atlas: AtlasInputs, groups: Mapping[str, Mapping[s
     records = []
     for group, papers in groups.items():
         is_gen = has_target_gene(group)
-        fsw = {
-            w: {
-                (
-                    f"{c.split('__')[3]}__{c.split('__')[4]}__{c.split('__')[5]}"
-                    if is_gen
-                    else f"{c.split('__')[3]}__{c.split('__')[5]}"
-                )
-                for c in cols
-            }
+        parsed_by_work = {
+            w: [p for c in cols if (p := parse_matrix_column(c)) is not None]
             for w, cols in papers.items()
         }
-        emb = {w: {c.split("__")[1] for c in cols} for w, cols in papers.items()}
+        fsw = {
+            w: {
+                (f"{p.feature}__{p.target}__{p.weighting}" if is_gen else f"{p.feature}__{p.weighting}")
+                for p in plist
+            }
+            for w, plist in parsed_by_work.items()
+        }
+        emb = {w: {p.space for p in plist} for w, plist in parsed_by_work.items()}
         pop = {}
         for w, plist in task_work_protos[group].items():
-            vals = {_pop_summarization_choice(pr) for pr in plist if _pop_summarization_choice(pr) != "OTHER_DE"}
+            vals = {_pop_summarization_choice(pr) for pr in plist if _pop_summarization_choice(pr) != "other_de"}
             if vals:
                 pop[w] = vals
         eff = {w: {_effect_isolation_choice(pr) for pr in plist} for w, plist in task_work_protos[group].items()}
-        met = {w: {"__".join(c.split("__")[6:]) for c in cols} for w, cols in papers.items()}
+        met = {w: {_taxonomy_metric_choice(c) for c in cols} for w, cols in papers.items()}
 
         for axis, mapped in [
             ("fsw", fsw),
@@ -391,11 +481,11 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
 
     active_works = {ctx["work_id"] for ctx in atlas.contexts}
     protos = [row for row in atlas.protocols if row["work_id"] in active_works]
-    cols = [row["matrix_column"] for row in protos]
+    parsed_cols = [p for row in protos if (p := parse_matrix_column(row["matrix_column"])) is not None]
     total = len(protos)
 
     def _op(p: Mapping[str, str]) -> str:
-        if p["population"] == "DE":
+        if p["population"] in ("differential_expression", "DE"):
             return "DE"
         if p["centering"] in ("control-centered", "pert-centered"):
             return "CENT"
@@ -416,20 +506,20 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
     specs: list[tuple[str, Counter[str], list[tuple[str, set[str]]], str]] = [
         (
             "fsw",
-            Counter(c.split("__")[3].split("-")[0] for c in cols),
-            [("DEGs", {"DEG"}), ("All genes", {"All"}), ("HVGs", {"HVG"})],
+            Counter(p.feature.split("-")[0].lower() for p in parsed_cols),
+            [("DEGs", {"deg"}), ("All genes", {"all"}), ("HVGs", {"hvg"})],
             "Other",
         ),
         (
             "emb",
-            Counter(c.split("__")[1] for c in cols),
-            [("Gene expression", {"GEX"}), ("PCA", {"PCA"})],
+            Counter(p.space.lower() for p in parsed_cols),
+            [("Gene expression", {"gene_expression", "gex"}), ("PCA", {"pca"})],
             "Other",
         ),
         (
             "pop",
             Counter(_pop_summarization_choice(p) for p in protos),
-            [("Pseudobulk", {"PBULK"}), ("Single-cell", {"SC"})],
+            [("Pseudobulk", {"pseudobulk"}), ("Single-cell", {"single_cell"})],
             "Other",
         ),
         (
@@ -446,13 +536,13 @@ def marginal_choice_prevalence(atlas: AtlasInputs) -> pd.DataFrame:
         ),
         (
             "met",
-            Counter("__".join(c.split("__")[6:]) for c in cols),
+            Counter(p.metric for p in parsed_cols),
             [
                 ("Pearson", {"pearson"}),
-                ("MSE", {"squared-error"}),
+                ("MSE", {"mse", "MSE", "squared-error"}),
                 ("R\u00b2", {"r2"}),
                 ("Top-k overlap", {"topk-overlap"}),
-                ("MAE", {"MAE"}),
+                ("MAE", {"mae", "MAE"}),
             ],
             "Other",
         ),

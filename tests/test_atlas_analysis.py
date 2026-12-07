@@ -12,16 +12,16 @@ from analyses.ranking_sensitivity.atlas_analysis import (
 
 def family(**updates: str) -> pd.Series:
     values = {
-        "population": "PBULK",
-        "space": "GEX",
+        "population": "pseudobulk",
+        "space": "gene_expression",
         "metric_family": "pearson",
-        "feature_set": "All",
+        "feature_set": "all",
         "feature_ranking_basis": "",
         "canonical_feature_k": "all",
         "centering": "uncentered",
         "reference_population": "none",
         "target_operation": "no_target_operation",
-        "weighting": "uniform",
+        "weighting": "unweighted",
         "weight_source": "",
         "weight_reference": "",
         "weight_transform": "",
@@ -41,15 +41,19 @@ def test_rank_models_uses_average_ranks_and_fractional_winner_sets() -> None:
 
 def test_factor_pair_excludes_confounded_deg_and_classifier_panel_contrasts() -> None:
     # Changing both DEG ranking rule and k is a double change, not a single-factor contrast.
-    deg_50_sig = family(feature_set="DEG", feature_ranking_basis="significance", canonical_feature_k="50")
-    deg_100_eff = family(feature_set="DEG", feature_ranking_basis="effect", canonical_feature_k="100")
+    deg_50_sig = family(feature_set="deg", feature_ranking_basis="significance", canonical_feature_k="50")
+    deg_100_eff = family(feature_set="deg", feature_ranking_basis="effect", canonical_feature_k="100")
     assert factor_for_pair(deg_50_sig, deg_100_eff) is None
-    deg_50_eff = family(feature_set="DEG", feature_ranking_basis="effect", canonical_feature_k="50")
+    deg_50_eff = family(feature_set="deg", feature_ranking_basis="effect", canonical_feature_k="50")
     assert factor_for_pair(deg_50_sig, deg_50_eff)[0] == "feature_panel"
 
     # DE classifiers on HVG (2000-gene background) vs thresholded DEG (positive-class label on All) are confounded.
-    auroc_hvg = family(population="DE", metric_family="auroc", feature_set="HVG", canonical_feature_k="2000")
-    auroc_deg = family(population="DE", metric_family="auroc", feature_set="DEG", canonical_feature_k="all")
+    auroc_hvg = family(
+        population="differential_expression", metric_family="auroc", feature_set="hvg", canonical_feature_k="2000"
+    )
+    auroc_deg = family(
+        population="differential_expression", metric_family="auroc", feature_set="deg", canonical_feature_k="all"
+    )
     assert factor_for_pair(auroc_hvg, auroc_deg) is None
 
 
@@ -65,51 +69,56 @@ def test_compare_rankings_counts_strict_pairwise_reversals() -> None:
 def test_factor_pair_separates_evaluation_family_score_and_space() -> None:
     score_change = factor_for_pair(family(), family(metric_family="r2"))
     assert score_change == ("score_function", "pearson", "r2")
-    family_change = factor_for_pair(family(), family(population="SC", metric_family="mmd-rbf"))
-    assert family_change == ("evaluation_family", "PBULK", "SC")
-    space_change = factor_for_pair(family(metric_family="mmd-rbf"), family(metric_family="mmd-rbf", space="PCA"))
-    assert space_change == ("expression_space", "GEX", "PCA")
-    assert factor_for_pair(family(), family(space="PCA", metric_family="mmd-rbf")) is None
-    assert factor_for_pair(family(), family(metric_family="r2", feature_set="HVG")) is None
+    family_change = factor_for_pair(family(), family(population="single_cell", metric_family="mmd-rbf"))
+    assert family_change == ("evaluation_family", "pseudobulk", "single_cell")
+    space_change = factor_for_pair(family(metric_family="mmd-rbf"), family(metric_family="mmd-rbf", space="pca"))
+    assert space_change == ("expression_space", "gene_expression", "pca")
+    assert factor_for_pair(family(), family(space="pca", metric_family="mmd-rbf")) is None
+    assert factor_for_pair(family(), family(metric_family="r2", feature_set="hvg")) is None
 
     # Control-centered PBULK vs control-referenced DE isolates against the same control reference.
-    pbulk_ctrl = family(population="PBULK", centering="control-centered", reference_population="control")
-    de_ctrl = family(population="DE", centering="uncentered", reference_population="control", metric_family="spearman")
-    assert factor_for_pair(pbulk_ctrl, de_ctrl) == ("evaluation_family", "PBULK", "DE")
+    pbulk_ctrl = family(population="pseudobulk", centering="control-centered", reference_population="control")
+    de_ctrl = family(
+        population="differential_expression",
+        centering="uncentered",
+        reference_population="control",
+        metric_family="spearman",
+    )
+    assert factor_for_pair(pbulk_ctrl, de_ctrl) == ("evaluation_family", "pseudobulk", "differential_expression")
     # Unreferenced PBULK vs control-referenced DE confounds reference isolation and is excluded.
-    pbulk_unref = family(population="PBULK", centering="uncentered", reference_population="none")
+    pbulk_unref = family(population="pseudobulk", centering="uncentered", reference_population="none")
     assert factor_for_pair(pbulk_unref, de_ctrl) is None
     # Translation-invariant PBULK metrics (MSE, MAE, L1/L2 retrieval) canonicalized to uncentered
     # still match control-centered metrics and control-referenced DE on the same panel.
     pbulk_mse = family(
-        population="PBULK", centering="uncentered", reference_population="none", metric_family="squared-error"
+        population="pseudobulk", centering="uncentered", reference_population="none", metric_family="mse"
     )
-    assert factor_for_pair(pbulk_ctrl, pbulk_mse) == ("score_function", "pearson", "squared-error")
-    assert factor_for_pair(pbulk_mse, de_ctrl) == ("evaluation_family", "PBULK", "DE")
-    assert factor_for_pair(pbulk_ctrl, family(metric_family="squared-error", feature_set="HVG")) is None
+    assert factor_for_pair(pbulk_ctrl, pbulk_mse) == ("score_function", "pearson", "mse")
+    assert factor_for_pair(pbulk_mse, de_ctrl) == ("evaluation_family", "pseudobulk", "differential_expression")
+    assert factor_for_pair(pbulk_ctrl, family(metric_family="mse", feature_set="hvg")) is None
     ret_cos_ctrl = family(
         centering="control-centered", reference_population="control", metric_family="transposed-retrieval-rank-cosine"
     )
-    ret_mse = family(centering="uncentered", reference_population="none", metric_family="transposed-retrieval-rank-MSE")
+    ret_mse = family(centering="uncentered", reference_population="none", metric_family="transposed-retrieval-rank-mse")
     assert factor_for_pair(ret_cos_ctrl, ret_mse) == (
         "score_function",
         "transposed-retrieval-rank-cosine",
-        "transposed-retrieval-rank-MSE",
+        "transposed-retrieval-rank-mse",
     )
     assert factor_for_pair(ret_mse, de_ctrl) is None
     # DE classifier on DEG (positive-class label on All) vs PBULK restricted to DEG is excluded.
     pbulk_deg = family(
-        population="PBULK",
+        population="pseudobulk",
         centering="control-centered",
         reference_population="control",
-        feature_set="DEG",
+        feature_set="deg",
         canonical_feature_k="100",
     )
     de_auprc_deg = family(
-        population="DE",
+        population="differential_expression",
         centering="uncentered",
         reference_population="control",
-        feature_set="DEG",
+        feature_set="deg",
         canonical_feature_k="100",
         metric_family="auprc",
     )
@@ -158,30 +167,32 @@ def test_select_bump_examples_covers_tasks_then_adds_a_factor() -> None:
 
 
 def test_cross_perturbation_factor_requires_the_same_distance_and_all_other_choices() -> None:
-    direct = family(metric_family="squared-error", centering="control-centered", reference_population="control")
+    direct = family(metric_family="mse", centering="control-centered", reference_population="control")
     retrieval = family(
-        metric_family="transposed-retrieval-rank-MSE", centering="control-centered", reference_population="control"
+        metric_family="transposed-retrieval-rank-mse", centering="control-centered", reference_population="control"
     )
     assert factor_for_pair(direct, retrieval) == (
         "cross_perturbation",
-        "direct · squared-error",
-        "retrieval_predicted_query · squared-error",
+        "direct · mse",
+        "retrieval_predicted_query · mse",
     )
-    observed = family(metric_family="retrieval-rank-rmse", centering="control-centered", reference_population="control")
+    observed = family(metric_family="retrieval-rank-mse", centering="control-centered", reference_population="control")
     assert factor_for_pair(retrieval, observed)[0] == "cross_perturbation"
     # A different distance, panel or representation makes it a multi-factor change.
     assert (
-        factor_for_pair(family(metric_family="pearson"), family(metric_family="transposed-retrieval-rank-MSE")) is None
+        factor_for_pair(family(metric_family="pearson"), family(metric_family="transposed-retrieval-rank-mse")) is None
     )
-    assert factor_for_pair(direct, retrieval.copy().replace({"All": "HVG"})) is None
+    assert factor_for_pair(direct, retrieval.copy().replace({"all": "hvg"})) is None
     assert (
-        factor_for_pair(family(population="SC", metric_family="mmd-rbf"), family(metric_family="retrieval-rank-cosine"))
+        factor_for_pair(
+            family(population="single_cell", metric_family="mmd-rbf"), family(metric_family="retrieval-rank-cosine")
+        )
         is None
     )
     # Distances compared within retrieval remain score-function contrasts.
     assert factor_for_pair(
-        family(metric_family="transposed-retrieval-rank-MAE"), family(metric_family="transposed-retrieval-rank-cosine")
-    ) == ("score_function", "transposed-retrieval-rank-MAE", "transposed-retrieval-rank-cosine")
+        family(metric_family="transposed-retrieval-rank-mae"), family(metric_family="transposed-retrieval-rank-cosine")
+    ) == ("score_function", "transposed-retrieval-rank-mae", "transposed-retrieval-rank-cosine")
 
 
 def _bundle(root, protocols, *, prediction="p" * 64, model="m1"):

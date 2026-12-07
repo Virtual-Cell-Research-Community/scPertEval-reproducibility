@@ -1073,8 +1073,10 @@ def ranking_sensitivity_figure(
 
         sub_t = points_all[points_all["task"] == tid].set_index("contrast") if not points_all.empty else pd.DataFrame()
         for raw_name, _, _, y, _ in selected_switches:
-            if not sub_t.empty and raw_name in sub_t.index:
-                r = float(sub_t.loc[raw_name, "winner_change_rate"])
+            alt_name = " \u2194 ".join(reversed(raw_name.split(" \u2194 ")))
+            key_name = raw_name if (not sub_t.empty and raw_name in sub_t.index) else alt_name
+            if not sub_t.empty and key_name in sub_t.index:
+                r = float(sub_t.loc[key_name, "winner_change_rate"])
                 if r > 0:
                     ax_t.barh(y, r, height=0.56, color=col, edgecolor="none", zorder=2)
                 else:
@@ -1186,6 +1188,10 @@ def ranking_sensitivity_figure(
     ex1 = bump_src[bump_src["selection_order"] == 1] if "selection_order" in bump_src.columns else pd.DataFrame()
     ex3 = bump_src[bump_src["selection_order"] == 3] if "selection_order" in bump_src.columns else pd.DataFrame()
     if not ex1.empty:
+        if "level_a" in ex1.columns and not str(ex1["level_a"].iloc[0]).lower().startswith("all"):
+            ex1 = ex1.rename(
+                columns={"rank_a": "rank_b", "rank_b": "rank_a", "winner_a": "winner_b", "winner_b": "winner_a"}
+            )
         _draw_single_bump(
             fig,
             0.516,
@@ -1204,6 +1210,10 @@ def ranking_sensitivity_figure(
             fam=fam,
         )
     if not ex3.empty:
+        if "level_a" in ex3.columns and str(ex3["level_a"].iloc[0]) not in {"single_cell", "SC"}:
+            ex3 = ex3.rename(
+                columns={"rank_a": "rank_b", "rank_b": "rank_a", "winner_a": "winner_b", "winner_b": "winner_a"}
+            )
         _draw_single_bump(
             fig,
             0.746,

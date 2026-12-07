@@ -38,7 +38,9 @@ from analyses.manuscript_figures.ranking_supplement import (
     MIN_POOLED_CONTRASTS,
     MIN_TASK_CONTRASTS,
     POPULATION_LABELS,
+    SPACE_LABELS,
     TARGET_LABELS,
+    WEIGHTING_LABELS,
     _counts,
     contrast_data,
     feature_label,
@@ -67,12 +69,15 @@ EXPLORER_CHOICES = {
 }
 """Explorer choice (taxonomy order) → ranking-sensitivity factor that describes a protocol on it."""
 
-EMBEDDING_LABELS = {"GEX": "Genes", "PCA": "PCA"}
+EMBEDDING_LABELS = SPACE_LABELS
 EXTRA_METRIC_LABELS = {
     "topk-overlap": "Top-k overlap",
     "auprc": "AUPRC",
     "auroc": "AUROC",
+    "precision": "DEG precision",
     "deg-set-precision": "DEG precision",
+    "recall": "DEG recall",
+    "class-recall": "DEG recall",
     "macro-f1": "Macro F1",
     "f1": "F1",
     "jaccard": "Jaccard index",
@@ -80,7 +85,10 @@ EXTRA_METRIC_LABELS = {
     "direction-concordance": "Direction concordance",
 }
 """Metrics the manuscript figures never label; names follow the Atlas framework pages."""
-EXTRA_FEATURE_LABELS = {"Other · k=hvg4000_deg25_union": "4,000 HVGs ∪ top-25 DEGs"}
+EXTRA_FEATURE_LABELS = {
+    "other · k=hvg4000_deg25_union": "4,000 HVGs ∪ top-25 DEGs",
+    "Other · k=hvg4000_deg25_union": "4,000 HVGs ∪ top-25 DEGs",
+}
 DISTANCE_LABELS = {"squared_euclidean": "Euclidean", "cityblock": "Manhattan", "cosine": "cosine"}
 
 
@@ -321,7 +329,11 @@ def choice_label(choice: str, family: pd.Series) -> str:
     if choice == "target_gene_policy":
         return TARGET_LABELS.get(level, level)
     if choice == "feature_weighting":
-        return "Uniform" if level == "uniform" else "DE-statistic weights"
+        if level in WEIGHTING_LABELS:
+            return WEIGHTING_LABELS[level]
+        if "de_statistic" in level.lower():
+            return "DE-statistic weights"
+        return "Weighted"
     return metric_label(level)
 
 

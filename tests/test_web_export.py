@@ -82,34 +82,46 @@ def test_explorer_must_cover_every_eligible_comparison():
 def test_labels_read_as_evaluation_choices():
     assert metric_label("pearson") == "Pearson"
     assert metric_label("auprc") == "AUPRC"
-    assert metric_label("transposed-retrieval-rank-MAE") == "Retrieval rank, Manhattan distance, prediction as query"
+    assert metric_label("precision") == "DEG precision"
+    assert metric_label("recall") == "DEG recall"
+    assert metric_label("transposed-retrieval-rank-mae") == "Retrieval rank, Manhattan distance, prediction as query"
     assert metric_label("retrieval-rank-cosine") == "Retrieval rank, cosine distance, observation as query"
     family = pd.Series(
         {
-            "population": "PBULK",
-            "space": "GEX",
+            "population": "pseudobulk",
+            "space": "gene_expression",
             "centering": "control-centered",
             "reference_population": "control",
-            "feature_set": "DEG",
+            "feature_set": "deg",
             "feature_ranking_basis": "significance",
             "canonical_feature_k": "50",
             "target_operation": "exclude_own_target",
-            "weighting": "uniform",
+            "weighting": "unweighted",
             "weight_source": "",
             "weight_reference": "",
             "weight_transform": "",
-            "metric_family": "squared-error",
+            "metric_family": "mse",
         }
     )
     labels = {
         choice: choice_label(choice, family)
-        for choice in ["representation", "effect_isolation", "feature_selection", "target_gene_policy", "metric"]
+        for choice in [
+            "representation",
+            "embedding",
+            "effect_isolation",
+            "feature_selection",
+            "target_gene_policy",
+            "feature_weighting",
+            "metric",
+        ]
     }
     assert labels == {
         "representation": "Pseudobulk",
+        "embedding": "Genes",
         "effect_isolation": "Control-centered",
         "feature_selection": "Top-50 DEGs",
         "target_gene_policy": "Own target excluded",
+        "feature_weighting": "Unweighted",
         "metric": "MSE",
     }
 

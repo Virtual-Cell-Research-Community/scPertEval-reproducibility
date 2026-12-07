@@ -2,18 +2,27 @@ import math
 
 from analyses.protocol_diversity.diversity import (
     AtlasInputs,
+    choice_parts,
     corpus_summary,
     intervention_label,
+    marginal_choice_prevalence,
+    normalize_column_for_group,
     pair_sharing,
     pair_sharing_within,
+    parse_matrix_column,
     pinned_atlas_revision,
     protocol_prefix,
     rank_frequency,
     single_axis_agreement,
     task_label,
+    taxonomy_choice_agreement,
 )
 
-COLUMN = "PBULK__GEX__control-centered__All__target-unspecified__uniform__pearson"
+COLUMN = "pseudobulk__gene_expression__control-centered__all__target-unspecified__unweighted__pearson"
+COLUMN_DE = "differential_expression__deg-set__gene_expression__control-centered__deg-significance-1-50__target-exclude_own_target__unweighted__auprc"
+COLUMN_SC_MARGINAL = "single_cell__marginal__gene_expression__uncentered__hvg->1000__target-ordinary__unweighted__wasserstein-1"
+COLUMN_SC_JOINT = "single_cell__joint__gene_expression__uncentered__hvg->1000__target-ordinary__unweighted__wasserstein-1"
+COLUMN_OTHER_STAT = "gene_other_stat__skewness__gene_expression__uncentered__all__target-ordinary__unweighted__relative-mae"
 
 
 def context(compositions, tcd="perturbation_responses_available", dose="", time=""):
@@ -41,18 +50,111 @@ def test_sparse_strata_are_excluded():
 
 
 def test_protocol_prefix_keeps_cross_perturbation_suffix_at_full_level():
-    assert protocol_prefix(COLUMN, 1) == "PBULK"
-    assert protocol_prefix(COLUMN, 4, "Genetic single, Few-shot") == "PBULK__GEX__control-centered__All__target-unspecified"
-    assert protocol_prefix(COLUMN, 4, "Chemical single, Zero-shot") == "PBULK__GEX__control-centered__All"
+    assert protocol_prefix(COLUMN, 1) == "pseudobulk"
+    assert protocol_prefix(COLUMN, 4, "Genetic single, Few-shot") == (
+        "pseudobulk__gene_expression__control-centered__all__target-unspecified"
+    )
+    assert protocol_prefix(COLUMN, 4, "Chemical single, Zero-shot") == (
+        "pseudobulk__gene_expression__control-centered__all"
+    )
     assert protocol_prefix(COLUMN + "__hit_retrieval", 6) == COLUMN + "__hit_retrieval"
+
+
+def test_eight_slot_subobject_columns_parse_without_shifting_downstream_slots():
+    for col, expected_rep, expected_metric in [
+        (COLUMN_DE, "differential_expression__deg-set", "auprc"),
+        (COLUMN_SC_MARGINAL, "single_cell__marginal", "wasserstein-1"),
+        (COLUMN_SC_JOINT, "single_cell__joint", "wasserstein-1"),
+        (COLUMN_OTHER_STAT, "gene_other_stat__skewness", "relative-mae"),
+    ]:
+        parsed = parse_matrix_column(col)
+        assert parsed is not None
+        assert parsed.space == "gene_expression"
+        assert parsed.weighting == "unweighted"
+        assert parsed.metric == expected_metric
+        parts = choice_parts(col, "Genetic single, Few-shot")
+        assert parts[0] == expected_rep
+        assert parts[1] == "gene_expression"
+        assert parts[4] == "unweighted"
+        assert parts[5] == expected_metric
+        assert "__".join(parts) == col
+
+    # Non-genetic normalization only rewrites the target-gene slot (index 5 on 8-slot columns).
+    assert normalize_column_for_group(COLUMN_DE, "Chemical single, Zero-shot") == (
+        "differential_expression__deg-set__gene_expression__control-centered__"
+        "deg-significance-1-50__target-not_applicable__unweighted__auprc"
+    )
+
+    # Marginal vs joint W1 share the pure metric but differ in representation (single_axis_agreement)
+    # and in Stage 3 metric family (taxonomy_choice_agreement).
+    groups = {"Genetic single, Few-shot": {"p1": {COLUMN_SC_MARGINAL}, "p2": {COLUMN_SC_JOINT}}}
+    single = single_axis_agreement(groups).set_index("axis")["pair_sharing"]
+    assert single["representation"] == 0.0
+    assert single["metric"] == 1.0
+
+    atlas = AtlasInputs(
+        papers=[
+            {"work_id": "p1", "publication_role": "model_paper"},
+            {"work_id": "p2", "publication_role": "model_paper"},
+        ],
+        protocols=[
+            {
+                "protocol_id": "pr1",
+                "work_id": "p1",
+                "population": "single_cell",
+                "centering": "uncentered",
+                "reference_population": "none",
+                "observed_representation": "",
+                "matrix_column": COLUMN_SC_MARGINAL,
+            },
+            {
+                "protocol_id": "pr2",
+                "work_id": "p2",
+                "population": "single_cell",
+                "centering": "uncentered",
+                "reference_population": "none",
+                "observed_representation": "",
+                "matrix_column": COLUMN_SC_JOINT,
+            },
+        ],
+        contexts=[
+            {
+                "work_id": "p1",
+                "protocol_id": "pr1",
+                "intervention_compositions": '[{"genetic":1}]',
+                "target_context_data": "perturbation_responses_available",
+                "dose_generalization": "",
+                "time_generalization": "",
+            },
+            {
+                "work_id": "p2",
+                "protocol_id": "pr2",
+                "intervention_compositions": '[{"genetic":1}]',
+                "target_context_data": "perturbation_responses_available",
+                "dose_generalization": "",
+                "time_generalization": "",
+            },
+        ],
+        manifest={},
+        dataset_names={},
+        sha256={},
+        revision="test",
+    )
+    tax = taxonomy_choice_agreement(atlas, groups).set_index("axis")["pair_sharing"]
+    assert tax["pop"] == 1.0
+    assert tax["met"] == 0.0
+    assert tax["full"] == 0.0
+    marg = marginal_choice_prevalence(atlas).set_index(["bar", "segment"])["count"]
+    assert marg[("emb", "Gene expression")] == 2
+    assert marg[("pop", "Single-cell")] == 2
 
 
 def test_feature_selection_merges_target_policy_on_genetic_tasks_only():
     from analyses.protocol_diversity.diversity import task_summary
 
-    a = "PBULK__GEX__control-centered__All__target-ordinary__uniform__pearson"
-    b = "PBULK__GEX__control-centered__All__target-not_applicable__uniform__pearson"
-    c = "PBULK__GEX__control-centered__All__target-exclude_own_target__uniform__pearson"
+    a = "pseudobulk__gene_expression__control-centered__all__target-ordinary__unweighted__pearson"
+    b = "pseudobulk__gene_expression__control-centered__all__target-not_applicable__unweighted__pearson"
+    c = "pseudobulk__gene_expression__control-centered__all__target-exclude_own_target__unweighted__pearson"
     groups = {
         "Genetic single, Few-shot": {"p1": {a}, "p2": {c}},
         "Chemical single, Zero-shot": {"p1": {a}, "p2": {b}},

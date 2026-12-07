@@ -9,9 +9,9 @@
   "protocol_universe": {
     "eligibility_config": "configs/evaluation/atlas-protocol-eligibility.json",
     "eligible_families": "configs/evaluation/atlas-protocol-eligibility.csv",
-    "eligible_families_sha256": "8d61a195ff118274d2af281d94f8ac2fba8f47a89c72483428f429a333f60648",
+    "eligible_families_sha256": "024a96f3ecb95a904cc199c80bfd5e3f153fc861c5a71dd6a4cc466f0f3900b2",
     "task_manifest": "configs/evaluation/atlas-task-protocol-manifest.csv",
-    "task_manifest_sha256": "a7dc945cf7dc33c2a91daeb23c2af3559229f547365f36b4a4770cc4eac4b600",
+    "task_manifest_sha256": "5e5de2ceb538836d0366e795cd798ebc40b85e3c0092238762cc4530b56464d0",
     "n_families": 124,
     "vote_weighting": "equal",
     "literature_frequency_used_only_for_eligibility": true,
@@ -60,7 +60,7 @@
     "same_evaluation_units_for_both_protocols": true,
     "candidate_minimum_common_fraction": 0.75,
     "candidate_is_frozen": true,
-    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 7163d15, scPertEval a957c57) was recomputed after model ranks over earlier universes had been inspected.",
+    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 6ecd92a, scPertEval a957c57) was recomputed after model ranks over earlier universes had been inspected.",
     "allowed_undefined_reasons": [
       "constant_truth",
       "no_ground_truth_positives",
@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-expanded-atlas-7163d15-scperteval-a957c57/details",
-        "protocols": "all 124 families across 149 model-fold bundles (16 perturbation-generalization, 9 genetic-context, and 11 chemical-context models)",
+        "path": "results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "123 1-to-1 matched families remapped from results/ranking-sensitivity-expanded-atlas-7163d15-scperteval-a957c57/details plus incremental scoring of atlas-f5da56752cea (differential_expression / all / unsigned recall) across all 149 model-fold bundles (16 perturbation-generalization, 9 genetic-context, and 11 chemical-context models)",
         "execution_host": "beauty + beast"
       }
     ],

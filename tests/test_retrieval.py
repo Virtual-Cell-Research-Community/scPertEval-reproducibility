@@ -229,16 +229,20 @@ def test_query_target_exclusion_on_a_panel_maps_targets_and_ignores_targets_off_
 
 def test_cross_perturbation_decomposition_pairs_retrieval_with_the_same_direct_distance():
     assert decompose("pearson").strategy == DIRECT
-    mse = decompose("transposed-retrieval-rank-MSE")
+    mse = decompose("transposed-retrieval-rank-mse")
     assert (mse.strategy, mse.score_function, mse.distance, mse.transpose) == (
         RETRIEVAL_PREDICTED_QUERY,
-        "squared-error",
+        "mse",
         "squared_euclidean",
         True,
     )
-    rmse = decompose("retrieval-rank-rmse")
-    assert (rmse.strategy, rmse.score_function, rmse.transpose) == (RETRIEVAL_OBSERVED_QUERY, "squared-error", False)
-    assert decompose("transposed-retrieval-rank-MAE").score_function == "MAE"
+    obs_mse = decompose("retrieval-rank-mse")
+    assert (obs_mse.strategy, obs_mse.score_function, obs_mse.transpose) == (
+        RETRIEVAL_OBSERVED_QUERY,
+        "mse",
+        False,
+    )
+    assert decompose("transposed-retrieval-rank-mae").score_function == "mae"
     assert decompose("retrieval-rank-cosine").distance == "cosine"
 
 
@@ -255,17 +259,17 @@ def test_universe_contains_exactly_fifteen_dataset_wide_retrieval_protocols():
     assert set(families.drop(index=list(retrieval))["cross_perturbation_group"]) == {""}
     exclusion = sorted(name for name, p in retrieval.items() if p.metric.keywords["exclude_query_target"])
     assert exclusion == [
-        "atlas-206b03e5292c",
-        "atlas-57c44460c94f",
-        "atlas-c4166e2afe1f",
-        "atlas-e030a20cff9d",
-        "atlas-e162cc36646b",
-        "atlas-ee5aae67a234",
+        "atlas-23a6c2c14999",
+        "atlas-2b60742be58f",
+        "atlas-7891ee89a948",
+        "atlas-834af2a6307e",
+        "atlas-d0003ff0313a",
+        "atlas-f139074ade7f",
     ]
     # Panel exclusion maps the query target onto the panel; the full-axis family keeps the original path.
     for name in exclusion:
         keywords = retrieval[name].metric.keywords
-        if families.loc[name, "feature_set"] == "All":
+        if families.loc[name, "feature_set"] == "all":
             assert "gene_space" not in keywords
         else:
             assert keywords["gene_space"].cache_key == retrieval[name].space.cache_key
@@ -311,7 +315,7 @@ def _synthetic_fold(seed: int = 5) -> tuple[ad.AnnData, ad.AnnData]:
 def test_end_to_end_mse_protocol_equals_scperteval_transpose_rank():
     truth, prediction = _synthetic_fold()
     protocols = {protocol.name: protocol for protocol in build_protocols()}
-    ours = protocols["atlas-b8e6e17b332d"]  # transposed MSE, all genes (translation-invariant)
+    ours = protocols["atlas-db21a5940887"]  # transposed MSE, all genes (translation-invariant)
     reference = Protocol(
         "reference-transpose-rank",
         partial(metrics.rank_retrieval, transpose=True),

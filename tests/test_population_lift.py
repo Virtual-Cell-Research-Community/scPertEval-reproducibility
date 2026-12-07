@@ -307,14 +307,14 @@ def test_lifted_float32_csr_no_change_baseline_scores_exact_null_across_pbulk_an
 
     by_id = {p.name: p for p in build_protocols()}
     selected_ids = [
-        "atlas-bce53484295e",  # PBULK | control-centered | All | pearson
-        "atlas-7e9e7b367b61",  # PBULK | control-centered | All | cosine
-        "atlas-3b8ab0f59021",  # PBULK | control-centered | All | direction-concordance
-        "atlas-07453ff7aff3",  # DE | DEG | set-overlap-at-truth-size
-        "atlas-68b9c5ae47c4",  # DE | DEG k=50 | topk-overlap
-        "atlas-e1c8ece43a71",  # DE | DEG | direction-concordance
-        "atlas-5fbbf72e0e18",  # DE | All | spearman
-        "atlas-428776a58af6",  # DE | All | auroc
+        "atlas-2fcff556d294",  # pseudobulk | control-centered | all | pearson
+        "atlas-91173e58cd25",  # pseudobulk | control-centered | all | cosine
+        "atlas-3fb6fb2af74c",  # pseudobulk | control-centered | all | direction-concordance
+        "atlas-8757d6e7d060",  # differential_expression | deg | set-overlap-at-truth-size
+        "atlas-7546ea1241d6",  # differential_expression | deg k=50 | topk-overlap
+        "atlas-a2fd13686bbb",  # differential_expression | deg | direction-concordance
+        "atlas-aa4c091d5a0c",  # differential_expression | all | spearman
+        "atlas-c02666426c10",  # differential_expression | all | auroc
     ]
     protos = [by_id[pid] for pid in selected_ids]
     prepared = spe.prepare(truth, protos, perturbation_key="perturbation", control_label="control")
@@ -326,15 +326,15 @@ def test_lifted_float32_csr_no_change_baseline_scores_exact_null_across_pbulk_an
             spe.score(prepared, proto, cand, de_method="t-test").per_perturbation["score"].iloc[0]
         )
 
-    assert scores["atlas-bce53484295e"] == 0.0
-    assert scores["atlas-7e9e7b367b61"] == 0.0
-    assert scores["atlas-3b8ab0f59021"] == 0.0
+    assert scores["atlas-2fcff556d294"] == 0.0
+    assert scores["atlas-91173e58cd25"] == 0.0
+    assert scores["atlas-3fb6fb2af74c"] == 0.0
     # With all predicted genes tied, each has inclusion probability k / n_genes.
     truth_de = spe.de(prepared, method="t-test", target="gt_all_cells", reference="control")
     truth_size = (truth_de.pvalue_adj.loc["G0"] <= 0.05).sum()
     assert 0 < truth_size < n_genes
-    assert scores["atlas-07453ff7aff3"] == pytest.approx(truth_size / n_genes)
-    assert scores["atlas-68b9c5ae47c4"] == pytest.approx(50 / n_genes)
-    assert scores["atlas-e1c8ece43a71"] == 0.0
-    assert scores["atlas-5fbbf72e0e18"] == 0.0
-    assert scores["atlas-428776a58af6"] == pytest.approx(0.5)
+    assert scores["atlas-8757d6e7d060"] == pytest.approx(truth_size / n_genes)
+    assert scores["atlas-7546ea1241d6"] == pytest.approx(50 / n_genes)
+    assert scores["atlas-a2fd13686bbb"] == 0.0
+    assert scores["atlas-aa4c091d5a0c"] == 0.0
+    assert scores["atlas-c02666426c10"] == pytest.approx(0.5)

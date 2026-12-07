@@ -47,6 +47,9 @@ AVAILABILITY_COLUMNS = {
 OPERATIONAL_COLUMNS = [
     "independent_work_count",
     "population",
+    "single_cell_comparison",
+    "gene_other_stat",
+    "de_polarity",
     "space",
     "centering",
     "reference_population",
@@ -222,14 +225,10 @@ CLASSIFIER_METRICS = frozenset(
     {
         "auroc",
         "auprc",
-        "average-precision",
-        "deg-identification-auprc",
         "f1",
         "macro-f1",
-        "deg-set-precision",
-        "class-precision",
-        "class-recall",
-        "deg-set-intersection",
+        "precision",
+        "recall",
         "jaccard",
         "set-overlap-at-n",
         "set-overlap-at-truth-size",
@@ -320,9 +319,9 @@ def _factor_level(row: pd.Series, factor: str) -> str:
 
 
 def _is_translation_invariant_pbulk(row: pd.Series, spec: CrossPerturbation) -> bool:
-    """Whether a canonicalized PBULK row is invariant to subtracting a shared control centroid."""
+    """Whether a canonicalized pseudobulk row is invariant to subtracting a shared control centroid."""
     return (
-        str(row["population"]) == "PBULK"
+        str(row["population"]) == "pseudobulk"
         and str(row["centering"]) == "uncentered"
         and str(row["reference_population"]) == "none"
         and spec.score_function in TRANSLATION_INVARIANT_DISTANCES
@@ -351,6 +350,15 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
     spec_b = decompose(str(second["metric_family"]))
     strategy_changed = spec_a.strategy != spec_b.strategy
     score_changed = spec_a.score_function != spec_b.score_function
+    if (
+        not metric_changes["population"]
+        and not score_changed
+        and any(
+            str(first.get(col, "")) != str(second.get(col, ""))
+            for col in ("single_cell_comparison", "gene_other_stat", "de_polarity")
+        )
+    ):
+        return None
     if changed == ["centering"] and (
         (
             _is_translation_invariant_pbulk(first, spec_a)
@@ -366,12 +374,17 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
         changed = []
     if changed:
         populations = {str(first["population"]), str(second["population"])}
-        if changed == ["centering"] and metric_changes["population"] and "DE" in populations and len(populations) == 2:
+        if (
+            changed == ["centering"]
+            and metric_changes["population"]
+            and "differential_expression" in populations
+            and len(populations) == 2
+        ):
             if spec_a.is_retrieval or spec_b.is_retrieval:
                 return None
-            de_row = first if str(first["population"]) == "DE" else second
-            other_row = second if str(first["population"]) == "DE" else first
-            other_spec = spec_b if str(first["population"]) == "DE" else spec_a
+            de_row = first if str(first["population"]) == "differential_expression" else second
+            other_row = second if str(first["population"]) == "differential_expression" else first
+            other_spec = spec_b if str(first["population"]) == "differential_expression" else spec_a
             ti_pbulk = _is_translation_invariant_pbulk(other_row, other_spec)
             same_reference = (
                 str(de_row["reference_population"]) == str(other_row["reference_population"]) or ti_pbulk
@@ -380,7 +393,7 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
                 str(other_row["centering"]) == "control-centered" or ti_pbulk
             )
             confounded_deg_classifier = (
-                str(de_row["metric_family"]) in CLASSIFIER_METRICS and str(de_row["feature_set"]) == "DEG"
+                str(de_row["metric_family"]) in CLASSIFIER_METRICS and str(de_row["feature_set"]) == "deg"
             )
             if not (same_reference and matched_contrast) or metric_changes["space"] or confounded_deg_classifier:
                 return None
@@ -391,16 +404,16 @@ def factor_for_pair(first: pd.Series, second: pd.Series) -> tuple[str, str, str]
             factor = changed[0]
             if factor == "feature_panel":
                 if (
-                    str(first["feature_set"]) == "DEG"
-                    and str(second["feature_set"]) == "DEG"
+                    str(first["feature_set"]) == "deg"
+                    and str(second["feature_set"]) == "deg"
                     and str(first["feature_ranking_basis"]) != str(second["feature_ranking_basis"])
                     and str(first["canonical_feature_k"]) != str(second["canonical_feature_k"])
                 ):
                     return None
                 if (
-                    str(first["population"]) == "DE"
+                    str(first["population"]) == "differential_expression"
                     and str(first["metric_family"]) in CLASSIFIER_METRICS
-                    and {str(first["feature_set"]), str(second["feature_set"])} in ({"DEG", "HVG"}, {"DEG", "HEG"})
+                    and {str(first["feature_set"]), str(second["feature_set"])} in ({"deg", "hvg"}, {"deg", "heg"})
                 ):
                     return None
     elif strategy_changed:

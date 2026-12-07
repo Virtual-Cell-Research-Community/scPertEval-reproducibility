@@ -32,17 +32,13 @@ CLASSIFIER_METRICS = frozenset(
     {
         "auroc",
         "auprc",
-        "average-precision",
-        "deg-identification-auprc",
         "f1",
         "macro-f1",
-        "deg-set-precision",
-        "class-precision",
-        "class-recall",
-        "deg-set-intersection",
+        "precision",
+        "recall",
     }
 )
-TRANSLATION_INVARIANT_DISTANCES = frozenset({"MAE", "squared-error"})
+TRANSLATION_INVARIANT_DISTANCES = frozenset({"mae", "mse"})
 
 
 @dataclass(frozen=True)
@@ -92,7 +88,7 @@ def validate_input(rows: Sequence[Mapping[str, str]], config: Mapping[str, Any])
 
 
 def canonical_metric(row: Mapping[str, str], config: Mapping[str, Any]) -> str:
-    family = row["wide_display_family"] or row["ranking_equivalence_family"]
+    family = row["wide_display_family"]
     return config["metric_equivalence_overrides"].get(family, family)
 
 
@@ -104,9 +100,61 @@ def target_operation(row: Mapping[str, str], config: Mapping[str, Any]) -> str:
         raise ValueError(f"Unmapped target_gene_policy: {policy!r}") from error
 
 
+def _single_cell_comparison(row: Mapping[str, str]) -> str:
+    if row.get("population") != "single_cell":
+        return ""
+    explicit = str(row.get("single_cell_comparison", "") or "")
+    if explicit:
+        return explicit
+    fam = str(row.get("metric_family", "") or "")
+    if fam in {"marginal_distribution", "joint_distribution"}:
+        return fam
+    return "joint_distribution"
+
+
+def _gene_other_stat(row: Mapping[str, str]) -> str:
+    if row.get("population") != "gene_other_stat":
+        return ""
+    explicit = str(row.get("gene_other_stat", "") or "")
+    if explicit:
+        return explicit
+    if row.get("observed_representation"):
+        obs = json.loads(row["observed_representation"])
+        for step in reversed(obs.get("steps") or []):
+            if step.get("operation") == "compute_gene_other_stat" and step.get("statistic"):
+                return str(step["statistic"])
+    col_parts = str(row.get("matrix_column", "")).split("__")
+    if len(col_parts) >= 2 and col_parts[0] == "gene_other_stat":
+        return col_parts[1]
+    return ""
+
+
+def _de_polarity(row: Mapping[str, str], metric: str) -> str:
+    if row.get("population") != "differential_expression":
+        return ""
+    explicit = str(row.get("de_polarity", "") or "")
+    if explicit:
+        return explicit
+    if metric == "direction-concordance":
+        return "signed"
+    raw = str(row.get("de_definition", "") or "")
+    if not raw:
+        return "signed_classes" if metric == "macro-f1" else "unsigned"
+    definition = json.loads(raw)
+    evaluated_object = str(definition.get("evaluated_object", "") or "")
+    target_class = str(definition.get("target_class", "") or "")
+    if evaluated_object == "signed_classes":
+        return f"signed_classes:{target_class}" if target_class else "signed_classes"
+    return "unsigned"
+
+
 def operational_identity(row: Mapping[str, str], config: Mapping[str, Any]) -> dict[str, str]:
     derived = dict(row)
-    derived["metric_family"] = canonical_metric(row, config)
+    metric = canonical_metric(row, config)
+    derived["single_cell_comparison"] = _single_cell_comparison(row)
+    derived["gene_other_stat"] = _gene_other_stat(row)
+    derived["de_polarity"] = _de_polarity(row, metric)
+    derived["metric_family"] = metric
     derived["target_operation"] = target_operation(row, config)
     group = str(row.get("cross_perturbation_group", ""))
     comp_axis = str(row.get("comparison_axis", ""))
@@ -115,7 +163,7 @@ def operational_identity(row: Mapping[str, str], config: Mapping[str, Any]) -> d
         if group
         else (
             "across_cells_and_features_per_condition"
-            if row.get("population") == "SC"
+            if row.get("population") == "single_cell"
             else "across_features_per_condition"
         )
     )
@@ -141,9 +189,9 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     if canonical["weight_reference"] == "perturbation-versus-rest":
         canonical["weight_reference"] = "pert-rest"
     if (
-        canonical["weight_source"] == "DE_statistic"
+        canonical["weight_source"] == "de_statistic"
         and canonical["weight_reference"] == "pert-rest"
-        and canonical["metric_family"] in {"squared-error", "r2"}
+        and canonical["metric_family"] in {"mse", "r2"}
         and canonical["weight_transform"]
         in {
             "absolute t-score; min-max normalize; square; sum-normalize",
@@ -152,11 +200,11 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     ):
         canonical["weight_transform"] = "abs-minmax-square-sum-normalize"
 
-    if canonical["population"] == "DE":
+    if canonical["population"] == "differential_expression":
         canonical["centering"] = "uncentered"
         canonical["reference_population"] = "control"
     elif (
-        canonical["population"] == "PBULK"
+        canonical["population"] == "pseudobulk"
         and canonical["centering"] == "control-centered"
         and _is_translation_invariant_pbulk(canonical["metric_family"], canonical["cross_perturbation_group"])
     ):
@@ -165,12 +213,12 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     elif canonical["centering"] == "uncentered":
         canonical["reference_population"] = "none"
 
-    if canonical["feature_set"] == "All" and canonical["target_operation"] == "force_include_target":
+    if canonical["feature_set"] == "all" and canonical["target_operation"] == "force_include_target":
         canonical["target_operation"] = "no_target_operation"
 
-    if canonical["feature_set"] == "HVG" and canonical["feature_k_bin"] == "":
+    if canonical["feature_set"] == "hvg" and canonical["feature_k_bin"] == "":
         canonical["feature_k_bin"] = ">1000"
-    elif canonical["feature_set"] == "HEG" and canonical["feature_k_bin"] == "":
+    elif canonical["feature_set"] == "heg" and canonical["feature_k_bin"] == "":
         canonical["feature_k_bin"] = "251-1000"
 
     if (
@@ -179,52 +227,53 @@ def canonicalize_operational_identity(identity: Mapping[str, str], config: Mappi
     ):
         canonical["evaluation_sampling"] = ""
 
-    if canonical["feature_universe_set"] in {"All", "HVG"}:
+    if canonical["feature_universe_set"] in {"all", "hvg"}:
         canonical["feature_universe_set"] = ""
         canonical["feature_universe_k"] = ""
         canonical["feature_universe_ranking"] = ""
 
     if (
-        canonical["feature_set"] == "DEG"
+        canonical["feature_set"] == "deg"
         and canonical["feature_k_bin"] != ""
         and canonical["feature_ranking_basis"] in {"", "other"}
     ):
         canonical["feature_ranking_basis"] = "effect"
 
     if (
-        canonical["population"] == "DE"
+        canonical["population"] == "differential_expression"
         and canonical["metric_family"] == "set-overlap-at-truth-size"
-        and canonical["feature_set"] == "DEG"
+        and canonical["feature_set"] in {"deg", "all"}
         and canonical["feature_k_bin"] == ""
     ):
+        canonical["feature_set"] = "deg"
         canonical["feature_k_bin"] = "truth-set-sized"
         if canonical["feature_ranking_basis"] in {"", "other"}:
             canonical["feature_ranking_basis"] = "effect"
 
     if (
-        canonical["population"] == "DE"
+        canonical["population"] == "differential_expression"
         and canonical["metric_family"] in CLASSIFIER_METRICS
-        and canonical["feature_set"] == "DEG"
+        and canonical["feature_set"] == "deg"
         and canonical["feature_k_bin"] == ""
     ):
-        canonical["feature_set"] = "All"
+        canonical["feature_set"] = "all"
         canonical["feature_ranking_basis"] = ""
         canonical["feature_k_bin"] = ""
 
     if (
-        canonical["feature_set"] == "DEG"
+        canonical["feature_set"] == "deg"
         and canonical["feature_k_bin"] == ""
         and canonical["feature_ranking_basis"] in {"", "other", "effect"}
     ):
         canonical["feature_ranking_basis"] = "significance"
 
     if (
-        canonical["population"] == "DE"
+        canonical["population"] == "differential_expression"
         and canonical["metric_family"] == "topk-overlap"
-        and canonical["feature_set"] == "All"
+        and canonical["feature_set"] == "all"
         and canonical["feature_k_bin"] == ""
     ):
-        canonical["feature_set"] = "DEG"
+        canonical["feature_set"] = "deg"
         canonical["feature_ranking_basis"] = "effect"
         canonical["feature_k_bin"] = "51-250"
 
@@ -333,7 +382,7 @@ def scope_decision(family: Family, config: Mapping[str, Any]) -> tuple[str, str]
     allowed_feature_sets += groups.get("additional_feature_sets", {}).get(group, [])
     if identity["feature_set"] not in allowed_feature_sets:
         return "excluded", "feature_set_out_of_scope"
-    if identity.get("feature_universe_set", "") not in {"", "All", "HVG"}:
+    if identity.get("feature_universe_set", "") not in {"", "all", "hvg"}:
         return "excluded", "feature_set_out_of_scope"
     if identity["centering"] not in scope["allowed_centering"]:
         return "excluded", "centering_out_of_scope"
@@ -353,8 +402,20 @@ def scope_decision(family: Family, config: Mapping[str, Any]) -> tuple[str, str]
         return "excluded", "population_out_of_scope"
     if identity["space"] not in population_scope["spaces"]:
         return "excluded", "space_out_of_scope"
+    allowed_sc = population_scope.get("single_cell_comparisons")
+    if allowed_sc is not None and identity.get("single_cell_comparison", "") not in allowed_sc:
+        return "excluded", "metric_out_of_scope"
+    if any(str(row.get("discrimination_top_k", "") or "") != "" for row in family.rows):
+        return "excluded", "metric_out_of_scope"
     if identity["metric_family"] not in population_scope["metrics"]:
         return "excluded", "metric_out_of_scope"
+    polarities_by_metric = population_scope.get("de_polarities_by_metric")
+    if polarities_by_metric is not None:
+        allowed_polarities = polarities_by_metric.get(
+            identity["metric_family"], polarities_by_metric.get("default", [])
+        )
+        if identity.get("de_polarity", "") not in allowed_polarities:
+            return "excluded", "metric_out_of_scope"
     return "included", ""
 
 
@@ -375,20 +436,20 @@ def required_extensions(family: Family) -> tuple[str, ...]:
     identity = family.identity
     extensions = {"public_concrete_protocol_api"}
 
-    if identity["feature_set"] == "DEG" and identity["feature_ranking_basis"] == "significance":
+    if identity["feature_set"] == "deg" and identity["feature_ranking_basis"] == "significance":
         extensions.add("configurable_deg_selector")
     if identity["target_operation"] in {"force_include_target", "exclude_own_target"}:
         extensions.add("target_gene_policy")
-    if identity["space"] == "PCA" and identity["feature_set"] != "All":
+    if identity["space"] == "pca" and identity["feature_set"] != "all":
         extensions.add("subset_then_pca")
 
     metric = identity["metric_family"]
     if identity["cross_perturbation_group"] in RETRIEVAL_GROUPS:
         extensions.add(f"dataset_retrieval_metric:{metric}")
-        if identity["feature_set"] == "Other":
+        if identity["feature_set"] == "other":
             extensions.add("dataset_union_panel")
-    elif identity["population"] == "PBULK" and metric in {
-        "MAE",
+    elif identity["population"] == "pseudobulk" and metric in {
+        "mae",
         "clipped-r2",
         "cosine",
         "direction-concordance",
@@ -397,7 +458,7 @@ def required_extensions(family: Family) -> tuple[str, ...]:
         "squared-pearson",
     }:
         extensions.add(f"scalar_metric:{metric}")
-    if identity["population"] == "DE":
+    if identity["population"] == "differential_expression":
         extensions.add("symmetric_signed_de")
         extensions.add(f"de_recovery_metric:{metric}")
     return tuple(sorted(extensions))

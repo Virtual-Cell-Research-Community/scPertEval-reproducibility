@@ -47,7 +47,11 @@ def test_every_eligible_family_resolves_to_one_concrete_protocol():
 
 def test_resolved_protocol_representations_match_the_frozen_manifest():
     families = load_eligible_families().set_index("family_id")
-    expected = {"PBULK": "centroid", "SC": "population", "DE": "de"}
+    expected = {
+        "pseudobulk": "centroid",
+        "single_cell": "population",
+        "differential_expression": "de",
+    }
     for protocol in build_protocols():
         row = families.loc[protocol.name]
         assert protocol.representation == expected[row["population"]]
@@ -74,32 +78,48 @@ def test_de_metric_parameters_preserve_the_frozen_family_semantics():
     families = load_eligible_families().set_index("family_id")
     protocols = {protocol.name: protocol for protocol in build_protocols()}
 
-    auprc = protocols["atlas-08a204c0f5f1"]
+    auprc = protocols["atlas-874e5f02757b"]
     assert auprc.metric.func is de_auprc
     assert auprc.metric.keywords == {"padj": 0.05, "top_k": 100, "rank_by": "absolute_effect"}
     # A classifier needs both positive and negative genes; the DEG selector therefore belongs to
     # the pure metric rather than pre-filtering its universe to positives only.
     assert auprc.space.cache_key == spaces.full().cache_key
 
-    auroc_all = protocols["atlas-428776a58af6"]
+    auroc_all = protocols["atlas-c02666426c10"]
     assert auroc_all.metric.func is de_auroc
     assert auroc_all.metric.keywords == {"padj": 0.05, "top_k": None, "rank_by": "significance"}
 
-    spearman_deg = protocols["atlas-e2f6bd496766"]
+    spearman_deg = protocols["atlas-660800d728a2"]
     assert spearman_deg.metric.func is de_spearman
     assert spearman_deg.metric.keywords["degs_only"] is True
     assert spearman_deg.metric.keywords["top_k"] is None
-    assert families.loc[spearman_deg.name, "feature_set"] == "DEG"
+    assert families.loc[spearman_deg.name, "feature_set"] == "deg"
 
-    wmse = protocols["atlas-e54e61617f0d"]
+    recall_all = protocols["atlas-f5da56752cea"]
+    assert recall_all.metric.func is de_recall
+    assert recall_all.metric.keywords == {"padj": 0.05, "top_k": None, "rank_by": "significance"}
+
+    wmse = protocols["atlas-a73f96af6466"]
     assert wmse.metric.func is metrics.weighted_mse
-    wr2_row = families.loc["atlas-e54e61617f0d"].copy()
+    wr2_row = families.loc["atlas-a73f96af6466"].copy()
     wr2_row["family_id"] = "synthetic-weighted-r2"
     wr2_row["centering"] = "control-centered"
     wr2_row["reference_population"] = "control"
     wr2_row["metric_family"] = "r2"
     wr2 = build_protocol(wr2_row)
     assert wr2.metric.func is _guarded_weighted_r2
+
+    sc_row = families[families["population"] == "single_cell"].iloc[0].copy()
+    sc_row["family_id"] = "synthetic-marginal-sc"
+    sc_row["single_cell_comparison"] = "marginal_distribution"
+    with pytest.raises(ValueError, match="unsupported single-cell comparison"):
+        build_protocol(sc_row)
+
+    signed_f1 = families.loc["atlas-f5da56752cea"].copy()
+    signed_f1["family_id"] = "synthetic-signed-de"
+    signed_f1["de_polarity"] = "signed_classes:up"
+    with pytest.raises(ValueError, match="signed per-class DE polarity"):
+        build_protocol(signed_f1)
 
 
 def test_namespaced_genetic_context_uses_the_bare_model_target_column():

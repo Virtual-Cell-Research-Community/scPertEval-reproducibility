@@ -32,7 +32,7 @@ included universe, the complete scope audit, the separate DE-caller audit, and
 the human-readable summary. Reporting aggregation and DE caller are deliberately
 not part of atomic-family identity.
 
-The universe, derived from PerturbationEvaluationAtlas `7163d15` (`306` deduplicated studies), has 124 operationally distinct families (`124, 124, and 108` per
+The universe, derived from PerturbationEvaluationAtlas `6ecd92a` (`309` deduplicated studies), has 124 operationally distinct families (`124, 124, and 108` per
 task). It includes 15 retrieval-rank families (`perturbation_discrimination` and
 `identity_matching`). Retrieval admission, operational canonicalization, and the
 re-derivation from the expanded Atlas were decided post hoc, after model ranks
@@ -111,10 +111,10 @@ the reference-free headline summaries:
 
 ```bash
 python -m analyses.ranking_sensitivity.atlas_analysis \
-  --details-root results/ranking-sensitivity-atlas-7163d15-scperteval-a957c57/details \
-  --availability results/ground-truth-coverage-atlas-7163d15-scperteval-a957c57/availability.csv \
-  --pair-coverage results/ground-truth-coverage-atlas-7163d15-scperteval-a957c57/pairwise-coverage-summary.csv \
-  --output results/ranking-sensitivity-atlas-7163d15-scperteval-a957c57/analysis
+  --details-root results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details \
+  --availability results/ground-truth-coverage-atlas-6ecd92a-scperteval-a957c57/availability.csv \
+  --pair-coverage results/ground-truth-coverage-atlas-6ecd92a-scperteval-a957c57/pairwise-coverage-summary.csv \
+  --output results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/analysis
 ```
 
 The SDS directories are named by their Atlas and scPertEval pins. All 124

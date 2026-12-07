@@ -96,8 +96,8 @@ def test_constant_zero_deg_panel_marks_r2_undefined_in_coverage_and_prediction(m
 
     by_name = {protocol.name: protocol for protocol in build_protocols()}
     selected = [
-        by_name["atlas-9d5a81b78415"],  # R², pseudobulk, uncentered, Top-50 DEGs
-        by_name["atlas-dc86e02d8006"],  # Pearson, pseudobulk, uncentered, Top-50 DEGs
+        by_name["atlas-a59ef7a63008"],  # R², pseudobulk, uncentered, Top-50 DEGs
+        by_name["atlas-5a9379699ece"],  # Pearson, pseudobulk, uncentered, Top-50 DEGs
     ]
     monkeypatch.setattr(
         "analyses.ranking_sensitivity.truth_coverage_runtime.applicable_protocol_ids",
@@ -117,7 +117,7 @@ def test_constant_zero_deg_panel_marks_r2_undefined_in_coverage_and_prediction(m
         workers=1,
     ).set_index(["protocol_id", "evaluation_unit"])
 
-    for pid in ("atlas-9d5a81b78415", "atlas-dc86e02d8006"):
+    for pid in ("atlas-a59ef7a63008", "atlas-5a9379699ece"):
         assert not bool(avail.loc[(pid, "pertZero"), "ground_truth_defined"])
         assert avail.loc[(pid, "pertZero"), "undefined_reason"] == "constant_truth"
         assert np.isnan(avail.loc[(pid, "pertZero"), "self_score"])
@@ -143,7 +143,7 @@ def test_constant_zero_deg_panel_marks_r2_undefined_in_coverage_and_prediction(m
         held_out_context="A549",
     ).set_index(["protocol_id", "evaluation_unit"])
 
-    for pid in ("atlas-9d5a81b78415", "atlas-dc86e02d8006"):
+    for pid in ("atlas-a59ef7a63008", "atlas-5a9379699ece"):
         assert np.isnan(scored.loc[(pid, "pertZero"), "score"])
         assert not bool(scored.loc[(pid, "pertZero"), "score_defined"])
         assert scored.loc[(pid, "pertZero"), "undefined_reason"] == "constant_truth"

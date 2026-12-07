@@ -227,6 +227,7 @@ def _guarded_sinkhorn_w2(gt, prediction, ctx) -> float:
 
 
 PROFILE_METRICS = {
+    "mae": metrics.mae,
     "MAE": metrics.mae,
     "clipped-r2": _guarded_clipped_r2,
     "cosine": cosine,
@@ -235,6 +236,7 @@ PROFILE_METRICS = {
     "pearson": pearson,
     "r2": _guarded_r2,
     "spearman": spearman,
+    "mse": metrics.mse,
     "squared-error": metrics.mse,
     "squared-pearson": squared_pearson,
 }
@@ -439,13 +441,9 @@ def de_spearman(
 
 DE_METRICS = {
     "auprc": de_auprc,
-    "average-precision": de_auprc,
     "auroc": de_auroc,
-    "class-precision": de_precision,
-    "class-recall": de_recall,
-    "deg-identification-auprc": de_auprc,
-    "deg-set-precision": de_precision,
-    "deg-set-intersection": de_recall,
+    "precision": de_precision,
+    "recall": de_recall,
     "direction-concordance": de_direction_concordance,
     "f1": de_f1,
     "jaccard": de_jaccard,
@@ -509,9 +507,9 @@ def gene_space(row: pd.Series) -> SubsetSpace:
 
 
 def _space(row: pd.Series, subset: SubsetSpace) -> FeatureSpace:
-    if str(row["space"]) == "GEX":
+    if str(row["space"]) in {"gene_expression", "GEX"}:
         return subset
-    if str(row["space"]) != "PCA":
+    if str(row["space"]) not in {"pca", "PCA"}:
         raise ValueError(f"{row['family_id']}: unsupported space {row['space']!r}")
     if subset.cache_key == spaces.full().cache_key:
         return spaces.pca(50)
@@ -527,6 +525,13 @@ def _de_metric(row: pd.Series):
     """
     family_id = str(row["family_id"])
     family = str(row["metric_family"])
+    de_polarity = str(row.get("de_polarity", "") or "")
+    if de_polarity.startswith("signed_classes:"):
+        raise ValueError(f"{family_id}: signed per-class DE polarity {de_polarity!r} is not supported")
+    if family == "macro-f1" and de_polarity not in {"", "signed_classes"}:
+        raise ValueError(f"{family_id}: macro-f1 requires signed_classes DE polarity, got {de_polarity!r}")
+    if family not in {"macro-f1", "direction-concordance"} and de_polarity not in {"", "unsigned"}:
+        raise ValueError(f"{family_id}: {family} requires unsigned DE polarity, got {de_polarity!r}")
     feature_set = str(row["feature_set"]).lower()
     top_k = _canonical_k(row)
     rank = str(row["feature_ranking_basis"])
@@ -570,7 +575,7 @@ def retrieval_space(row: pd.Series) -> tuple[SubsetSpace, bool]:
     (``perturbed_genes``), and own-target exclusion is applied per query by the metric.
     """
     family_id = str(row["family_id"])
-    if str(row["space"]) != "GEX":
+    if str(row["space"]) not in {"gene_expression", "GEX"}:
         raise ValueError(f"{family_id}: retrieval is only defined in gene space")
     feature_set = str(row["feature_set"]).lower()
     if feature_set == "all":
@@ -618,13 +623,13 @@ def _retrieval_protocol(row: pd.Series) -> Protocol:
 
 
 def _weighted_profile_metric(row: pd.Series):
-    """Resolve continuous feature-weighted profile metrics declared in the Atlas."""
+    """Resolve feature-weighted profile metrics declared in the Atlas."""
     family_id = str(row["family_id"])
     metric_family = str(row["metric_family"])
     if (
-        str(row["population"]) != "PBULK"
-        or metric_family not in {"squared-error", "r2"}
-        or str(row.get("weight_source", "")) != "DE_statistic"
+        str(row["population"]) not in {"pseudobulk", "PBULK"}
+        or metric_family not in {"mse", "squared-error", "r2"}
+        or str(row.get("weight_source", "")) not in {"de_statistic", "DE_statistic"}
         or str(row.get("weight_reference", "")) not in {"pert-rest", "perturbation-versus-rest"}
         or str(row.get("weight_transform", ""))
         not in {
@@ -635,8 +640,8 @@ def _weighted_profile_metric(row: pd.Series):
         or str(row["feature_set"]).lower() != "all"
         or str(row["target_operation"]) != "no_target_operation"
     ):
-        raise ValueError(f"{family_id}: unsupported continuous weighting specification")
-    if metric_family == "squared-error":
+        raise ValueError(f"{family_id}: unsupported feature weighting specification")
+    if metric_family in {"mse", "squared-error"}:
         return partial(metrics.weighted_mse, exp=2.0, reference="all_perturbed")
     return partial(_guarded_weighted_r2, exp=2.0, reference="all_perturbed")
 
@@ -644,13 +649,14 @@ def _weighted_profile_metric(row: pd.Series):
 def build_protocol(row: pd.Series) -> Protocol:
     """Build one fully concrete protocol from its frozen semantic row."""
     family_id = str(row["family_id"])
-    weighting = str(row.get("weighting", "uniform") or "uniform")
-    if weighting not in {"uniform", "continuous"}:
+    weighting = str(row.get("weighting", "unweighted") or "unweighted")
+    if weighting not in {"unweighted", "weighted", "uniform", "continuous"}:
         raise ValueError(f"{family_id}: unsupported feature weighting {weighting!r}")
+    is_weighted = weighting in {"weighted", "continuous"}
     if str(row.get("cross_perturbation_group", "")) in RETRIEVAL_GROUPS:
-        if weighting != "uniform":
+        if is_weighted:
             raise ValueError(f"{family_id}: weighted retrieval is not supported")
-        if str(row["population"]) != "PBULK":
+        if str(row["population"]) not in {"pseudobulk", "PBULK"}:
             raise ValueError(f"{family_id}: retrieval requires pseudobulk profiles")
         return _retrieval_protocol(row)
     subset = gene_space(row)
@@ -658,14 +664,14 @@ def build_protocol(row: pd.Series) -> Protocol:
     metric_family = str(row["metric_family"])
     centering = "control_mean" if str(row["centering"]) == "control-centered" else None
 
-    if population == "PBULK":
-        if weighting == "continuous":
+    if population in {"pseudobulk", "PBULK"}:
+        if is_weighted:
             metric = _weighted_profile_metric(row)
         else:
             metric = PROFILE_METRICS.get(metric_family)
             if metric is None:
                 raise ValueError(f"{family_id}: unsupported profile metric {metric_family!r}")
-        lower = metric_family in {"MAE", "squared-error"}
+        lower = metric_family in {"mae", "mse", "MAE", "squared-error"}
         return Protocol(
             family_id,
             metric,
@@ -676,9 +682,12 @@ def build_protocol(row: pd.Series) -> Protocol:
             perfect=0.0 if lower else 1.0,
             group="atlas-profile",
         )
-    if weighting != "uniform":
-        raise ValueError(f"{family_id}: continuous weighting is only supported on PBULK profiles")
-    if population == "SC":
+    if is_weighted:
+        raise ValueError(f"{family_id}: feature weighting is only supported on pseudobulk profiles")
+    if population in {"single_cell", "SC"}:
+        sc_comp = str(row.get("single_cell_comparison", "") or "")
+        if sc_comp not in {"", "joint_distribution"}:
+            raise ValueError(f"{family_id}: unsupported single-cell comparison {sc_comp!r}")
         metric = POPULATION_METRICS.get(metric_family)
         if metric is None:
             raise ValueError(f"{family_id}: unsupported population metric {metric_family!r}")
@@ -692,7 +701,7 @@ def build_protocol(row: pd.Series) -> Protocol:
             group="atlas-population",
             requires_extra="sinkhorn" if metric_family == "sinkhorn-divergence" else None,
         )
-    if population == "DE":
+    if population in {"differential_expression", "DE"}:
         return Protocol(
             family_id,
             _de_metric(row),

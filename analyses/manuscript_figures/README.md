@@ -13,7 +13,7 @@ Evaluation practice differs widely across the literature.
 | A | Workflow: literature corpus → taxonomy annotation → within-task census | `corpus-summary.csv`, `task-summary.csv` |
 | B | Schematic comparison of two works reporting multiple evaluation protocols | — |
 | C | Pairs of works within each task that disagree on each evaluation choice or on the full protocol | `taxonomy-choice-agreement.csv` |
-| D | Marginal prevalence across the 1,384 reported protocols (2.5 split into operator & reference) | `marginal-choice-prevalence.csv` |
+| D | Marginal prevalence across the 2,378 reported protocols (2.5 split into operator & reference) | `marginal-choice-prevalence.csv` |
 
 Regenerate the census source data first (`analyses/protocol_diversity`), then,
 from the repository root:
