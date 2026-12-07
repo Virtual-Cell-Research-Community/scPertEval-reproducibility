@@ -1,0 +1,35 @@
+schema_version = 1
+id = "scelmo-gears"
+title = "scELMo-GEARS"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/HelloWorldLTY/scELMo"
+revision = "2bdbb6a80e5e184324209db0856e744dd784dcb5"
+reference = "https://doi.org/10.1016/j.patter.2025.101431"
+
+[adapter]
+path = "models/gears/train_expansion.py"
+preparation = "models/scelmo_gears/prepare_features.py"
+environment = "models/pixi.toml#gears"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "GEARS GO graph, fold-local coexpression graph on permitted training cells, and published 1,536-D GPT-3.5 gene vectors (covering all 1,352 targets and 8,276 of 8,563 readout genes)"
+scelmo_embeddings_sha256 = "5ae51808e26d33f8a4bce5e48e05e2e733c21ee3b38f733d68816b8709267f36"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "300-control mean profiles per held-out target; lifted via control-residual water-filling for population and DE protocols"
+
+[training]
+seeds = [42]
+epochs = 20
+batch_size = 32
+learning_rate = 0.001
+weight_decay = 0.0005
+checkpoint_selection = "minimum mean condition top-20 DE MSE on the frozen fold validation subset"

@@ -1,0 +1,35 @@
+schema_version = 1
+id = "prnet"
+title = "PRnet"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/Perturbation-Response-Prediction/PRnet"
+revision = "f19174bde3ed2633f54c7831799cc38c4ffc7a0d"
+reference = "https://doi.org/10.1038/s41467-024-53457-1"
+
+[adapter]
+path = "models/prnet/train_predict.py"
+environment = "models/pixi.toml#sams-vae-s + rdkit==2024.9.6"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "Drug_dose_encoder molecular fingerprint from canonical SMILES and nM dose"
+context_conditioning = "within-context control cell pairing during training; sampled held-out cell-line controls at inference"
+structures_sha256 = "7b58945a577b5a84f7da22d9ece1267d53cb6d3fe62dfdbc286ca339c2b3b79e"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "native Gaussian posterior draws across all 8,694 genes matching observed per-condition cell counts"
+
+[training]
+seeds = [42]
+epochs = 100
+batch_size = 512
+learning_rate = 0.001
+weight_decay = 0.00000001
+checkpoint_selection = "minimum validation MSE with frozen eval-mode batch statistics"

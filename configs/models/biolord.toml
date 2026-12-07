@@ -2,8 +2,9 @@ schema_version = 1
 id = "biolord"
 title = "bioLORD"
 capability = "population"
+capability_by_task = { unseen-perturbation = "point", leave-one-context-out = "population" }
 modalities = ["genetic", "chemical"]
-tasks = ["leave-one-context-out"]
+tasks = ["unseen-perturbation", "leave-one-context-out"]
 
 [implementation]
 repository = "https://github.com/nitzanlab/biolord"
@@ -13,6 +14,8 @@ reference = "official bioLORD pipeline configuration"
 
 [adapter]
 path = "models/biolord/train_predict.py"
+unseen_perturbation_path = "models/biolord/train_genetic.py"
+unseen_perturbation_preparation = "models/biolord/prepare_neighbors.py"
 environment = "models/pixi.toml#biolord"
 lockfile = "models/pixi.lock"
 

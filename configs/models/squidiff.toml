@@ -1,0 +1,37 @@
+schema_version = 1
+id = "squidiff"
+title = "Squidiff"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/siyuh/Squidiff"
+revision = "abdfc27d84947dcccd745d1067c0840a41d32eb8"
+reference = "https://doi.org/10.1038/s41592-025-02877-y"
+
+[adapter]
+path = "models/squidiff/train_context.py"
+environment = "models/pixi.toml#sams-vae-s + rdkit==2024.9.6"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "1,024-D Drug_dose_encoder representation from canonical SMILES and nM dose"
+context_conditioning = "within-context paired control cells during training; sampled held-out cell-line controls at inference"
+structures_sha256 = "7b58945a577b5a84f7da22d9ece1267d53cb6d3fe62dfdbc286ca339c2b3b79e"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "native DDIM diffusion samples across all 8,694 genes matching observed per-condition cell counts"
+
+[training]
+seeds = [42]
+training_steps = 100000
+diffusion_steps = 1000
+batch_size = 64
+learning_rate = 0.0001
+ema_rate = 0.9999
+sampling = "DDIM"
+checkpoint_selection = "final master weights after fixed 100,000-step budget on the full development pool"

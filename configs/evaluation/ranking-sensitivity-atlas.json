@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "123 1-to-1 matched families remapped from results/ranking-sensitivity-expanded-atlas-7163d15-scperteval-a957c57/details plus incremental scoring of atlas-f5da56752cea (differential_expression / all / unsigned recall) across all 149 model-fold bundles (16 perturbation-generalization, 9 genetic-context, and 11 chemical-context models)",
+        "path": "results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 186 model-fold bundles (20 perturbation-generalization, 11 genetic-context, and 14 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 149-bundle panel preserved at results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -212,9 +212,29 @@
     "model_expansion_runs_root": {
       "path": "runs-model-expansion/runs",
       "models_added": {
-        "essential_perturbation_generalization": ["crispr-informed-mean", "occam", "sclambda-native", "scouter"],
-        "genetic_context_transfer": ["latent-additive", "occam"],
-        "chemical_context_transfer": ["cmonge-rdkit", "latent-additive"]
+        "essential_perturbation_generalization": [
+          "attentionpert",
+          "biolord",
+          "crispr-informed-mean",
+          "occam",
+          "perturbnet",
+          "scelmo-gears",
+          "sclambda-native",
+          "scouter"
+        ],
+        "genetic_context_transfer": [
+          "cellflow",
+          "gperturb",
+          "latent-additive",
+          "occam"
+        ],
+        "chemical_context_transfer": [
+          "cellflow",
+          "cmonge-rdkit",
+          "latent-additive",
+          "prnet",
+          "squidiff"
+        ]
       },
       "replaces": "sclambda-native (native single-cell populations from the verified scLAMBDA checkpoints) replaces runs/replogle-weissman-2022-k562-essential/sclambda (300-control centroids + lift); paired native-vs.-lift comparison archived in runs-model-expansion/secondary"
     },

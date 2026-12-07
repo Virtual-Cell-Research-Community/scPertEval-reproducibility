@@ -1,0 +1,284 @@
+{
+  "chemical_context_transfer": {
+    "biolord": {
+      "holdout-a549": "12e97d729986eb3374fcb34ee07ab3146788862f82ea0b1b695a55abf014a0f8",
+      "holdout-k562": "111da2a4f6157f15a4cb4ebf7828cbe7af3498b244c27e777bb7d075dcd854a5",
+      "holdout-mcf7": "d1ea4c28d6a039dd0b751ce35188ad3d3ed69b87420a2023893c0b694abeecf3"
+    },
+    "cellflow": {
+      "holdout-a549": "d2970c55c8608188d6fa141d074d1b9df79b06b186cbf8800d3c8df596100fc8",
+      "holdout-k562": "406fbf6b0ff98d7937755883a8acd6b46b2d65dc2577648f0e8d459853c87119",
+      "holdout-mcf7": "9e29374368234ded86a8534c4f308192a1b2ccc5bff795bf7100cc9a394f5ea1"
+    },
+    "cmonge-rdkit": {
+      "holdout-a549": "d0affc470e4aea1ceb11640e442ebc685cb8f1ddebb092abdce78417c6c13e7b",
+      "holdout-k562": "a082a829d6295b758df56e79faf3bdf49632260f8354ff440c5dcde258f25c1f",
+      "holdout-mcf7": "46ad39d2b82feb92473ba2ce0ac2615edb16014f22c5111272ca0987576aaf8a"
+    },
+    "cpa": {
+      "holdout-a549": "2d9d3ea44a9b9bb99744e2d89454896a00a827537418560729c688aab97ca987",
+      "holdout-k562": "37ee7a3c7ef34e55edb85cdbeebb88cae260f92211005e2723f8c239105b4fdb",
+      "holdout-mcf7": "bf89a7854774e75d7eb789fbf0426942a5cc8569150dbba483479bee3b939ad3"
+    },
+    "fold-mean": {
+      "holdout-a549": "f02f8e061bab080dc6bf042eec26a0d711250d14602b4c9c832baf9fc7735e2b",
+      "holdout-k562": "4547c09faa7e37b27fc4194de3a3856b5808f3f95a483fd40cb5b02d3d9fef76",
+      "holdout-mcf7": "adf3cd5f06f137d5331d914deca09b75bc3ef8d3aea457dea1e0b1544c6c3021"
+    },
+    "latent-additive": {
+      "holdout-a549": "431df5b55138cd70dc9ce745c79b2940e6b70778cb7798080dc6e3680b84dd1f",
+      "holdout-k562": "815f7992d2ef4802c60458512efeffa70a9f1268d109ab408566859d66b5bca9",
+      "holdout-mcf7": "f3520609a66b453223f5674dec2a40e60237b7db35bb381cd61b0bfa3137738c"
+    },
+    "linear": {
+      "holdout-a549": "3897fdac914c4d88888ed91758433e044ca05225aec7e39e7a45f79480f8b8ab",
+      "holdout-k562": "314e3aef280c01045db762de7dbef33bb16311c000add0e0268b2387c42df2b7",
+      "holdout-mcf7": "03ade4d0a12719290846f3561432cdfc316254750b335c8b9a40a879a5e5e079"
+    },
+    "no-change": {
+      "holdout-a549": "0e1735a82a7ce42d5db9c5365e6e21c9f3a1fcd9ac1e85033b1cc2fab5b2e763",
+      "holdout-k562": "f5dbcc07f97f70a85d59dc8504527c39ef76844b7b62a37fc0d0fe86a102fc96",
+      "holdout-mcf7": "3b611c420102224e641de1453ad4f911651055d586390f3dc1a18bf85526a558"
+    },
+    "prnet": {
+      "holdout-a549": "f4d2de968b5491d12514abc41183864644c21a55755a9d6809915260dd8f1150",
+      "holdout-k562": "4438108e1adb2b7310a4cab257c3bd4f7fbe33623f88db1a94eeb180d3b91852",
+      "holdout-mcf7": "545c06a1d38421d25bbb3ac86d7fbda5ebdfa1eb9add26d89900fb267d9ccc8d"
+    },
+    "sams-vae-s": {
+      "holdout-a549": "ee580d46ecb605b802be6cfaf2b9ff7a65f2e636458124d3d29f828b9ac24550",
+      "holdout-k562": "5aad35cd60bb20c15ccd385c905e81471ee01572ac6a24ee9bdca6f72050c8e0",
+      "holdout-mcf7": "30a268568624258d68f140435debdd372d7bff35d9b87e05c39b41726eefdd80"
+    },
+    "scdisinfact": {
+      "holdout-a549": "f3246ec61ae92c3f0c666f835dd35227f0cabc78ec94e0431d2038358228e488",
+      "holdout-k562": "f3e25bd5633c055c027d6f6a27944a0b868c746025848fedd376ba2d4ead7e00",
+      "holdout-mcf7": "8801da46f84da8fa433d1f3d2d081d7df045184a0261e3867a90a0f5217e8834"
+    },
+    "squidiff": {
+      "holdout-a549": "16c8f48e55462437defe2704a49b23044b0fc8892dd7ac6449e5c00b1c6f4593",
+      "holdout-k562": "5ad34c22078333bd13cacb331fcf59c562eb8bf6000846e21e54901effbad0ec",
+      "holdout-mcf7": "cc8741ee9cf8ab23ec07778def549c32408efbae010a373f2b5f751fb7b393eb"
+    },
+    "state": {
+      "holdout-a549": "d153ccd5d5c1e796e1e0b946898ec8fcb1568a1014f174a560f14b73eecca0db",
+      "holdout-k562": "3e627e4b1e473ff36c0f457b263bca458a3ce487c84348a0de5f430213662a9f",
+      "holdout-mcf7": "434945d30cf9b13ea16ca7e3a810142e548ebd348a9ee2f3f10f02c0b5d55f84"
+    },
+    "trvae": {
+      "holdout-a549": "d7534dfe6c17a80a6f61e205c1786c80eccd16416b8988abd131154ff38caa77",
+      "holdout-k562": "e09c779aafc006ea9fee41acda2d349b90263b5c9fad95035f2aeecaa16542b5",
+      "holdout-mcf7": "821717154e77c5c14992cd7cee28cef96999733cdce5eff2cdcb548764cfd662"
+    }
+  },
+  "essential_perturbation_generalization": {
+    "attentionpert": {
+      "fold-0": "23e46a8e535dd1ef1f6fdf11d1e85e87dddd407d66b8503283962529ded782dc",
+      "fold-1": "38266d116e075f56467a160dac3a8047899113dbc8e2ad06cbaa326ee2148b86",
+      "fold-2": "8f1249213ee4074f62ba653792453b2021e60bb5f2e16e9af88d1dd03b89717a",
+      "fold-3": "067f2fedeef264984c7ccbcab98147f2272d23da1a212a55c1d59c3ecf06df00",
+      "fold-4": "7ae7e72cab5ea4c8b492a51932c3b87aa9fe586a7deb5b5e9946efb4d9c6b19a"
+    },
+    "biolord": {
+      "fold-0": "453bdd84cb528b7eaa75157d93c32cf155dba3d29498493a62a91cc3477779b5",
+      "fold-1": "868b169599d7237e0c6ed90e0f7aa8164daa9e0fea1e4156554e22741eba29aa",
+      "fold-2": "5b760e38929ad06cf012d77719a23bd9a18a1e3d8d7232d2a93d294d5ddb4e10",
+      "fold-3": "bd65fb90f39ce7b82f92565d42ddbceaead88303786cdcf8a4fe1c795a420d76",
+      "fold-4": "9dbdf6d5b7fbfb9134316d8314de051b39f6119a77ca0b5a29d71d9d5a5756b4"
+    },
+    "cellflow": {
+      "fold-0": "81b9d1fad0b30ff9cc4b749186232244c0639679dbe6e93300f8376d778096c5",
+      "fold-1": "6c0645c255e5f0ac749fc9a7537c01cce9cd15b6c76be9acfc6b611f131ed3aa",
+      "fold-2": "7ee3352d886634aa162e6d80e9bd6c6b28b888db9b92cc4b0b74933e13981669",
+      "fold-3": "12098ff69c3cf497060943573dbadcd5b907c7ccd226a07d7fb4b807da3c6c66",
+      "fold-4": "05ec674460b4c5d9155f09ab96ff89e411eb15501ba8157a785645fad6d78775"
+    },
+    "crispr-informed-mean": {
+      "fold-0": "c0198f0d7708288e316cd567dd0aa66ea4ffb5fee92c8e303c90323f132ce67c",
+      "fold-1": "d9fd94aaa61cd586259a96fddb6d3075f8f45cc2b71aeab0b83581524e0e2925",
+      "fold-2": "41592c4ef430ca6445a3e2a438c5393830c011d4baaf816b995dcfd11926876a",
+      "fold-3": "0ed65bdb286c76d94fe5fb73cfa8d060e431eb2362fa15da7185f7df13eb47e9",
+      "fold-4": "b5845aa81989fe09abe77e72cc504a14ef2b8bf078d7e4e233bab2fda25510c2"
+    },
+    "fmlp-esm2": {
+      "fold-0": "b10e22ba6600934f767546eafb58fe482ff36b1efc5a443a9ac847076613e023",
+      "fold-1": "7779b4e717fdab1a98e2ca033bc1c474199c9a7a775eaba551594c9e2b039178",
+      "fold-2": "e89074a2966d329eb4f37f43a2b99c1d9c252a5af26c331600b2f77a22ba17c6",
+      "fold-3": "1d84ebcf602e299efe10119f74c229cc59dd8451567896b75327df93b8473c16",
+      "fold-4": "c13098b12ffa1f69994ca0dc298a5441361c65c271059e099976dfba4c4ec388"
+    },
+    "fmlp-genept": {
+      "fold-0": "e85d402b2e72e6b0dc6d27653197bb6359d156792842952b7292f56ca3ae5f14",
+      "fold-1": "b349b54df9c625a804408312bc83eec8cf1d069a6c90043147a110d3b3fa152c",
+      "fold-2": "431ec2396ed83f770079f512cc1b747b657bab076ba63dd1175689aa9d34022e",
+      "fold-3": "6b791d3fa809b14bc76eb0172959e96c27ce044dfa69a01626cfbce24c438754",
+      "fold-4": "41b32e7873fd4870456f63238d3a1d3d685dac3e5b79e0bd5b9715574a17b92f"
+    },
+    "fold-mean": {
+      "fold-0": "fc5638b462fe4f36870f372b7a38b36d8150968a0e2c27762d64352af3c8ee46",
+      "fold-1": "fe8e453f9f7617ecc113cbc7bf40e714be2ac3c23891066c411402b8910cba49",
+      "fold-2": "9968d45d712f08f42593063e3f73a5857a1a44fbc7f2f1f18781e8faa3d71b58",
+      "fold-3": "3ea81418c6732d5cdea11cce5c38bf2fe916fa26ba4089079d4fb8d4ef012091",
+      "fold-4": "dd115baab833edb4d665bc4ad4d446debb0727709b4be9500be77a718e1301b1"
+    },
+    "gears": {
+      "fold-0": "f981c82fae3a880447231d85318bc3dd4e150b452c969aedd5e6688b43043351",
+      "fold-1": "36cfc19a43361cd77f351e025ce8de3918456b2661eaa449f28273587e626bf8",
+      "fold-2": "a8dffa301237cb26fa46247cba4b5de99739a349f8447426685088d933516222",
+      "fold-3": "f9f8174a71bcf78224432d5ed22a83ef6fe0ffb51599e4e607d441157ad5c57e",
+      "fold-4": "c5a925ed59aba63ebd5ea4a5a94c9291ac7681bd0311aacb18f236fbdd98edc7"
+    },
+    "genepert": {
+      "fold-0": "801db4c7db33cbe16cca7d39b378407b46b0319698a991bb95021cee3b679e5b",
+      "fold-1": "1f331a87a9845dab2b9c95d8db5ce83abd3e0a658b64506b8b195072e9843584",
+      "fold-2": "63d6d58a4efb84c78fa18ffd677b2aabc73746bfb0505b7415be6296e0523067",
+      "fold-3": "b315de0a9e61364804abbde671385e4c728d1757a0936d50188528ef6dcf20d1",
+      "fold-4": "93b2952acc1f4510e27821a3944ddeb26ce66f37f34aafcdf275928ad52a24a0"
+    },
+    "linear": {
+      "fold-0": "a932c33d5c9877d428e192568488edb6a265f03cc5b45a48fa56fec0ec5ccc5c",
+      "fold-1": "5b066a2365eb0aa2c545cfa677917ca2ce44095fa6ee7d69b0fe2114a3e68b7c",
+      "fold-2": "46ccdf39b13d07c663eb819a832d24820535dafd672a7d7b578b9eb0582dfeda",
+      "fold-3": "bb6b358e9910ee349f67f160a420cd567ccdfa5e9404041b9d486248c72ee3e3",
+      "fold-4": "9c83faca452c5f4e43d80db622669fbec2d0442c16bc83059d66d7fa6218c6bd"
+    },
+    "no-change": {
+      "fold-0": "5d04ea364cba12d2258d2cb64d5a074baaaf3e2ea31cbe96a229c907d3b1fcf3",
+      "fold-1": "22635fb23848fdd6d2502acc73dc1ab9bb7613c046529051e523a4b624d7b25d",
+      "fold-2": "0f3b4fa402264f06a40c77023d9f11cff18e12c8225d5c4e7f3e9aa3c8ae8cd8",
+      "fold-3": "39bf9e793644891cacb606af559d0fa7f75b00e3998af1e357f7290399298265",
+      "fold-4": "8f43c151b29e4bae1379c7d77cf0fe09d24fa9398ba83d8d302631724a2c47ca"
+    },
+    "occam": {
+      "fold-0": "5cfb85903600d3f8547bd497be348b4e3c4a562006082a33b27f51f5516836b1",
+      "fold-1": "b29d7c40ec1ff229c02d130e4ce90267503eb922287df9b22790350af64d9e62",
+      "fold-2": "5978daf45291edcb095f64fc2570d23270fa85a8c2210d04e03978483391e90e",
+      "fold-3": "739afb8b0ad301ec50fe89d3995fd7032e9715cb86cfa54d9fcae2db94321693",
+      "fold-4": "0b031426ccb3687339ff0c980ac3a8d1772ef23216cbe1754b1cd6a058799920"
+    },
+    "perturbnet": {
+      "fold-0": "c0e0c3515c95f1b1ca4f74d7b699e6516c40ac6453727557b80966bc35bb15a8",
+      "fold-1": "50cad15f6ab552814951c388dc03e2370f278604f8bcbe4a8121849cae7e5b97",
+      "fold-2": "9529099fe2d5fbbc5a6c88ea2a1f5f2d024808388ee60312a6efc4cbd9c0aca5",
+      "fold-3": "42969fa4acbb2997f0e533f91173476dd92a3cfdffad9cc94194c837abc0fbb1",
+      "fold-4": "4eaac541f2448f6bd2c8bbc1c455b2b4f7a5b8a83ed7dbb11f2f1e39737f2bf5"
+    },
+    "presage": {
+      "fold-0": "af60f28e24c94d6e6703da779f93056fe1fc9d014cf55bd882513429d939c9a2",
+      "fold-1": "7c2c21b2c8973cc20dc24338a936c723d283468e9d91638c2503366228b82dbf",
+      "fold-2": "709a239bbb27912c1cdc1398c50d5cb3ae2273fb1e447ce5a7296f75f48e24fe",
+      "fold-3": "3ac0ffe5f6ab945b14918be05a5a3991fb5499f7f1c46a7f1eb2de28b60eac09",
+      "fold-4": "9ab0ee085a04cb049a6fdb2244fb27e2f1ee7da5f19f5dee4f60122ee6bc80b6"
+    },
+    "scelmo-gears": {
+      "fold-0": "d641030d7aabf76bf9235f858e2a78a7fb7b61a6dbc7e7e3ab3e8bf58669e758",
+      "fold-1": "03875c30d3c2e4234335ce65d3ae1b83d31c1499e473241563abe3484a8171fd",
+      "fold-2": "7b17db724cc4c5d773cbc606fb67c45f8010725b759bd47d43c1d7285556d9a4",
+      "fold-3": "248cb549d23b1119cf668c219a530ed53fd6e9768aed2f9b0faf801b6ae84935",
+      "fold-4": "da9ffad7d8d9ed9ebe99304d5ce60b63593f033610209c848b3f618fea683837"
+    },
+    "scgpt": {
+      "fold-0": "166b3e64a5d198619d5efc52da368b35a205d0dfc37662c9730a9367d9cff15d",
+      "fold-1": "65d757ff98c0e692188e33c8971c6ffc0244e71397e84c45a63fa1924e8253da",
+      "fold-2": "939fdb828403acca5c914c9485ab1d8f6835ae11bbe5a2e1b85b26f884ab52ff",
+      "fold-3": "7eb8c0199348db7811fa658fbdf563e508ce9fb23b7fb9a2cef125fba350cdb0",
+      "fold-4": "7ea35bdf53cb3e32e2a2ecc68ef48be6966775bec9d9a851d6c66bb6db1c6f79"
+    },
+    "sclambda-native": {
+      "fold-0": "96aef75b06c086729fb110fbdd9ff7e3c1a2082971cc52dc61d85db142a81b43",
+      "fold-1": "337f2329d6233feb7762f10eda6d2a46d07a5c0e66452229da6a4576945f44df",
+      "fold-2": "ff6c25e1aeb606a8195a39f2b4977ea75b825f33af2449904cd9abe0a1d0ea1f",
+      "fold-3": "c00e41fe523d9dd3585563d363248296960e34145f9d264461130b4e4b42fc7c",
+      "fold-4": "cb685685a093aaf88f55107e8209a039eb67897e1ab43c65d62ef20c670cc483"
+    },
+    "scouter": {
+      "fold-0": "44170213b66012c4f444e94e4d2fef0346e481145966e41f1e151536d70e7011",
+      "fold-1": "bf546c704625af2b5c260e534feba18fb60b79037ee8d4066adb2974fcf99604",
+      "fold-2": "bb5102fa0db961b2291afd800f8156646db8199e376c2d62de7d9373f92fba73",
+      "fold-3": "a6d15e58b233475a07faef0129ff68b1575893ae103f7bc4f3aeb48c16848cf8",
+      "fold-4": "5d712e1eec2cbd0d6c161f037f6ed306b11ad0ef6a1c9893a6b857c1bd32cd9e"
+    },
+    "tabicl": {
+      "fold-0": "a4330ea37e7da6a966e95bc64d28f575495ab16466eb2d103ebdfe3628cc2c90",
+      "fold-1": "fe56bd980a6e5dac6a2a8e277786ded9dff8de49034534522c3404a75fc4bba8",
+      "fold-2": "716b2f3c2073e852b70bf81e6aaf9ce7de5473178964c4eba3c82c7e9900113d",
+      "fold-3": "81aec73242e801e3779d2fbe052fc943cebc749fc6f28131f29b13877674aefa",
+      "fold-4": "c47702e32d92f0e4e34380581c2ccd6042bcf97115dcf795d0b1993817368c9f"
+    },
+    "txpert-public": {
+      "fold-0": "1b47990b17cc0fffb6bf746d3bb99b5389d5e4cf292ee47c3075de0d1ac90546",
+      "fold-1": "1033608bf18418a1c7abacc7e21a05c9bdadf345b50654dfda4cb647c0744e50",
+      "fold-2": "5b1604d84bb1670e50c5af64c5ea3f3f3a04659224bdf4b167aa575dd7d3c166",
+      "fold-3": "208bb4c19d7f9ef817fe4666afefaad810068912b7fd938d1cce53e5a4dc2fac",
+      "fold-4": "5e0683d1d3244267edaa2ca9f1df1ac11ed3ff4d9de714a8078f5ee3a37633b8"
+    }
+  },
+  "genetic_context_transfer": {
+    "biolord": {
+      "holdout-hepg2": "6e6990895ba03df50e5357efb7668cdcd93e36e2e3f9a3e78c9099cfe13b1c83",
+      "holdout-jurkat": "2f8f83ea6aeec40a2c126174f5f83adbff1c04c67ff33bf32c1094deb91670ec",
+      "holdout-k562-essential": "54ea0a0a53c96bfaab89ae9a0e885f378eb1e881b752c2d0b61ccd0a79e1fce9",
+      "holdout-rpe1": "55307b04b4c0d73a6620c3db014796968c62375d656837d2c6e04d311fc39776"
+    },
+    "cellflow": {
+      "holdout-hepg2": "d4786d26228b00a51dcba99cad6ad49f1a12f64fa648e90ec5c1a5345699cf72",
+      "holdout-jurkat": "5a73c20b314d8ab34d6a36320bf873020568c9531dd972862be6e7685ea0f665",
+      "holdout-k562-essential": "2108ca2b81da9425860c5d73aa379a870d8d2351e7edef6f79df8409af48fd74",
+      "holdout-rpe1": "f4f3a016b025ce829575b229be5ca1419601d5a61952c4b6795359e6234dfe68"
+    },
+    "cpa": {
+      "holdout-hepg2": "7b2dc018b961c7da6c0a42c7cce2e63e55301599a896ea35fe6c89f9de848876",
+      "holdout-jurkat": "8cc040e2270bc305948ca6961dd61ffb53851cfab692351a420fbe23e1834cbc",
+      "holdout-k562-essential": "a86119157bdb7953e02b2bd674c13d786d8b12e1d4ac47a95e0acc3b2d02b73f",
+      "holdout-rpe1": "d97b1d8c4b1206cecb1b1db8a2c29f663644487e026312d4a2ceed9bb8990644"
+    },
+    "fold-mean": {
+      "holdout-hepg2": "53c2ab466f54bfd739f79dad4844acfeff85e283b39963553ab391f68cd2c8d1",
+      "holdout-jurkat": "55bce12ef966fe1278beff047f981fb42e7022fffde173947c6524cf80ca397b",
+      "holdout-k562-essential": "4c7a9a686f889c1e723c736522a6fffe6fe6d9cdd831b228f8fb0a3c6bf9dadc",
+      "holdout-rpe1": "96b6662acbf011e3ec92ed4cb2c3cc8094ea744d99db251f7196339e2d56a1ba"
+    },
+    "gperturb": {
+      "holdout-hepg2": "a32e47c0016a01a858df5b51489757d131d0ad2e3001f2fbb06a948ad8e294eb",
+      "holdout-jurkat": "de01ded3711f13034d8d605a098c0b21777c3a568034c19937de6483deba7a08",
+      "holdout-k562-essential": "c10a8f5dbc46c4d9be9d9e070ed18cf9f44a3fc5fb4a438330c14e4def6b6cce",
+      "holdout-rpe1": "1d338c52e61a1f6b89f347fc6b232927924b6be56b79d798aba27d91f2e8712b"
+    },
+    "latent-additive": {
+      "holdout-hepg2": "6a6f741966e3819bedfbdc656e907c4c1657f719c5f4f79e110058be348e780f",
+      "holdout-jurkat": "f0077557792e6e5c5184ee58d180406f351bf06df343ea0f74647acc85b9088b",
+      "holdout-k562-essential": "cabc8090cb249adc36543179f57bd229575da300db7bbdcccab361b410e61eed",
+      "holdout-rpe1": "3ea18369c778dd797b4f95ea1cc9f11080cdf6dd640920bfa03e7d39186647f0"
+    },
+    "linear": {
+      "holdout-hepg2": "edd902d42dfea5ed4f73bc67389700d1d6c439f9b063f3d2b06bd7b421d5137e",
+      "holdout-jurkat": "6fb352802407ba0a54156c3c9c1718ad3bbfa6bdb66af541f9f50f8ec85ce599",
+      "holdout-k562-essential": "f9b980009e586e309b2903bc862f549cf406f1ec6e75c0cccad0e661588d09f5",
+      "holdout-rpe1": "83a8a0ff08c0eb71fbe52aa32b99016e876a58405ef0ece5c009c6e6dedbb8b4"
+    },
+    "no-change": {
+      "holdout-hepg2": "eac67d629bf9578d7221bfd19ca2ec357e4238b91998a5562433ed1974b2d147",
+      "holdout-jurkat": "aa3c8dfcdf8575b9e3f7a44a9943ee371b06393ec1067ca9de8255bb7a1e408a",
+      "holdout-k562-essential": "087e622e8d56b4f6c8edfbe3f8111de9dd49b7612c825ee88a3444a9b577d634",
+      "holdout-rpe1": "35d8d6c335b7b780b353087d14ccee8064e14447cac68e88bf9ce0c94b2968bc"
+    },
+    "occam": {
+      "holdout-hepg2": "330e5ba1a223971c661fe3437335c623f6f3304620a19292e400cb99784a2482",
+      "holdout-jurkat": "04386fff04341380cd79a0d1cb7148c6a355ecca2644579d8f2e741a0d219789",
+      "holdout-k562-essential": "b30df88ab38ba3c3f723d07ffc0b0ed76b5bf251566deeae9542e24080bc5f0b",
+      "holdout-rpe1": "40f2396de71bd0296795806e63904cea06ac6294e3c8a2a6d896e7f3fc43d60b"
+    },
+    "scdisinfact": {
+      "holdout-hepg2": "5e72481430957eea199aca4ff27e5bdf736ea85ae09dc0348cccca1b8fbcc06b",
+      "holdout-jurkat": "6cb335d8ab0e510a7a0939a4c73618dffa5fccc522d464cbaf55dfaf7a4cb5c9",
+      "holdout-k562-essential": "5f56a43883d110714f558bc2ed0e60693b45c8c57c90e838951d0eeb764bc1f9",
+      "holdout-rpe1": "ec432b1fe3d479fdf6d65296de7c774d2432f191af021d7fe93bda8bb474f84f"
+    },
+    "state": {
+      "holdout-hepg2": "a5d371652c0fbece329210df908a4577811c3ff381a1dc62c7cb3881ba78bb71",
+      "holdout-jurkat": "171be143263ad68477714811b4d817483a8d1f106c59371548c80e4aaf9183d0",
+      "holdout-k562-essential": "76f63982f06f6816d863ed572fd416b8e62097ebf383adbae122a994962bf351",
+      "holdout-rpe1": "58bf4444dbb7119b10a8976b21780036744035dbde01d554515902aec3dff4dc"
+    }
+  }
+}

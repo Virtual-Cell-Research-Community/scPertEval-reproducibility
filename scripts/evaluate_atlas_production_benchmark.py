@@ -33,13 +33,21 @@ from analyses.ranking_sensitivity.truth_coverage_runtime import DEFAULT_TASK_MAN
 from workflows.evaluate import _load_prediction_for_evaluation
 from workflows.preparation_utils import file_checksum
 
-
 # Candidates are scored explicitly into an isolated result tree. The original
 # experiment manifests also identify frozen training splits and stay immutable.
 EXPANSION_CANDIDATES = {
-    "essential": {"scouter", "sclambda-native", "crispr-informed-mean", "occam"},
-    "genetic-context": {"latent-additive", "occam"},
-    "chemical-context": {"latent-additive", "cmonge-rdkit"},
+    "essential": {
+        "attentionpert",
+        "biolord",
+        "crispr-informed-mean",
+        "occam",
+        "perturbnet",
+        "scelmo-gears",
+        "sclambda-native",
+        "scouter",
+    },
+    "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam"},
+    "chemical-context": {"cellflow", "cmonge-rdkit", "latent-additive", "prnet", "squidiff"},
 }
 
 

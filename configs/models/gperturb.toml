@@ -1,0 +1,35 @@
+schema_version = 1
+id = "gperturb"
+title = "GPerturb"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/hwxing3259/GPerturb"
+revision = "05d5a431413ff9dc443c82b994b571ecc563426d"
+reference = "https://doi.org/10.1038/s41467-025-61165-7"
+
+[adapter]
+path = "models/gperturb/train_predict.py"
+environment = "models/pixi.toml#sams-vae-s"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "one-hot target encoding over 480 shared genetic targets"
+context_conditioning = "additive basal expression component over cell QC covariates (log total_counts and n_genes_by_counts / total_counts) averaged across held-out cell-line controls"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "held-out control-averaged basal profile plus perturbation conditional mean; lifted via control-residual water-filling for population and DE protocols"
+
+[training]
+seeds = [42]
+epochs = 300
+batch_size = 100
+learning_rate = 0.001
+hidden_node = 1000
+hidden_layers = 4
+checkpoint_selection = "fixed-budget fit on the full non-test development pool"

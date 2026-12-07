@@ -1,0 +1,35 @@
+schema_version = 1
+id = "attentionpert"
+title = "AttentionPert"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/BaiDing1234/AttentionPert"
+revision = "8746d1a7f29c06784321340da19c8a8f42fa4eaf"
+reference = "https://doi.org/10.1093/bioinformatics/btae244"
+
+[adapter]
+path = "models/gears/train_expansion.py"
+preparation = "models/attentionpert/prepare_features.py"
+environment = "models/pixi.toml#gears"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "Jaccard GO similarity graph over the 8,563-gene panel plus 200-D Gene2Vec features (4 target symbols resolved via HGNC aliases; upstream seeded fallback for RPL26)"
+gene2vec_sha256 = "a8ff524bde99ed27acdc0484bcbef83dcbda8d8e7d24856131adb94f3784d001"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "300-control mean profiles per held-out target; lifted via control-residual water-filling for population and DE protocols"
+
+[training]
+seeds = [42]
+epochs = 20
+batch_size = 128
+learning_rate = 0.001
+weight_decay = 0.0005
+checkpoint_selection = "minimum mean condition top-20 DE MSE on the frozen fold validation subset"

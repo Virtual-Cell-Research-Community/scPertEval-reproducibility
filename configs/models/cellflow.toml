@@ -2,8 +2,8 @@ schema_version = 1
 id = "cellflow"
 title = "CellFlow"
 capability = "population"
-modalities = ["genetic"]
-tasks = ["unseen-perturbation"]
+modalities = ["genetic", "chemical"]
+tasks = ["unseen-perturbation", "leave-one-context-out"]
 implementation_status = "representative-full-fold-scaling-gate-passed"
 
 [implementation]
@@ -12,10 +12,14 @@ revision = "15361aec8392fb45a75c8c9da88ca5e6510fca97"
 model_key = "cellflow"
 reference_implementation = "https://github.com/theislab/cellflow"
 reference_revision = "0f55ba20c49bcee60da979bd5a9fb4ab16420b1e"
+context_transfer_reproducibility = "https://github.com/theislab/cellflow_reproducibility"
+context_transfer_revision = "b93f5d4e1c46b52166d025257cce4782359c362b"
 license = "PolyForm Noncommercial License 1.0.0"
 
 [adapter]
 path = "models/cellflow/train_predict.py"
+context_transfer_path = "models/cellflow/train_context.py"
+context_transfer_esm2_assembly = "models/cellflow/assemble_context_esm2.py"
 environment = "models/pixi.toml#cellflow"
 lockfile = "models/pixi.lock"
 

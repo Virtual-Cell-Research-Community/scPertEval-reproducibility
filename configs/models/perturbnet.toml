@@ -1,0 +1,40 @@
+schema_version = 1
+id = "perturbnet"
+title = "PerturbNet"
+capability = "population"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/welch-lab/PerturbNet"
+revision = "e1375b2ca71c87d5b7277c45648ed06fe335a38d"
+reference = "https://doi.org/10.1038/s44320-025-00131-3"
+genotype_encoder_repository = "https://huggingface.co/cyclopeta/PerturbNet_reproduce"
+genotype_encoder_revision = "838b40f02a8bde7cecca0d2450833b2cf8aaedd1"
+
+[adapter]
+path = "models/perturbnet/train_predict.py"
+preparation = "models/perturbnet/prepare_counts.py"
+modules = "models/perturbnet/time_fold.py"
+environment = "models/pixi.toml#gears + scvi-tools==0.7.1 torch modules"
+lockfile = "models/pixi.lock"
+
+[input]
+space = "raw_counts"
+perturbation_conditioning = "Released GenotypeVAE GO encoder (1,351 targets in upstream GO matrix plus QuickGO-verified CFDP1 supplement: GO:0006338, GO:0000812, GO:0005634, GO:0005694)"
+genotype_checkpoint_sha256 = "f2c9555bb5f3676ba0ecea3908a8d023ab4cc2f8ffd963889242374845e30854"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "native scVI posterior predictive count draws scaled to 10,000 total counts and log1p-transformed, matching observed per-target cell counts"
+
+[training]
+seeds = [42]
+scvi_epochs = 500
+flow_epochs = 45
+batch_size = 128
+scvi_latent_dim = 10
+n_flows = 20
+flow_hidden_dim = 1024
+checkpoint_selection = "fixed-budget fit on the full non-test development pool"

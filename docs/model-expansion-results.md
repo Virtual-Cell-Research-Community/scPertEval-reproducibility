@@ -1,5 +1,7 @@
 # Ranking-sensitivity model expansion
 
+> **Current manuscript snapshot (7 December 2026 — 20 / 11 / 14 models, 186 model–fold bundles):** See [ranking-sensitivity-model-expansion-summary.md](ranking-sensitivity-model-expansion-summary.md) and [analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/](../analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/README.md) (Atlas `6ecd92a`, scPertEval `a957c57`, SDS `results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57`). The record below documents the initial 5 December 2026 expansion round (`16 / 9 / 11` models).
+
 The 5 December 2026 expansion used seed 42 and has now been scored under the repository's pinned PerturbationEvaluationAtlas `7163d15` and scPertEval `a957c5760754b6290f5baf2683447419274acbdb` release (124 eligible protocol families). The tables below report the `a957c57` / `7163d15` results; the initial expansion snapshot scored on Atlas `11f3618` and scPertEval `abf73f4` (122 families) is preserved alongside it.
 
 The linked source data include the final rankings, fold inventory, stage timings and paired scLAMBDA results ([current `a957c57` source data](../analyses/ranking_sensitivity/model-expansion-a957c57/); [initial `abf73f4` source data](../analyses/ranking_sensitivity/model-expansion-abf73f4/)). Prediction archives are stored under `runs-model-expansion/` on shared storage (`runs/` and `secondary/`).

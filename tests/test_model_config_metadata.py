@@ -76,6 +76,10 @@ def test_crispr_mean_weights_treated_cells_and_excludes_controls_and_test():
 
 
 def test_every_ranked_and_expansion_model_has_figure_label_and_color() -> None:
+    import hashlib
+
+    import pandas as pd
+
     from analyses.ranking_sensitivity.atlas_figures import BASELINES, MODEL_COLORS, MODEL_LABELS
     from scripts.evaluate_atlas_production_benchmark import EXPANSION_CANDIDATES, tracks
 
@@ -85,3 +89,15 @@ def test_every_ranked_and_expansion_model_has_figure_label_and_color() -> None:
     assert all_models <= set(MODEL_LABELS)
     assert all_models <= set(MODEL_COLORS)
     assert {"no-change", "fold-mean", "crispr-informed-mean", "linear"} == BASELINES
+    declared_tomls = {path.stem for path in (ROOT / "configs" / "models").glob("*.toml")}
+    assert all_models <= declared_tomls
+
+    expansion_dir = ROOT / "analyses" / "ranking_sensitivity" / "model-expansion-6ecd92a-a957c57"
+    provenance = json.loads((expansion_dir / "provenance.json").read_text())
+    assert provenance["atlas_revision"] == "6ecd92a"
+    assert provenance["n_detail_bundles"] == 186
+    for filename, expected_sha in provenance["source_data_sha256"].items():
+        actual_sha = hashlib.sha256((expansion_dir / filename).read_bytes()).hexdigest()
+        assert actual_sha == expected_sha, f"{filename} SHA-256 mismatch"
+    winner_models = set(pd.read_csv(expansion_dir / "winner-shares.csv")["model"])
+    assert winner_models <= all_models

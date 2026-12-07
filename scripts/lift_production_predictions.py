@@ -16,6 +16,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from scripts.evaluate_atlas_production_benchmark import EXPANSION_CANDIDATES
 from scripts.evaluate_production_benchmark import _tracks
 from workflows.evaluate import apply_prediction_evaluation_transform
 from workflows.population_lift import (
@@ -67,8 +68,9 @@ def materialize_one(
     split_path: Path,
     truth_identity: str,
     split_sha256: str,
+    runs_root: Path | None = None,
 ) -> tuple[str, int, bool]:
-    run = project_root / "runs" / run_id / model / fold_id / f"seed-{seed}"
+    run = (runs_root or project_root / "runs") / run_id / model / fold_id / f"seed-{seed}"
     source_path = run / "predictions" / "predictions.h5ad"
     source_manifest_path = source_path.with_suffix(".manifest.json")
     output_path = run / "predictions" / "population-lifted.h5ad"
@@ -119,6 +121,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument(
+        "--runs-root",
+        type=Path,
+        help="directory containing the model runs (default: project-root/runs)",
+    )
+    parser.add_argument(
         "--track",
         action="append",
         choices=["essential", "genetic-context", "chemical-context"],
@@ -129,6 +136,7 @@ def main() -> int:
     args = parser.parse_args()
 
     project_root = args.project_root.resolve()
+    runs_root = (args.runs_root or project_root / "runs").resolve()
     selected = set(args.track or ["essential", "genetic-context", "chemical-context"])
     tasks = []
     for track_id, track in _tracks(project_root).items():
@@ -136,16 +144,17 @@ def main() -> int:
             continue
         truth_identity = _truth_identity(track.truth)
         split_sha256 = file_checksum(track.split_manifest)
-        for model in track.models:
-            if args.model and model not in set(args.model):
-                continue
+        selected_models = track.models
+        if args.model:
+            eligible = set(track.models) | EXPANSION_CANDIDATES[track_id]
+            selected_models = sorted(eligible.intersection(args.model))
+        for model in selected_models:
             for fold_index, fold_id in enumerate(track.folds):
                 if args.fold and fold_id not in set(args.fold):
                     continue
                 for seed in track.seeds:
                     source = (
-                        project_root
-                        / "runs"
+                        runs_root
                         / track.run_id
                         / model
                         / fold_id
@@ -159,6 +168,7 @@ def main() -> int:
                     tasks.append(
                         {
                             "project_root": project_root,
+                            "runs_root": runs_root,
                             "run_id": track.run_id,
                             "model": model,
                             "fold_index": fold_index,
