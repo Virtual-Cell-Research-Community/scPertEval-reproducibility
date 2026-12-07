@@ -727,7 +727,7 @@ def evaluation_practice_figure(
                 ("Gene expr.", True),
                 ("Pseudobulk", True),
                 ("Control-centered", False),
-                ("MSE", False),
+                ("Spearman", False),
             ],
             "Protocol 1",
         ),
