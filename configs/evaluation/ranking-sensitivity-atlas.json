@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 186 model-fold bundles (20 perturbation-generalization, 11 genetic-context, and 14 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 149-bundle panel preserved at results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "path": "results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 203 model-fold bundles (22 perturbation-generalization, 12 genetic-context, and 15 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 186- and 149-bundle panels preserved at results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -216,6 +216,8 @@
           "attentionpert",
           "biolord",
           "crispr-informed-mean",
+          "garm",
+          "morph",
           "occam",
           "perturbnet",
           "scelmo-gears",
@@ -226,11 +228,13 @@
           "cellflow",
           "gperturb",
           "latent-additive",
-          "occam"
+          "occam",
+          "pie"
         ],
         "chemical_context_transfer": [
           "cellflow",
           "cmonge-rdkit",
+          "crisp",
           "latent-additive",
           "prnet",
           "squidiff"

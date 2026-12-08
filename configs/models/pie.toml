@@ -1,0 +1,28 @@
+schema_version = 1
+id = "pie"
+title = "PIE"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/ArcInstitute/pie"
+revision = "e6eae9f78a05961edd6e090183e3bccb15950e8c"
+sources = "arcinstitute/PIE_sources@fb624a5158a7f37dfa13a015cdacadb985549d26"
+license = "CC-BY-NC-SA-4.0"
+
+[adapter]
+path = "models/pie/train_predict.py"
+preparation = "models/pie/prepare_fold.py"
+environment = "upstream uv sync --frozen --extra process --no-dev"
+lockfile = "upstream uv.lock at implementation.revision"
+
+[training]
+seed = 42
+experiment = "replogle_wdataset"
+optimizer_steps = 5000
+devices = 1
+microbatch = 16
+accumulate_grad_batches = 8
+selection = "best validation AUPRC"
+output = "mean log-normalized expression shift plus marginal held-out control mean"

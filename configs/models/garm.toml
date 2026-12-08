@@ -1,0 +1,30 @@
+schema_version = 1
+id = "garm"
+title = "GARM"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/Jerby-Lab/GARM"
+revision = "bfb96d818c420a9cbb930c0fbebc898cadd946a1"
+model_sha256 = "b9fb2859950317d0522355dea131bba5aff8cf768630b53d703e00e22519f2ff"
+loss_sha256 = "c3c89081b4c5849f00ac62b681fe67ab31b9368ff4be4c8f9eac6a03ef9e64ca"
+features_sha256 = "9e003bb59bb48519d6d0cc47212373adfa118b193ce052b3d418bdc2b20e6300"
+features_doi = "10.6084/m9.figshare.29947694.v3"
+
+[adapter]
+path = "models/garm/train_predict.py"
+environment = "models/pixi.toml#gears"
+lockfile = "models/pixi.lock"
+
+[training]
+seed = 42
+learning_rate = 0.001
+weight_decay = 1e-8
+batch_size = 16
+layers = 2
+width = 1024
+epochs = 300
+validation_interval = 10
+selection = "maximum validation mean gene-wise Pearson across perturbations"

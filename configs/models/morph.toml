@@ -1,0 +1,41 @@
+schema_version = 1
+id = "morph"
+title = "MORPH (GenePT v2)"
+capability = "population"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/uhlerlab/MORPH"
+revision = "445fcf9557c16334f179a314e021e46a13c45dee"
+license = "MIT"
+
+[adapter]
+path = "models/morph/train_predict.py"
+environment = "models/pixi.toml#gears"
+lockfile = "models/pixi.lock"
+
+[input]
+features_sha256 = "9e003bb59bb48519d6d0cc47212373adfa118b193ce052b3d418bdc2b20e6300"
+prior = "GenePT v2"
+space = "normalize_total_10000_log1p"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "native stochastic cells, matched to observed counts"
+
+[training]
+seed = 42
+batch_size = 32
+epochs = 100
+patience = 20
+learning_rate = 0.0001
+mmd_sigma = 1500
+kernel_num = 10
+hidden_dim = 128
+latdim_ctrl = 50
+latdim_ptb = 50
+geneset_num = 50
+geneset_dim = 50
+null_label = "zeros"

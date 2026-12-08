@@ -20,6 +20,11 @@
       "holdout-k562": "37ee7a3c7ef34e55edb85cdbeebb88cae260f92211005e2723f8c239105b4fdb",
       "holdout-mcf7": "bf89a7854774e75d7eb789fbf0426942a5cc8569150dbba483479bee3b939ad3"
     },
+    "crisp": {
+      "holdout-a549": "1776646916467b9d070da32818c0f48484a0feb6094b410ba70a9a1ac8778be5",
+      "holdout-k562": "082cf96e140a27fc8f0d7692001e0951a262e10cd1a97618c305cf84fdeb3e38",
+      "holdout-mcf7": "6dd7bf605d6419a74f797cd7ff0b989a0ae722b94237286b3d8521c5317352d8"
+    },
     "fold-mean": {
       "holdout-a549": "f02f8e061bab080dc6bf042eec26a0d711250d14602b4c9c832baf9fc7735e2b",
       "holdout-k562": "4547c09faa7e37b27fc4194de3a3856b5808f3f95a483fd40cb5b02d3d9fef76",
@@ -121,6 +126,13 @@
       "fold-3": "3ea81418c6732d5cdea11cce5c38bf2fe916fa26ba4089079d4fb8d4ef012091",
       "fold-4": "dd115baab833edb4d665bc4ad4d446debb0727709b4be9500be77a718e1301b1"
     },
+    "garm": {
+      "fold-0": "9cfb0c312e948fd9c66a0bf9a5b89821276ff5e3d0138ca36b85ed3d062babeb",
+      "fold-1": "35eb816d6e2ba57b6277b3328f006e10a759bea326aac7541a09f342d46c9a78",
+      "fold-2": "1a0f3dad696925de467e0a68c7f9db08b021a6327fe6e56ab1b237d817d62dc8",
+      "fold-3": "3cddca5e151d6a6eee1616cd60cc3f83df362c50afe10447bbea00c24a8c5e2d",
+      "fold-4": "bd850bb6f500f359e0c5158ea6697c7ee6a1e09f16ba66a9664e2d6ca800de71"
+    },
     "gears": {
       "fold-0": "f981c82fae3a880447231d85318bc3dd4e150b452c969aedd5e6688b43043351",
       "fold-1": "36cfc19a43361cd77f351e025ce8de3918456b2661eaa449f28273587e626bf8",
@@ -141,6 +153,13 @@
       "fold-2": "46ccdf39b13d07c663eb819a832d24820535dafd672a7d7b578b9eb0582dfeda",
       "fold-3": "bb6b358e9910ee349f67f160a420cd567ccdfa5e9404041b9d486248c72ee3e3",
       "fold-4": "9c83faca452c5f4e43d80db622669fbec2d0442c16bc83059d66d7fa6218c6bd"
+    },
+    "morph": {
+      "fold-0": "dd35cc8c8c1788796074c960f505e24637ff15419c0030aa214bd1d64a5ed0e1",
+      "fold-1": "d27c255b911123eb014537f2a81f1b8d0bf78c257ebc02a8edf751eb1dbbeea5",
+      "fold-2": "7dd8cac3ea9f276a2c3a8c660842e1996b8d4f10d06b25e0ac6f4c2af55a6ef1",
+      "fold-3": "2682e245d634a753cfd0f9aa14cd5b4faf8c28a34ed6a8f6b5d342021302af76",
+      "fold-4": "cde11f09c4186ba65337f169c817d762220faed1b51f889a640e52a9c3eecb63"
     },
     "no-change": {
       "fold-0": "5d04ea364cba12d2258d2cb64d5a074baaaf3e2ea31cbe96a229c907d3b1fcf3",
@@ -267,6 +286,12 @@
       "holdout-jurkat": "04386fff04341380cd79a0d1cb7148c6a355ecca2644579d8f2e741a0d219789",
       "holdout-k562-essential": "b30df88ab38ba3c3f723d07ffc0b0ed76b5bf251566deeae9542e24080bc5f0b",
       "holdout-rpe1": "40f2396de71bd0296795806e63904cea06ac6294e3c8a2a6d896e7f3fc43d60b"
+    },
+    "pie": {
+      "holdout-hepg2": "30db1ac582c62ea5f04e64e64d14905d981d2f55fcea6cbb5539a72099f7a248",
+      "holdout-jurkat": "5a17a17f4b4094908389c1637000330a10f9e2345be932efca17d46dfd49c0ae",
+      "holdout-k562-essential": "e9f16aefbd572230281178f6da0de3d6cbbc4a43e5b9b5c3eac3e20389e69c8c",
+      "holdout-rpe1": "d5cb38e0d0a9fbf30e1509b8f5042aa5e669e7eebafb09d4ae8085dea2f7d65c"
     },
     "scdisinfact": {
       "holdout-hepg2": "5e72481430957eea199aca4ff27e5bdf736ea85ae09dc0348cccca1b8fbcc06b",

@@ -1,0 +1,26 @@
+schema_version = 1
+id = "crisp"
+title = "CRISP"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/ml4bio/CRISP"
+revision = "512d04f95b10e780fef3245825884cb47e83e288"
+drug_features_sha256 = "33f428e47ef2cb54003aa612035e98a0e83719e697f4949ae5283270a4ce92fc"
+scgpt_checkpoint_sha256 = "9192da0a69b99f7904c2074a7ecec92c11424a5839ae486774b9b0e095c0b300"
+
+[adapter]
+path = "models/crisp/train_predict.py"
+environment = "models/pixi.toml#scgpt with geomloss==0.2.6"
+lockfile = "models/pixi.lock"
+
+[training]
+seed = 42
+epochs = 26
+mmd_co = 0.0001
+celltype_co = 1
+batch_size = 128
+checkpoint = "final epoch"
+controls = "scGPT pan-cancer embeddings of frozen controls; context mean for treated training cells and individual marginal held-out controls at inference"

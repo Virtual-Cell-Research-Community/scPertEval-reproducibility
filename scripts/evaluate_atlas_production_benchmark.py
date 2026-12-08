@@ -40,14 +40,16 @@ EXPANSION_CANDIDATES = {
         "attentionpert",
         "biolord",
         "crispr-informed-mean",
+        "garm",
+        "morph",
         "occam",
         "perturbnet",
         "scelmo-gears",
         "sclambda-native",
         "scouter",
     },
-    "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam"},
-    "chemical-context": {"cellflow", "cmonge-rdkit", "latent-additive", "prnet", "squidiff"},
+    "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam", "pie"},
+    "chemical-context": {"cellflow", "cmonge-rdkit", "crisp", "latent-additive", "prnet", "squidiff"},
 }
 
 
