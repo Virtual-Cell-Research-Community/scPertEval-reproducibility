@@ -1,0 +1,52 @@
+schema_version = 1
+id = "vci"
+title = "VCI"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/yulun-rayn/variational-causal-inference"
+revision = "e1983cacab8495c7c387d77ae604ff67cfd67720"
+license = "MIT"
+
+[adapter]
+path = "models/vci/train_predict.py"
+environment = "uv-isolated python 3.11 + torch==2.8.0+cu128 (envs/vci.requirements.lock.txt)"
+
+[input]
+space = "normalize_total_10000_log1p"
+dose_encoding = "published SciplexPrep.ipynb dose_nM / 10000.0 multiplying one-hot drug indicator (embed_treatments = false)"
+covariates = ["context"]
+counterfactual_reference_pools = "fit treated cells only within their own context (sample_cf = true, cf_samples = 20); validation and held-out cells excluded"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "native per-control counterfactual Normal decoder mean (outcomes_dist.mean, unclamped as in upstream gene_evaluate.py), matched to observed condition sizes"
+
+[training]
+seed = 42
+batch_size = 64
+max_epochs = 1000
+checkpoint_freq = 20
+patience = 20
+omega0 = 1.0
+omega1 = 1.7
+omega2 = 0.1
+dist_outcomes = "normal"
+dist_mode = "match"
+eval_mode = "classic"
+outcome_emb_dim = 256
+treatment_emb_dim = 64
+covariate_emb_dim = 16
+latent_dim = 128
+encoder_width = 128
+encoder_depth = 3
+decoder_width = 128
+decoder_depth = 3
+generator_lr = 0.0003
+generator_wd = 4e-7
+opt_step_size = 450
+mc_sample_size = 30
+selection = "best validation mean(R2_all, R2_de50) grouped by (context, drug, dose) over frozen round-robin validation pairs"

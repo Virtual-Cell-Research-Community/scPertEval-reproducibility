@@ -1,12 +1,12 @@
 task,factor,n_matched_contrasts,n_winner_changes,winner_change_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
-chemical_context_transfer,aggregation,104,43,0.41346153846153844,0.08003663003663004,0.06666666666666667,Chemical context transfer
-chemical_context_transfer,centering,8,1,0.125,0.25357142857142856,0.23333333333333334,Chemical context transfer
-chemical_context_transfer,cross_perturbation,7,2,0.2857142857142857,0.3197278911564626,0.3333333333333333,Chemical context transfer
-chemical_context_transfer,evaluation_family,158,123,0.7784810126582279,0.336829415310428,0.30000000000000004,Chemical context transfer
-chemical_context_transfer,expression_space,4,3,0.75,0.10714285714285715,0.11904761904761904,Chemical context transfer
-chemical_context_transfer,feature_panel,159,47,0.29559748427672955,0.1837675950883498,0.17142857142857143,Chemical context transfer
-chemical_context_transfer,score_function,187,59,0.3155080213903743,0.2228673287496817,0.2,Chemical context transfer
-chemical_context_transfer,weighting,1,0,0.0,0.21904761904761905,0.21904761904761905,Chemical context transfer
+chemical_context_transfer,aggregation,104,43,0.41346153846153844,0.08389423076923076,0.06666666666666667,Chemical context transfer
+chemical_context_transfer,centering,8,1,0.125,0.2625,0.2375,Chemical context transfer
+chemical_context_transfer,cross_perturbation,7,2,0.2857142857142857,0.33452380952380956,0.35833333333333334,Chemical context transfer
+chemical_context_transfer,evaluation_family,158,123,0.7784810126582279,0.34082278481012657,0.3208333333333333,Chemical context transfer
+chemical_context_transfer,expression_space,4,3,0.75,0.10833333333333334,0.12083333333333333,Chemical context transfer
+chemical_context_transfer,feature_panel,159,47,0.29559748427672955,0.18846960167714882,0.18333333333333332,Chemical context transfer
+chemical_context_transfer,score_function,187,59,0.3155080213903743,0.23003565062388592,0.20833333333333334,Chemical context transfer
+chemical_context_transfer,weighting,1,0,0.0,0.23333333333333334,0.23333333333333334,Chemical context transfer
 essential_perturbation_generalization,aggregation,124,22,0.1774193548387097,0.10103337522692361,0.08441558441558442,Perturbation generalization
 essential_perturbation_generalization,centering,10,4,0.4,0.1904761904761905,0.2012987012987013,Perturbation generalization
 essential_perturbation_generalization,cross_perturbation,8,8,1.0,0.3241341991341991,0.3333333333333333,Perturbation generalization

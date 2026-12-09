@@ -49,7 +49,7 @@ EXPANSION_CANDIDATES = {
         "scouter",
     },
     "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam", "pie"},
-    "chemical-context": {"cellflow", "cmonge-rdkit", "crisp", "latent-additive", "prnet", "squidiff"},
+    "chemical-context": {"cellflow", "cmonge-rdkit", "crisp", "latent-additive", "prnet", "squidiff", "vci"},
 }
 
 

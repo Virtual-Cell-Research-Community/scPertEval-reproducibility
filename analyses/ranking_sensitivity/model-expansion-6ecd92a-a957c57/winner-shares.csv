@@ -14,6 +14,7 @@ chemical_context_transfer,scdisinfact,1.0,104,0.009615384615384616,Chemical cont
 chemical_context_transfer,squidiff,1.0,104,0.009615384615384616,Chemical context transfer
 chemical_context_transfer,state,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,trvae,7.0,104,0.0673076923076923,Chemical context transfer
+chemical_context_transfer,vci,0.0,104,0.0,Chemical context transfer
 essential_perturbation_generalization,attentionpert,0.0,124,0.0,Perturbation generalization
 essential_perturbation_generalization,biolord,0.0,124,0.0,Perturbation generalization
 essential_perturbation_generalization,cellflow,0.0,124,0.0,Perturbation generalization

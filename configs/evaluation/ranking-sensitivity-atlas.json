@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 203 model-fold bundles (22 perturbation-generalization, 12 genetic-context, and 15 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 186- and 149-bundle panels preserved at results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "path": "results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 206 model-fold bundles (22 perturbation-generalization, 12 genetic-context, and 16 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -237,7 +237,8 @@
           "crisp",
           "latent-additive",
           "prnet",
-          "squidiff"
+          "squidiff",
+          "vci"
         ]
       },
       "replaces": "sclambda-native (native single-cell populations from the verified scLAMBDA checkpoints) replaces runs/replogle-weissman-2022-k562-essential/sclambda (300-control centroids + lift); paired native-vs.-lift comparison archived in runs-model-expansion/secondary"

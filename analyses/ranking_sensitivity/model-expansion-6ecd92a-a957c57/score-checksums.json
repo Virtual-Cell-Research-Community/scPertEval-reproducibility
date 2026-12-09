@@ -74,6 +74,11 @@
       "holdout-a549": "d7534dfe6c17a80a6f61e205c1786c80eccd16416b8988abd131154ff38caa77",
       "holdout-k562": "e09c779aafc006ea9fee41acda2d349b90263b5c9fad95035f2aeecaa16542b5",
       "holdout-mcf7": "821717154e77c5c14992cd7cee28cef96999733cdce5eff2cdcb548764cfd662"
+    },
+    "vci": {
+      "holdout-a549": "a44a1ec36dee3b12d2bc663943f4daf01264beef5ac7b3cccb7cff566ce6003a",
+      "holdout-k562": "b9f6c7293b9958a8c46ba1cc35a28438d53910afa1906022afda117eb8916119",
+      "holdout-mcf7": "f2b7d6168ef8da73502394b47019e6f4f2b41b7774dd6964f0f8c5d15c0f20ad"
     }
   },
   "essential_perturbation_generalization": {

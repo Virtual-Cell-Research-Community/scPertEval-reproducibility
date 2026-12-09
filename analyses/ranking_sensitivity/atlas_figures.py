@@ -91,6 +91,7 @@ MODEL_LABELS = {
     "tabicl": "TabICLv2",
     "trvae": "trVAE",
     "txpert-public": "TxPert-public",
+    "vci": "VCI",
 }
 MODEL_COLORS = {
     "attentionpert": "#4D6A28",
@@ -124,6 +125,7 @@ MODEL_COLORS = {
     "cmonge-rdkit": "#D97706",
     "trvae": "#882255",
     "sams-vae-s": "#661100",
+    "vci": "#6B8E23",
     "no-change": "#A0A7B2",
     "fold-mean": "#707784",
     "crispr-informed-mean": "#555D6B",
