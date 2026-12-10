@@ -1,0 +1,38 @@
+schema_version = 1
+id = "prepr-ct"
+title = "PrePR-CT (dose-conditioned)"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/reem12345/Cell-Type-Specific-Graphs"
+revision = "85bed3085cc1e1385a0e9675468b5527413b8d81"
+license = "GPL-3.0"
+note = "Upstream PrePR-CT model.py omits a dose input; this adapter concatenates log10(dose_nM) / 4.0 to standardized RDKit2D chemical descriptors entering PrePR-CT's 124-unit perturbation MLP so all 33 drug-dose conditions are distinguishable."
+
+[adapter]
+path = "models/prepr_ct/train_predict.py"
+environment = "uv-isolated python 3.12 + torch==2.8.0+cu128 + torch-geometric==2.6.1 + pot + rdkit (envs/chem-round6.requirements.lock.txt)"
+
+[input]
+space = "normalize_total_10000_log1p"
+context_graph = "per-cell-line untreated-control coexpression graph over all 8,694 genes (node features = [control_mean, control_std]; top 250,000 non-self directed |r| edges matching the paper's 240,000-250,000 edge density, built strictly without treated cells)"
+drug_dose_conditioning = "standardized finite RDKit2D descriptors concatenated with log10(dose_nM) / 4.0 -> embd_pert MLP([D+1, 124], 'Sigmoid')"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "PrePR-CT GNN (TransformerConv + max-pool + control expression + perturbation MLP) transforming sampled marginal held-out controls across all 8,694 ordered genes"
+
+[training]
+seed = 42
+epochs = 100
+batch_size = 512
+hidden_channels = 128
+in_head = 1
+learning_rate = 0.001
+weight_decay = 0.00001
+top_directed_edges_per_context = 250000
+development_pool = "train-plus-validation (fixed-budget 100-epoch upstream config_train_NeurIPS.yaml without validation checkpoint selection)"
+loss = "condition-grouped exact Earth Mover's Distance (ot.lp.emd2 over Euclidean pairwise cost)"

@@ -45,11 +45,22 @@ EXPANSION_CANDIDATES = {
         "occam",
         "perturbnet",
         "scelmo-gears",
+        "scgenept",
         "sclambda-native",
         "scouter",
     },
-    "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam", "pie"},
-    "chemical-context": {"cellflow", "cmonge-rdkit", "crisp", "latent-additive", "prnet", "squidiff", "vci"},
+    "genetic-context": {"cellflow", "gperturb", "latent-additive", "occam", "pie", "txpert-xcell-gat", "vci"},
+    "chemical-context": {
+        "cellflow",
+        "cmonge-rdkit",
+        "crisp",
+        "cyclecdr",
+        "latent-additive",
+        "prepr-ct",
+        "prnet",
+        "squidiff",
+        "vci",
+    },
 }
 
 
@@ -288,9 +299,7 @@ def evaluate_fold(
             ):
                 print(f"current {track.task}/{model}/{fold_id}/seed-{seed}", flush=True)
                 continue
-            pending.append(
-                (model, seed, prediction_path, prediction_manifest, profile_path, profile_manifest, output)
-            )
+            pending.append((model, seed, prediction_path, prediction_manifest, profile_path, profile_manifest, output))
     if not pending:
         return
 
@@ -309,9 +318,7 @@ def evaluate_fold(
 
     for model, seed, prediction_path, prediction_manifest, profile_path, profile_manifest, output in pending:
         prediction = _load_prediction_for_evaluation(prediction_path)
-        profile_prediction = (
-            _load_prediction_for_evaluation(profile_path) if profile_path != prediction_path else None
-        )
+        profile_prediction = _load_prediction_for_evaluation(profile_path) if profile_path != prediction_path else None
         detail = evaluate_prediction(
             prepared,
             prediction,
@@ -364,7 +371,9 @@ def main() -> int:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--model", action="append", help="model in the frozen panel; repeatable")
     selection.add_argument("--expansion-model", action="append", help="score a candidate separately; repeatable")
-    selection.add_argument("--sclambda-secondary", action="store_true", help="score the matched centroid lift on Track 1")
+    selection.add_argument(
+        "--sclambda-secondary", action="store_true", help="score the matched centroid lift on Track 1"
+    )
     parser.add_argument("--workers", type=int, default=0)
     args = parser.parse_args()
 
@@ -379,8 +388,10 @@ def main() -> int:
             expected_time = _json(track.experiment_manifest)["time_hours"]
             actual_times = pd.to_numeric(view.obs["time"], errors="raise")
             if view.shape != (25861, 8694) or not actual_times.eq(expected_time).all():
-                parser.error(f"Track 3 requires 25,861 cells and 8,694 genes at {expected_time} h; "
-                             f"found {view.shape} and exposure counts {actual_times.value_counts(dropna=False).to_dict()}")
+                parser.error(
+                    f"Track 3 requires 25,861 cells and 8,694 genes at {expected_time} h; "
+                    f"found {view.shape} and exposure counts {actual_times.value_counts(dropna=False).to_dict()}"
+                )
             if file_checksum(track.truth) != "f18d5db7df17a55d1b8bac8664ee68b2cb87dff76fea1812ed1a5ee780380143":
                 parser.error("Track 3 expression differs from the frozen 24-hour view")
         finally:

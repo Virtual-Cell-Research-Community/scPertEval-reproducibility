@@ -3,11 +3,13 @@ chemical_context_transfer,biolord,1.0,104,0.009615384615384616,Chemical context 
 chemical_context_transfer,cellflow,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,cmonge-rdkit,2.0,104,0.019230769230769232,Chemical context transfer
 chemical_context_transfer,cpa,0.0,104,0.0,Chemical context transfer
-chemical_context_transfer,crisp,14.0,104,0.1346153846153846,Chemical context transfer
+chemical_context_transfer,crisp,13.0,104,0.125,Chemical context transfer
+chemical_context_transfer,cyclecdr,1.0,104,0.009615384615384616,Chemical context transfer
 chemical_context_transfer,fold-mean,7.0,104,0.0673076923076923,Chemical context transfer
 chemical_context_transfer,latent-additive,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,linear,4.0,104,0.038461538461538464,Chemical context transfer
 chemical_context_transfer,no-change,0.0,104,0.0,Chemical context transfer
+chemical_context_transfer,prepr-ct,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,prnet,3.0,104,0.028846153846153848,Chemical context transfer
 chemical_context_transfer,sams-vae-s,64.0,104,0.6153846153846154,Chemical context transfer
 chemical_context_transfer,scdisinfact,1.0,104,0.009615384615384616,Chemical context transfer
@@ -32,10 +34,11 @@ essential_perturbation_generalization,occam,1.0,124,0.008064516129032258,Perturb
 essential_perturbation_generalization,perturbnet,0.0,124,0.0,Perturbation generalization
 essential_perturbation_generalization,presage,22.0,124,0.1774193548387097,Perturbation generalization
 essential_perturbation_generalization,scelmo-gears,0.0,124,0.0,Perturbation generalization
-essential_perturbation_generalization,scgpt,22.0,124,0.1774193548387097,Perturbation generalization
+essential_perturbation_generalization,scgenept,10.0,124,0.08064516129032258,Perturbation generalization
+essential_perturbation_generalization,scgpt,13.0,124,0.10483870967741936,Perturbation generalization
 essential_perturbation_generalization,sclambda-native,3.0,124,0.024193548387096774,Perturbation generalization
 essential_perturbation_generalization,scouter,0.0,124,0.0,Perturbation generalization
-essential_perturbation_generalization,tabicl,67.0,124,0.5403225806451613,Perturbation generalization
+essential_perturbation_generalization,tabicl,66.0,124,0.532258064516129,Perturbation generalization
 essential_perturbation_generalization,txpert-public,0.0,124,0.0,Perturbation generalization
 genetic_context_transfer,biolord,0.0,124,0.0,Genetic context transfer
 genetic_context_transfer,cellflow,0.0,124,0.0,Genetic context transfer
@@ -43,9 +46,11 @@ genetic_context_transfer,cpa,2.0,124,0.016129032258064516,Genetic context transf
 genetic_context_transfer,fold-mean,26.0,124,0.20967741935483872,Genetic context transfer
 genetic_context_transfer,gperturb,0.0,124,0.0,Genetic context transfer
 genetic_context_transfer,latent-additive,0.0,124,0.0,Genetic context transfer
-genetic_context_transfer,linear,66.0,124,0.532258064516129,Genetic context transfer
-genetic_context_transfer,no-change,2.0,124,0.016129032258064516,Genetic context transfer
+genetic_context_transfer,linear,62.0,124,0.5,Genetic context transfer
+genetic_context_transfer,no-change,0.0,124,0.0,Genetic context transfer
 genetic_context_transfer,occam,2.0,124,0.016129032258064516,Genetic context transfer
 genetic_context_transfer,pie,25.0,124,0.20161290322580644,Genetic context transfer
 genetic_context_transfer,scdisinfact,0.0,124,0.0,Genetic context transfer
 genetic_context_transfer,state,1.0,124,0.008064516129032258,Genetic context transfer
+genetic_context_transfer,txpert-xcell-gat,6.0,124,0.04838709677419355,Genetic context transfer
+genetic_context_transfer,vci,0.0,124,0.0,Genetic context transfer

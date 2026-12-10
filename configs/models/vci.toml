@@ -2,7 +2,7 @@ schema_version = 1
 id = "vci"
 title = "VCI"
 capability = "population"
-modalities = ["chemical"]
+modalities = ["genetic", "chemical"]
 tasks = ["leave-one-context-out"]
 
 [implementation]
@@ -12,11 +12,13 @@ license = "MIT"
 
 [adapter]
 path = "models/vci/train_predict.py"
+genetic_context_path = "models/vci/train_genetic_context.py"
 environment = "uv-isolated python 3.11 + torch==2.8.0+cu128 (envs/vci.requirements.lock.txt)"
 
 [input]
 space = "normalize_total_10000_log1p"
 dose_encoding = "published SciplexPrep.ipynb dose_nM / 10000.0 multiplying one-hot drug indicator (embed_treatments = false)"
+genetic_treatment_encoding = "published MarsonPrep.ipynb 481-dimensional unit one-hot treatment indicator (dose = 1.0, embed_treatments = false)"
 covariates = ["context"]
 counterfactual_reference_pools = "fit treated cells only within their own context (sample_cf = true, cf_samples = 20); validation and held-out cells excluded"
 

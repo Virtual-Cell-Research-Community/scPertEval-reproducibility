@@ -1,0 +1,43 @@
+schema_version = 1
+id = "scgenept"
+title = "scGenePT (NCBI+UniProt)"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["unseen-perturbation"]
+
+[implementation]
+repository = "https://github.com/czi-ai/scGenePT"
+revision = "5847c57e4ccc897476d8458734d5f5b3a845816c"
+base_scgpt_repository = "https://github.com/bowang-lab/scGPT"
+base_scgpt_revision = "cebd6fae655b9c585a4807daa3ac31bb764f06b4"
+variant = "scgenept_ncbi+uniprot_gpt (scGPT_human whole-human checkpoint + NCBI gene & UniProt protein GPT-3.5 text embeddings)"
+license = "MIT"
+genept_embeddings_s3 = "s3://czi-scgenept-public/models/gene_embeddings/NCBI+UniProt_embeddings-gpt3.5-ada.pkl"
+genept_embeddings_sha256 = "16b51762028d1212a7aaea7573ac9e3bf80e2e43d19727a4ca5767edd8506df9"
+
+[adapter]
+path = "models/scgenept/train_predict.py"
+environment = "models/pixi.toml#scgpt (FlashAttention-2 + scgpt@cebd6fae655b)"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "per-gene perturbation indicator (pert_pad_id = 2) + pretrained scGPT token/value embeddings + trainable GenePTEncoder over 1,536-dim NCBI+UniProt GPT-3.5 embeddings"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "mean predicted expression profile over 300 resampled K562 control cells across all 8,563 ordered genes; lifted via shared control-residual lift for single-cell and DE protocols"
+
+[training]
+seed = 42
+epochs = 15
+batch_size = 64
+eval_batch_size = 64
+dropout = 0.2
+learning_rate = 0.0001
+schedule_interval = 1
+schedule_gamma = 0.9
+max_seq_len = 1536
+early_stop_patience = 10
+sequence_sampling = "target-preserving slice_training_sequences (retains 100% of pert_flags > 0 tokens)"
+selection = "best validation Pearson correlation on frozen fold validation targets"

@@ -15,8 +15,8 @@
     "pair_coverage_sha256": "292447736146d1e79d38b16302ee51e483f462841d3c8a908bdb2ea897715681",
     "task_manifest_sha256": "5e5de2ceb538836d0366e795cd798ebc40b85e3c0092238762cc4530b56464d0"
   },
-  "n_detail_bundles": 206,
-  "n_detail_rows": 6716288,
+  "n_detail_bundles": 225,
+  "n_detail_rows": 7381480,
   "n_eligible_protocol_pairs": 20608,
   "n_protocol_pairs": 21030,
   "n_protocols_by_task": {
@@ -30,21 +30,21 @@
     "interval": "percentile, 95%",
     "replicates": 1000,
     "seed": 42,
-    "sha256": "cba4d4c5f9866eefc01a45e1cc0fc0525e5a02fbf8a6a2e302669d5de24c3e73",
+    "sha256": "4dd255ac2ee98a56903310e306b6a464d46b7d911c9ec791f7409d6081b27d0d",
     "statistic": "mean within fold, equal mean across folds"
   },
   "primary_aggregation": "mean within fold, then equal mean across folds",
-  "reproducibility_revision": "9a23bb5",
+  "reproducibility_revision": "d8ed3c3",
   "schema_version": 1,
-  "score_checksums_sha256": "d0be9d7389460ce7de851f81741fe46157d3e669f5bdf7058520635bddab3b64",
+  "score_checksums_sha256": "8c68b974d1c72cf77b57f5ea24febfe8a07e46203b7e544d6e79a54a95062e7c",
   "scperteval_revision": "a957c5760754b6290f5baf2683447419274acbdb",
   "source_data_sha256": {
-    "bump-plot-source.csv": "31e1db5aad54fee2f4323a417e62ceb91a13f90472f4cee965a2a50764b58f13",
-    "concrete-factor-contrasts.csv": "983506bc9d0082bd8046779405505d6416a4697fab363a8afef9db6ed73c5e34",
-    "factor-sensitivity.csv": "557232b808b572b62067d2cf8a42e33df90e1524cc7ced1c784de3b20f10c148",
-    "protocol-rankings.csv": "6c4059526fb09877d706cb5c1a0c200b132004b797cf964cf2dbd2646d6cda6e",
-    "task-protocol-disagreement.csv": "7a47538fbf235c345eca63d85a69373816960d45c93d82a7269845f57e81fb55",
-    "winner-shares.csv": "7fa28064fae8b7d77e9367a4d3df485d1a827d4594b98837c6a936194dd0211e"
+    "bump-plot-source.csv": "44130caeba51db5044bab76fab588a0407d19143a89c8d63258275a13572024d",
+    "concrete-factor-contrasts.csv": "caf54be193f97cb8be5c7ac49aef4d02830c1fab24bec4b8a1bc78ea97777f97",
+    "factor-sensitivity.csv": "4d423abc5731319d0cced49e79fd1f3421c6af3226f8dd504a4eef831cd49c38",
+    "protocol-rankings.csv": "0436ffaf13ef7e20e84796d7879ec30732c2df82305f53e4e45d824905b793ce",
+    "task-protocol-disagreement.csv": "4f1d86804acd5981754d7c730ea806c24dddd96185108035134c07fee2bfd7aa",
+    "winner-shares.csv": "f68fa2947e278681a8225994da2a342fd89c6af46d2c7f8f81bda9390da03d6d"
   },
   "tasks_pooled": false,
   "vote_weighting": "equal",

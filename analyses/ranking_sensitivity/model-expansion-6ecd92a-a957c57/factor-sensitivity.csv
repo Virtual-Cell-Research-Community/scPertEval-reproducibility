@@ -1,27 +1,27 @@
 task,factor,n_matched_contrasts,n_winner_changes,winner_change_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
-chemical_context_transfer,aggregation,104,43,0.41346153846153844,0.08389423076923076,0.06666666666666667,Chemical context transfer
-chemical_context_transfer,centering,8,1,0.125,0.2625,0.2375,Chemical context transfer
-chemical_context_transfer,cross_perturbation,7,2,0.2857142857142857,0.33452380952380956,0.35833333333333334,Chemical context transfer
-chemical_context_transfer,evaluation_family,158,123,0.7784810126582279,0.34082278481012657,0.3208333333333333,Chemical context transfer
-chemical_context_transfer,expression_space,4,3,0.75,0.10833333333333334,0.12083333333333333,Chemical context transfer
-chemical_context_transfer,feature_panel,159,47,0.29559748427672955,0.18846960167714882,0.18333333333333332,Chemical context transfer
-chemical_context_transfer,score_function,187,59,0.3155080213903743,0.23003565062388592,0.20833333333333334,Chemical context transfer
-chemical_context_transfer,weighting,1,0,0.0,0.23333333333333334,0.23333333333333334,Chemical context transfer
-essential_perturbation_generalization,aggregation,124,22,0.1774193548387097,0.10103337522692361,0.08441558441558442,Perturbation generalization
-essential_perturbation_generalization,centering,10,4,0.4,0.1904761904761905,0.2012987012987013,Perturbation generalization
-essential_perturbation_generalization,cross_perturbation,8,8,1.0,0.3241341991341991,0.3333333333333333,Perturbation generalization
-essential_perturbation_generalization,evaluation_family,172,62,0.36046511627906974,0.2190174166918353,0.19264069264069264,Perturbation generalization
-essential_perturbation_generalization,expression_space,4,0,0.0,0.20562770562770563,0.16883116883116883,Perturbation generalization
-essential_perturbation_generalization,feature_panel,183,76,0.41530054644808745,0.1606226196390131,0.1471861471861472,Perturbation generalization
-essential_perturbation_generalization,score_function,209,69,0.33014354066985646,0.1702810745872947,0.15151515151515152,Perturbation generalization
-essential_perturbation_generalization,target_policy,13,0,0.0,0.036297036297036296,0.012987012987012988,Perturbation generalization
-essential_perturbation_generalization,weighting,1,1,1.0,0.329004329004329,0.329004329004329,Perturbation generalization
-genetic_context_transfer,aggregation,124,27,0.21774193548387097,0.053519061583577714,0.030303030303030304,Genetic context transfer
-genetic_context_transfer,centering,10,7,0.7,0.42878787878787883,0.48484848484848486,Genetic context transfer
-genetic_context_transfer,cross_perturbation,8,8,1.0,0.4583333333333333,0.5454545454545454,Genetic context transfer
-genetic_context_transfer,evaluation_family,172,69,0.4011627906976744,0.25052854122621565,0.21212121212121213,Genetic context transfer
-genetic_context_transfer,expression_space,4,0,0.0,0.16666666666666669,0.11363636363636363,Genetic context transfer
-genetic_context_transfer,feature_panel,183,78,0.4262295081967213,0.12046696472925982,0.07575757575757576,Genetic context transfer
-genetic_context_transfer,score_function,209,104,0.49760765550239233,0.21277366971146874,0.16666666666666666,Genetic context transfer
-genetic_context_transfer,target_policy,13,0,0.0,0.016317016317016316,0.0,Genetic context transfer
-genetic_context_transfer,weighting,1,1,1.0,0.3939393939393939,0.3939393939393939,Genetic context transfer
+chemical_context_transfer,aggregation,104,44,0.4230769230769231,0.07981397687280041,0.06535947712418301,Chemical context transfer
+chemical_context_transfer,centering,8,1,0.125,0.2777777777777778,0.2647058823529412,Chemical context transfer
+chemical_context_transfer,cross_perturbation,7,2,0.2857142857142857,0.34547152194211017,0.35947712418300654,Chemical context transfer
+chemical_context_transfer,evaluation_family,158,124,0.7848101265822784,0.33953834698436336,0.31699346405228757,Chemical context transfer
+chemical_context_transfer,expression_space,4,3,0.75,0.1111111111111111,0.12091503267973856,Chemical context transfer
+chemical_context_transfer,feature_panel,159,48,0.3018867924528302,0.18925473753442676,0.1568627450980392,Chemical context transfer
+chemical_context_transfer,score_function,187,61,0.32620320855614976,0.23204361958687217,0.20915032679738563,Chemical context transfer
+chemical_context_transfer,weighting,1,0,0.0,0.2222222222222222,0.2222222222222222,Chemical context transfer
+essential_perturbation_generalization,aggregation,124,28,0.22580645161290322,0.1022886650516384,0.08695652173913043,Perturbation generalization
+essential_perturbation_generalization,centering,10,3,0.3,0.183399209486166,0.19367588932806323,Perturbation generalization
+essential_perturbation_generalization,cross_perturbation,8,8,1.0,0.33300395256917,0.3458498023715415,Perturbation generalization
+essential_perturbation_generalization,evaluation_family,172,66,0.38372093023255816,0.22472194135490395,0.1976284584980237,Perturbation generalization
+essential_perturbation_generalization,expression_space,4,0,0.0,0.2075098814229249,0.17193675889328064,Perturbation generalization
+essential_perturbation_generalization,feature_panel,183,84,0.45901639344262296,0.1783191861595283,0.16996047430830039,Perturbation generalization
+essential_perturbation_generalization,score_function,209,86,0.41148325358851673,0.17381848440720918,0.15019762845849802,Perturbation generalization
+essential_perturbation_generalization,target_policy,13,1,0.07692307692307693,0.051687442991790816,0.011857707509881422,Perturbation generalization
+essential_perturbation_generalization,weighting,1,1,1.0,0.35177865612648224,0.35177865612648224,Perturbation generalization
+genetic_context_transfer,aggregation,124,29,0.23387096774193547,0.05308401276143212,0.04395604395604396,Genetic context transfer
+genetic_context_transfer,centering,10,7,0.7,0.34615384615384615,0.37362637362637363,Genetic context transfer
+genetic_context_transfer,cross_perturbation,8,8,1.0,0.41208791208791207,0.4835164835164835,Genetic context transfer
+genetic_context_transfer,evaluation_family,172,84,0.4883720930232558,0.24073600817786867,0.21978021978021978,Genetic context transfer
+genetic_context_transfer,expression_space,4,0,0.0,0.1620879120879121,0.1043956043956044,Genetic context transfer
+genetic_context_transfer,feature_panel,183,78,0.4262295081967213,0.12021857923497267,0.08791208791208792,Genetic context transfer
+genetic_context_transfer,score_function,209,122,0.583732057416268,0.19527840580472158,0.16483516483516483,Genetic context transfer
+genetic_context_transfer,target_policy,13,0,0.0,0.01352493660185968,0.0,Genetic context transfer
+genetic_context_transfer,weighting,1,1,1.0,0.31868131868131866,0.31868131868131866,Genetic context transfer

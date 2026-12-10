@@ -246,7 +246,7 @@ def winner_share_plot(shares: pd.DataFrame, *, dark: bool = False, tag: str | No
         + scale_color_identity()
         + scale_y_continuous(limits=(0, 1), breaks=[0, 0.25, 0.5, 0.75, 1], labels=percent, expand=(0, 0))
         + labs(x="", y="Share of protocols won by each model (tied winners share credit)", tag=tag)
-        + guides(fill=guide_legend(nrow=3))
+        + guides(fill=guide_legend(nrow=4))
         + paper_theme(dark)
         + theme(
             legend_position="bottom",

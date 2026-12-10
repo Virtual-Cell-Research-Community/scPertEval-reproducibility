@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 206 model-fold bundles (22 perturbation-generalization, 12 genetic-context, and 16 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "path": "results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 225 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 18 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -221,6 +221,7 @@
           "occam",
           "perturbnet",
           "scelmo-gears",
+          "scgenept",
           "sclambda-native",
           "scouter"
         ],
@@ -229,13 +230,17 @@
           "gperturb",
           "latent-additive",
           "occam",
-          "pie"
+          "pie",
+          "txpert-xcell-gat",
+          "vci"
         ],
         "chemical_context_transfer": [
           "cellflow",
           "cmonge-rdkit",
           "crisp",
+          "cyclecdr",
           "latent-additive",
+          "prepr-ct",
           "prnet",
           "squidiff",
           "vci"

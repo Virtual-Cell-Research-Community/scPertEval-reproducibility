@@ -1,0 +1,57 @@
+schema_version = 1
+id = "cyclecdr"
+title = "cycleCDR"
+capability = "population"
+modalities = ["chemical"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/hliulab/cycleCDR"
+revision = "0e4db79469882c898410a1111f9ce229a9f1ef4b"
+license = "MIT"
+note = "Admitted on Track 3 (chemical context transfer), where cycleCDR conditions on RDKit SMILES molecular graphs via GATNet multiplied by a dose MLP; excluded on Track 1 because upstream Rep1K562Dataset passes an arbitrary scalar dictionary index / 10000 with no biological prior."
+
+[adapter]
+path = "models/cyclecdr/train_predict.py"
+environment = "uv-isolated python 3.12 + torch==2.8.0+cu128 + torch-geometric==2.6.1 + rdkit (envs/chem-round6.requirements.lock.txt)"
+
+[input]
+space = "normalize_total_10000_log1p"
+internal_scaling = "log1p / 10.0 during cycle-GAN/AE training, restored by * 10.0 on prediction (matching upstream CPAGATDataset)"
+drug_conditioning = "RDKit SMILES molecular graph (78 atom features -> GATNet 128-d) elementwise multiplied by dose_encoder MLP([1, 128]) on log10(dose_nM) / 4.0"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "cycle-consistent generator netG_A transforming sampled marginal held-out control cells at target (drug, dose) across all 8,694 ordered genes"
+
+[training]
+seed = 42
+epochs = 60
+batch_size = 512
+g_lr = 0.0006118866443065135
+g_weight_decay = 0.00001
+g_step_size = 9
+g_gamma = 0.7744904228045778
+d_lr = 0.0004955278440097633
+d_weight_decay = 0.00001
+d_step_size = 5
+d_gamma = 0.576530106318522
+drug_lr = 0.0063025230002725675
+drug_weight_decay = 0.00007177790871803997
+drug_step_size = 8
+drug_gamma = 0.5951353256039398
+lambda_idt = 0.9942562041056241
+lambda_A = 7.297871671609691
+lambda_B = 6.02809633312018
+lambda_gen_A = 2.736054344954634
+lambda_gen_B = 1.6400092178374321
+lambda_cycle_a_rec = 4.98691436943515
+lambda_mse_de_gene = 1.0
+lambda_mse_other_gene = 0.5
+lambda_disc_A = 1.0
+lambda_disc_B = 1.0
+encode_dropout = 0.00018234081931905094
+decode_dropout = 0.10490163435693378
+discriminator_dropout = 0.00469583364701788
+selection = "best validation mean(R2_all, R2_de50) across the 4 frozen round-robin (context, drug, dose) validation pairs"

@@ -1,0 +1,55 @@
+schema_version = 1
+id = "txpert-xcell-gat"
+title = "TxPert (cross-cell-line STRING GAT)"
+capability = "point"
+modalities = ["genetic"]
+tasks = ["leave-one-context-out"]
+
+[implementation]
+repository = "https://github.com/valence-labs/TxPert"
+revision = "08d82eea86746b044cf7531f4ec8c5f60e1cb73f"
+variant = "cross-cell-line single-graph STRING GATv2 without basal encoder (configs/config-x-cell-gat.yaml)"
+license = "Recursion Non-Commercial End User License Agreement"
+proprietary_knowledge_graphs = false
+
+[adapter]
+path = "models/txpert_xcell/train_predict.py"
+audit = "models/txpert_xcell/audit_cohort.py"
+environment = "uv-isolated python 3.12 + torch==2.8.0+cu128 + torch-geometric==2.6.1 + lightning==2.5.1 (envs/txpert-xcell.requirements.lock.txt)"
+
+[input]
+space = "normalize_total_10000_log1p"
+perturbation_conditioning = "STRING v11.5 top-20 GATv2 perturbation graph across all 480 frozen targets + control (including SHA-256-pinned official STRING v11.5 interaction-partner supplement for all 13 omitted targets with STRING v11.5 edges [479/480]; C16orf86 [0 STRING v11.5 edges] and FAM229A [0 within-480 edges] train via TxPert's native learned perturbation node embeddings with GATv2 self-loops and skip_cat across the 3 training cell lines, matching Track 2 Occam)"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "marginal held-out control mean plus predicted perturbation shift across all 6,640 ordered genes; lifted via shared control-residual lift for single-cell and DE protocols"
+
+[training]
+seed = 42
+epochs = 50
+batch_size = 64
+learning_rate = 0.001
+warmup_epochs = 5
+scheduler = "cosine"
+early_stop_monitor = "val_pearson_delta"
+early_stop_patience = 40
+checkpoint_every_n_epochs = 1
+no_basal_model = true
+hidden_dim = 512
+latent_dim = 64
+dropout = 0.2
+pert_model_type = "gnn"
+pert_layer_type = "gat_v2"
+pert_num_layers = 4
+pert_hidden_dim = 128
+pert_num_heads = 2
+pert_skip = "skip_cat"
+pert_dropout = 0.0
+pert_concat = true
+pert_add_self_loops = true
+graph_type = "string"
+graph_reduce2perts = true
+graph_norm_weights = false
+graph_mode = "top_20"
