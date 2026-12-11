@@ -371,7 +371,7 @@ def main() -> int:
     if args.pilot and "pilot" not in str(args.runs_root).lower():
         raise ValueError("--pilot runs must target an isolated pilot --runs-root containing 'pilot'")
 
-    declaration = ROOT / "configs/models/vci-genetic-context.toml"
+    declaration = ROOT / "configs/models/vci.toml"
     conf = tomllib.loads(declaration.read_text())
     settings = conf["training"]
     revision = conf["implementation"]["revision"]

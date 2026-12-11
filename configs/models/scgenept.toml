@@ -7,7 +7,7 @@ tasks = ["unseen-perturbation"]
 
 [implementation]
 repository = "https://github.com/czi-ai/scGenePT"
-revision = "5847c57e4ccc897476d8458734d5f5b3a845816c"
+revision = "5847c57e4cccd9949a7f0b5f3775d5dcae5a5eac"
 base_scgpt_repository = "https://github.com/bowang-lab/scGPT"
 base_scgpt_revision = "cebd6fae655b9c585a4807daa3ac31bb764f06b4"
 variant = "scgenept_ncbi+uniprot_gpt (scGPT_human whole-human checkpoint + NCBI gene & UniProt protein GPT-3.5 text embeddings)"

@@ -19,8 +19,7 @@ def test_every_model_toml_declares_a_supported_evaluation_transform() -> None:
     for path in sorted((ROOT / "configs" / "models").glob("*.toml")):
         config = tomllib.loads(path.read_text())
         transform = config.get("output", {}).get("evaluation_transform")
-        if transform is None:
-            continue
+        assert transform is not None, f"{path.name} is missing [output].evaluation_transform"
         transformed = apply_prediction_evaluation_transform(sample, str(transform))
         assert transformed.shape == sample.shape, f"{path.name} failed transform {transform!r}"
 

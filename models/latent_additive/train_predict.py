@@ -139,11 +139,18 @@ def main():
     contexts = sorted(split["contexts"])
     if set(data.obs.model_perturbation[train].astype(str)) != {*conditions, "control"}:
         raise ValueError("Training fold is missing a modeled perturbation")
+    is_treated = data.obs.model_perturbation.astype(str).to_numpy() != "control"
+    train_targets = np.flatnonzero(train & is_treated)
+    val_targets = np.flatnonzero(val & is_treated)
+    if len(train_targets) == 0 or len(val_targets) == 0:
+        raise ValueError("Perturbed target partitions must be non-empty")
+    if (data.obs.context.astype(str).to_numpy()[train_targets] == context).any():
+        raise AssertionError("Leakage check failed: held-out context cell entered train_targets")
     train_pairs = ContextPairs(data, conditions, contexts, SEED)
     val_pairs = ContextPairs(data, conditions, contexts, SEED)
-    train_loader = DataLoader(np.flatnonzero(train), batch_size=settings["batch_size"], shuffle=True,
+    train_loader = DataLoader(train_targets, batch_size=settings["batch_size"], shuffle=True,
                               collate_fn=train_pairs, generator=torch.Generator().manual_seed(SEED))
-    val_loader = DataLoader(np.flatnonzero(val), batch_size=settings["batch_size"], collate_fn=val_pairs)
+    val_loader = DataLoader(val_targets, batch_size=settings["batch_size"], collate_fn=val_pairs)
     model = LatentAdditive(n_genes=n_genes, n_perts=len(conditions), transform=None,
                            context={"covariate_uniques": {"context": contexts}}, evaluation=OmegaConf.create({}),
                            **model_settings)
@@ -191,7 +198,8 @@ def main():
     measured.write_text(json.dumps({"preparation_and_fit_seconds": fitted-started, "prediction_and_validation_seconds":
         time.monotonic()-fitted, "torch_peak_reserved_bytes": torch.cuda.max_memory_reserved(),
         "epochs": trainer.current_epoch, "min_validation_loss": checkpoint.best_model_score.item(),
-        "training_cells": int(train.sum()), "validation_cells": int(val.sum())}, indent=2) + "\n")
+        "training_cells": int(len(train_targets)), "validation_cells": int(len(val_targets)),
+        "development_pool_cells": int(train.sum())}, indent=2) + "\n")
     complete_run(handle, {"prediction": output, "prediction_manifest": manifest_path, "checkpoint": best_path,
         "runtime": measured}, precomputed_checksums={"prediction": manifest["artifact"]["sha256"]})
     print(f"Wrote {result.shape} predictions to {output}")

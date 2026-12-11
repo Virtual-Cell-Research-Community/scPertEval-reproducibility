@@ -45,7 +45,7 @@ from workflows.run_contract import (
 DATASET = "sciplex3-nine-drug-context-transfer"
 VIEW_SHA256 = "f18d5db7df17a55d1b8bac8664ee68b2cb87dff76fea1812ed1a5ee780380143"
 EXPECTED_SHAPE = (25861, 8694)
-EXPR_SCALE = 10.0
+EXPR_SCALE = 1.0
 UPSTREAM_FILES = (
     "cycleCDR/dataset/pre_smile_data.py",
     "cycleCDR/model/gat.py",
@@ -460,6 +460,8 @@ def evaluate_validation(
     model.eval()
     r2_all_list: list[float] = []
     r2_de_list: list[float] = []
+    r2_all_raw_list: list[float] = []
+    r2_de_raw_list: list[float] = []
     with torch.inference_mode():
         for ctx, cond_label in sorted(val_pairs):
             val_rows = np.flatnonzero((dev_contexts == ctx) & (dev_labels == cond_label))
@@ -479,13 +481,23 @@ def evaluate_validation(
                 preds.append(out.detach().cpu().numpy())
             yp_mean = np.concatenate(preds, axis=0).mean(axis=0)
             yt_mean = dev_X[val_rows].mean(axis=0)
-            r2_all_list.append(float(r2_score(yt_mean, yp_mean)))
+            raw_all = float(r2_score(yt_mean, yp_mean))
             de_idx = val_de_indices[(ctx, cond_label)]
-            r2_de_list.append(float(r2_score(yt_mean[de_idx], yp_mean[de_idx])))
+            raw_de = float(r2_score(yt_mean[de_idx], yp_mean[de_idx]))
+            r2_all_raw_list.append(raw_all)
+            r2_de_raw_list.append(raw_de)
+            r2_all_list.append(max(raw_all, 0.0))
+            r2_de_list.append(max(raw_de, 0.0))
     model.train()
     r2_all = float(np.mean(r2_all_list))
     r2_de50 = float(np.mean(r2_de_list))
-    return {"val_r2_all": r2_all, "val_r2_de50": r2_de50, "val_score": 0.5 * (r2_all + r2_de50)}
+    return {
+        "val_r2_all": r2_all,
+        "val_r2_de50": r2_de50,
+        "val_r2_all_unclamped": float(np.mean(r2_all_raw_list)),
+        "val_r2_de50_unclamped": float(np.mean(r2_de_raw_list)),
+        "val_score": 0.5 * (r2_all + r2_de50),
+    }
 
 
 def main() -> int:

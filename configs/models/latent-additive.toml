@@ -43,9 +43,9 @@ prediction = "decoder conditional mean for each sampled marginal held-out contro
 [training]
 seeds = [42]
 batch_size = 4000
-max_epochs = 10
-min_epochs = 1
+max_epochs = 500
+min_epochs = 5
 patience = 50
 precision = "16-mixed"
 selection = "minimum validation loss"
-reference = "Pinned PerturBench model YAML, configs/trainer/default.yaml and configs/data/sciplex3.yaml (batch size also used by norman19.yaml); the same settings for both tracks"
+reference = "Pinned PerturBench model YAML, NeurIPS 2025 trainer schedule (max_epochs=500, min_epochs=5, early-stopping patience=50), SingleCellPerturbationWithControls perturbed-only targets, and configs/data/sciplex3.yaml (batch size also used by norman19.yaml); the same settings for both tracks"

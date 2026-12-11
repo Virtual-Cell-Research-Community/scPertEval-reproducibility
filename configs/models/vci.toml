@@ -51,4 +51,4 @@ generator_lr = 0.0003
 generator_wd = 4e-7
 opt_step_size = 450
 mc_sample_size = 30
-selection = "best validation mean(R2_all, R2_de50) grouped by (context, drug, dose) over frozen round-robin validation pairs"
+selection = "best validation mean(R2_all, R2_de50) grouped by (context, target) for genetic transfer or (context, drug, dose) for chemical transfer over frozen round-robin validation pairs"

@@ -38,9 +38,11 @@ def chemical_codes(labels, split, structures, encoder):
     return codes
 
 
-def fit(model, diffusion, sampler, expression, paired, features, conditions, steps):
+def fit(model, diffusion, sampler, expression, paired, features, conditions, treated, steps):
     from Squidiff.nn import update_ema
 
+    if len(treated) < BATCH:
+        raise ValueError(f"Need at least {BATCH} treated cells to sample minibatches without replacement")
     rng = np.random.default_rng(42)
     ema = [p.detach().clone() for p in model.parameters()]
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0)
@@ -49,8 +51,8 @@ def fit(model, diffusion, sampler, expression, paired, features, conditions, ste
         if step == 8:
             torch.cuda.synchronize()
             measured = time.monotonic()
-        # The published loop draws the first minibatch of a freshly shuffled loader.
-        idx = rng.choice(len(expression), size=BATCH, replace=False)
+        # Sample perturbed cells paired with same-context untreated controls (matching upstream scrna_datasets).
+        idx = rng.choice(treated, size=BATCH, replace=False)
         x = torch.from_numpy(expression[idx]).cuda()
         baseline = torch.from_numpy(expression[paired[idx]]).cuda()
         chem = features[conditions[idx]]
@@ -68,7 +70,7 @@ def fit(model, diffusion, sampler, expression, paired, features, conditions, ste
         if (step + 1) % 5000 == 0:
             print("Minibatch", step+1, "loss", loss.item(), flush=True)
     torch.cuda.synchronize()
-    return (time.monotonic()-measured)/(steps-8)
+    return (time.monotonic()-measured)/(steps-8), ema
 
 
 def main():
@@ -78,6 +80,7 @@ def main():
     parser.add_argument("--structures", type=Path, required=True)
     parser.add_argument("--runs-root", type=Path, required=True)
     parser.add_argument("--timing-only", action="store_true")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     source = args.upstream.resolve()
     rev = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
@@ -102,11 +105,12 @@ def main():
     root = args.runs_root/"timing" if args.timing_only else args.runs_root
     handle = begin_run(root, experiment=DATASET, model="squidiff", fold=spec["id"], seed=42,
         configuration=dict(model=config, training_steps=steps, schedule_steps=STEPS, batch=BATCH, lr=LR,
-                           ema_rate=.9999, sampling="DDIM", diffusion_steps=1000, checkpoint="final master"),
+                           ema_rate=.9999, sampling="DDIM", diffusion_steps=1000,
+                           checkpoint="ema_0.9999", targets="treated_only"),
         inputs={"view_manifest": meta, "split": split_path, "structures": args.structures,
                 "adapter": Path(__file__), "paired_data_adapter":ROOT/"models/prnet/train_predict.py",
                 "training_recipe": source/"train_squidiff.py"},
-        command=command, repo_root=ROOT)
+        command=command, repo_root=ROOT, force=args.force)
     if handle.skipped:
         print("Verified completed fold", flush=True)
         return
@@ -127,16 +131,26 @@ def main():
         raise ValueError("Invalid training pair")
     if not np.array_equal(data.obs.context.to_numpy(), data.obs.context.to_numpy()[paired]):
         raise ValueError("Control pairing crossed contexts")
+    held = spec["test_context"]
+    treated = np.flatnonzero(labels.to_numpy() != "control")
+    if len(treated) == 0 or (data.obs.context.astype(str).to_numpy()[treated] == held).any():
+        raise ValueError("Invalid treated training rows or held-out leakage")
+    if (paired[treated] == treated).any():
+        raise ValueError("Treated training row paired with itself instead of a control cell")
     features = torch.from_numpy(np.stack([codes[x] for x in ordered])).cuda()
     model, diffusion = create_model_and_diffusion(**config)
     model.cuda()
-    per_step = fit(model, diffusion, UniformSampler(diffusion), data.X, paired, features, conditions, steps)
+    per_step, ema = fit(model, diffusion, UniformSampler(diffusion), data.X, paired, features, conditions, treated, steps)
     print("Synchronized seconds per update", per_step, flush=True)
-    ckpt = handle.directory/"checkpoints/master.pt"
+    master_ckpt = handle.directory/"checkpoints/master.pt"
+    torch.save(model.state_dict(), master_ckpt)
+    with torch.no_grad():
+        for param, ema_param in zip(model.parameters(), ema, strict=True):
+            param.copy_(ema_param)
+    ckpt = handle.directory/"checkpoints/ema_0.9999.pt"
     torch.save(model.state_dict(), ckpt)
     model.load_state_dict(torch.load(ckpt, weights_only=True))
     model.eval()
-    held = spec["test_context"]
     controls = np.flatnonzero((labels=="control") & (data.obs.context==held))
     arrays, names = [], []
     with torch.inference_mode():
@@ -152,8 +166,9 @@ def main():
                 arrays.append(sample.cpu().numpy())
                 names.extend([f"{held}::{label}"]*len(idx))
     obs = pd.DataFrame({"perturbation":names},index=[f"squidiff-{i}" for i in range(len(names))])
+    pred_matrix = np.vstack(arrays)
     out = handle.directory/"predictions/predictions.h5ad"
-    _atomic_write_h5ad(ad.AnnData(np.vstack(arrays),obs=obs,var=data.var.copy()),out)
+    _atomic_write_h5ad(ad.AnnData(pred_matrix,obs=obs,var=data.var.copy()),out)
     manifest = build_prediction_manifest(prediction_path=out, truth_path=raw, dataset_manifest_path=meta,
         split_manifest_path=split_path, capability="population", model_id="squidiff",
         implementation_revision=f"siyuh/Squidiff@{REV}", adapter_revision=repository_revision(ROOT),
@@ -165,8 +180,11 @@ def main():
     stats = handle.directory/"logs/runtime.json"
     stats.write_text(json.dumps(dict(iterations_measured=steps,seconds_per_step=per_step,seconds=elapsed,
         projected_gpu_hours=(elapsed+(STEPS-steps)*per_step)/3600,
-        peak_reserved_bytes=torch.cuda.max_memory_reserved()),indent=2)+"\n")
-    complete_run(handle,dict(prediction=out,prediction_manifest=mp,checkpoint=ckpt,runtime=stats))
+        peak_reserved_bytes=torch.cuda.max_memory_reserved(),
+        n_treated_training_cells=int(len(treated)),
+        pred_min=float(pred_matrix.min()),pred_max=float(pred_matrix.max()),
+        pred_mean=float(pred_matrix.mean()),pred_std=float(pred_matrix.std())),indent=2)+"\n")
+    complete_run(handle,dict(prediction=out,prediction_manifest=mp,checkpoint=ckpt,master_checkpoint=master_ckpt,runtime=stats))
 
 
 if __name__ == "__main__":

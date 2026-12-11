@@ -18,6 +18,15 @@ path = "models/garm/train_predict.py"
 environment = "models/pixi.toml#gears"
 lockfile = "models/pixi.lock"
 
+[input]
+space = "normalize_total_10000_log1p"
+target_prior = "released Figshare GARM perturbation feature matrix (10.6084/m9.figshare.29947694.v3)"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "predicted pseudobulk profile across all 8,563 ordered K562 readout genes"
+
 [training]
 seed = 42
 learning_rate = 0.001

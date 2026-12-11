@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import torch
 
+from models.cyclecdr.train_predict import EXPR_SCALE as CYCLECDR_EXPR_SCALE
+from models.cyclecdr.train_predict import evaluate_validation as cyclecdr_evaluate_validation
 from models.cyclecdr.train_predict import parse_drug_and_scaled_log_dose as cycle_parse_dose
 from models.prepr_ct.train_predict import build_control_coexpression_graphs
 from models.scgenept.train_predict import GenePTEncoder, build_safe_genept_embedding_matrix
@@ -36,7 +38,7 @@ def test_round6_candidates_registered_and_declarations_valid() -> None:
         "txpert-xcell-gat.toml": ("txpert-xcell-gat", "point", "08d82eea86746b044cf7531f4ec8c5f60e1cb73f"),
         "cyclecdr.toml": ("cyclecdr", "population", "0e4db79469882c898410a1111f9ce229a9f1ef4b"),
         "prepr-ct.toml": ("prepr-ct", "population", "85bed3085cc1e1385a0e9675468b5527413b8d81"),
-        "scgenept.toml": ("scgenept", "point", "5847c57e4ccc897476d8458734d5f5b3a845816c"),
+        "scgenept.toml": ("scgenept", "point", "5847c57e4cccd9949a7f0b5f3775d5dcae5a5eac"),
     }
     for filename, (model_id, capability, rev) in expected.items():
         conf = tomllib.loads((ROOT / "configs/models" / filename).read_text())
@@ -48,6 +50,9 @@ def test_round6_candidates_registered_and_declarations_valid() -> None:
         if filename == "vci.toml":
             assert conf["modalities"] == ["genetic", "chemical"]
             assert (ROOT / conf["adapter"]["genetic_context_path"]).is_file()
+            vci_genetic_src = (ROOT / conf["adapter"]["genetic_context_path"]).read_text()
+            assert 'configs/models/vci.toml' in vci_genetic_src
+            assert 'vci-genetic-context.toml' not in vci_genetic_src
 
 
 def test_txpert_string_v11_5_supplement_covers_all_13_official_targets() -> None:
@@ -188,3 +193,126 @@ def test_scgenept_safe_embedding_matrix_preserves_pad_and_encoder_trains() -> No
     assert enc.embedding.weight.grad is not None
     assert float(enc.embedding.weight.grad[0].abs().max()) == 0.0
     assert float(enc.embedding.weight.grad[2].abs().max()) > 0.0
+
+
+def test_cyclecdr_unscaled_log1p_and_clamped_validation_r2() -> None:
+    assert CYCLECDR_EXPR_SCALE == 1.0
+
+    class DummyCycleModel:
+        def eval(self) -> None:
+            pass
+
+        def train(self) -> None:
+            pass
+
+        def predict_treated(self, c_b: torch.Tensor, unique_drug_batch, inv_b: torch.Tensor, dose_b: torch.Tensor) -> torch.Tensor:
+            # Predict control + 0.5 on gene 0..3, creating large error relative to zero-variance validation DE genes 2..3
+            out = c_b.clone()
+            out[:, 2:4] = 2.0
+            return out
+
+    dev_X = np.array(
+        [
+            [1.0, 2.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0, 0.0],
+            [1.5, 2.5, 0.0, 1e-4],
+            [1.5, 2.5, 0.0, 0.0],
+            [1.0, 2.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0, 0.0],
+            [1.1, 2.1, 0.5, 0.8],
+            [0.9, 1.9, 0.4, 0.9],
+        ],
+        dtype=np.float32,
+    )
+    dev_contexts = np.array(["MCF7", "MCF7", "MCF7", "MCF7", "K562", "K562", "K562", "K562"])
+    dev_labels = np.array(
+        [
+            "control",
+            "control",
+            "Flavopiridol HCl::10nM",
+            "Flavopiridol HCl::10nM",
+            "control",
+            "control",
+            "Belinostat (PXD101)::100nM",
+            "Belinostat (PXD101)::100nM",
+        ]
+    )
+    val_pairs = {("MCF7", "Flavopiridol HCl::10nM"), ("K562", "Belinostat (PXD101)::100nM")}
+    val_de_indices = {
+        ("MCF7", "Flavopiridol HCl::10nM"): np.array([2, 3], dtype=np.int64),
+        ("K562", "Belinostat (PXD101)::100nM"): np.array([0, 1], dtype=np.int64),
+    }
+    metrics = cyclecdr_evaluate_validation(
+        DummyCycleModel(),
+        dev_X=dev_X,
+        dev_contexts=dev_contexts,
+        dev_labels=dev_labels,
+        val_pairs=val_pairs,
+        drug_to_idx={"Flavopiridol HCl": 0, "Belinostat (PXD101)": 1},
+        unique_drug_batch=None,
+        val_de_indices=val_de_indices,
+        device="cpu",
+    )
+    assert metrics["val_r2_de50_unclamped"] < -1000.0
+    assert metrics["val_r2_de50"] >= 0.0
+    assert metrics["val_r2_all"] >= 0.0
+    assert metrics["val_score"] == pytest.approx(0.5 * (metrics["val_r2_all"] + metrics["val_r2_de50"]))
+
+
+def test_latent_additive_and_squidiff_bugfix_contracts() -> None:
+    import ast
+
+    import anndata as ad
+    import pandas as pd
+
+    from models.sams_vae_s.train_predict import context_split_masks
+
+    la_conf = tomllib.loads((ROOT / "configs/models/latent-additive.toml").read_text())
+    assert la_conf["training"]["max_epochs"] == 500
+    assert la_conf["training"]["min_epochs"] == 5
+    assert la_conf["training"]["patience"] == 50
+
+    la_src = (ROOT / "models/latent_additive/train_predict.py").read_text()
+    ast.parse(la_src)
+    assert "train_targets = np.flatnonzero(train & is_treated)" in la_src
+    assert "val_targets = np.flatnonzero(val & is_treated)" in la_src
+
+    split = json.loads((ROOT / "configs/experiments/sciplex3-nine-drug-context-transfer.json").read_text())
+    fold_spec = split["folds"][0]
+    held = fold_spec["test_context"]
+    train_ctxs = fold_spec["train_contexts"]
+    val_ctx, val_pert = min(validation_context_pairs(split, 0))
+    other_ctx = next(c for c in train_ctxs if c != val_ctx)
+    obs = pd.DataFrame(
+        {
+            "context": [held, held, val_ctx, val_ctx, other_ctx, other_ctx],
+            "model_perturbation": [
+                "control",
+                val_pert,
+                "control",
+                val_pert,
+                "control",
+                val_pert,
+            ],
+        },
+        index=[f"c{i}" for i in range(6)],
+    )
+    dummy = ad.AnnData(X=np.zeros((6, 3), dtype=np.float32), obs=obs)
+    train, val = context_split_masks(dummy, split, 0)
+    permitted = train | val
+    data = dummy[permitted].copy()
+    train_p, val_p = train[permitted], val[permitted]
+    is_treated = data.obs.model_perturbation.astype(str).to_numpy() != "control"
+    train_targets = np.flatnonzero(train_p & is_treated)
+    val_targets = np.flatnonzero(val_p & is_treated)
+    # Only other_ctx treated cell c5 enters train_targets; zero controls (c0,c2,c4) and zero held-out cells (c0,c1)!
+    assert list(data.obs_names[train_targets]) == ["c5"]
+    assert list(data.obs_names[val_targets]) == ["c3"]
+
+    sq_conf = tomllib.loads((ROOT / "configs/models/squidiff.toml").read_text())
+    assert "0.9999 EMA" in sq_conf["training"]["checkpoint_selection"]
+    sq_src = (ROOT / "models/squidiff/train_context.py").read_text()
+    ast.parse(sq_src)
+    assert 'ckpt = handle.directory/"checkpoints/ema_0.9999.pt"' in sq_src
+    assert "param.copy_(ema_param)" in sq_src
+    assert "idx = rng.choice(treated, size=BATCH, replace=False)" in sq_src

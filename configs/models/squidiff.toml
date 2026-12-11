@@ -34,4 +34,4 @@ batch_size = 64
 learning_rate = 0.0001
 ema_rate = 0.9999
 sampling = "DDIM"
-checkpoint_selection = "final master weights after fixed 100,000-step budget on the full development pool"
+checkpoint_selection = "0.9999 EMA weights after fixed 100,000-step budget over treated cells paired with same-context controls"

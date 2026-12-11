@@ -17,7 +17,7 @@ environment = "uv-isolated python 3.12 + torch==2.8.0+cu128 + torch-geometric==2
 
 [input]
 space = "normalize_total_10000_log1p"
-internal_scaling = "log1p / 10.0 during cycle-GAN/AE training, restored by * 10.0 on prediction (matching upstream CPAGATDataset)"
+internal_scaling = "unscaled normalize_total_10000_log1p (EXPR_SCALE = 1.0, matching upstream single-cell Sciplex3Dataset in cycleCDR/dataset/gat_data.py)"
 drug_conditioning = "RDKit SMILES molecular graph (78 atom features -> GATNet 128-d) elementwise multiplied by dose_encoder MLP([1, 128]) on log10(dose_nM) / 4.0"
 
 [output]
@@ -54,4 +54,4 @@ lambda_disc_B = 1.0
 encode_dropout = 0.00018234081931905094
 decode_dropout = 0.10490163435693378
 discriminator_dropout = 0.00469583364701788
-selection = "best validation mean(R2_all, R2_de50) across the 4 frozen round-robin (context, drug, dose) validation pairs"
+selection = "best validation mean(R2_all, R2_de50) with per-pair max(R2, 0.0) clamping (matching upstream cycleCDR/utils/evaluate.py) across the 4 frozen round-robin (context, drug, dose) validation pairs"

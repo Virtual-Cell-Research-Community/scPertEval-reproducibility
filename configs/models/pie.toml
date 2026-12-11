@@ -17,6 +17,16 @@ preparation = "models/pie/prepare_fold.py"
 environment = "upstream uv sync --frozen --extra process --no-dev"
 lockfile = "upstream uv.lock at implementation.revision"
 
+[input]
+space = "raw_counts_and_normalize_total_10000_log1p"
+de_labeling = "fold-local native gpudge Wilcoxon rank-sum + BH FDR on raw counts separately per train/val split"
+expression_shifts = "pseudobulk control means and deltas on normalize_total_10000_log1p"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "predicted gene-wise log1p shift (delta_p_pred) added to marginal held-out control mean; lifted via shared control-residual lift for single-cell and DE protocols"
+
 [training]
 seed = 42
 experiment = "replogle_wdataset"

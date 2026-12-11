@@ -25,10 +25,12 @@ lockfile = "models/pixi.lock"
 
 [input]
 space = "normalize_total_10000_log1p"
-perturbation_conditioning = "pinned ESM2 embeddings permit unseen-target generalization"
+perturbation_conditioning = "ESM2-15B embeddings (unseen-perturbation); ESM2-650M embeddings (genetic context transfer); radius-4 1,024-bit Morgan count fingerprints + log10(dose_nM) (chemical context transfer)"
+context_conditioning = "per-cell-line mean untreated log1p control profile (leave-one-context-out)"
 
 [output]
-space = "normalize_total_10000_log1p reconstructed from the centered 50-PC model space"
+space = "normalize_total_10000_log1p"
+native_space_note = "reconstructed via centered 50-PC inverse transform (unseen-perturbation) or centered 100-PC inverse transform (context transfer)"
 evaluation_transform = "identity"
 prediction = "native flow-matching population predictions, exactly size-matched to each observed test population"
 
@@ -47,6 +49,20 @@ control_cells_validation = 256
 control_cells_test = 512
 validation_usage = "metrics at the end of training; not checkpoint selection"
 hyperparameter_policy = "Miller et al. published unseen-gene configuration; no dataset-specific tuning"
+
+[training.context_transfer]
+seeds = [42]
+iterations = 500000
+batch_size = 1024
+learning_rate = 0.00005
+optimizer_genetic = "Adam with optax.MultiSteps(every_k_schedule=50)"
+optimizer_chemical = "Adam with optax.MultiSteps(every_k_schedule=20)"
+pca_components = 100
+condition_embedding_dim = 256
+hidden_dims = [2048, 2048, 2048]
+decoder_dims = [4096, 4096, 4096]
+ot_matching = "unbalanced linear Sinkhorn (epsilon=0.5, scale_cost='mean', tau_a=1.0, tau_b=0.98)"
+development_pool = "full permitted development pool (fixed 500,000-iteration upstream cellflow_reproducibility schedule)"
 
 [validation]
 synthetic_gpu_smoke = "passed with the complete published architecture and one training iteration"

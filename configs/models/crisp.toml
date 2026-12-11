@@ -13,8 +13,20 @@ scgpt_checkpoint_sha256 = "9192da0a69b99f7904c2074a7ecec92c11424a5839ae486774b9b
 
 [adapter]
 path = "models/crisp/train_predict.py"
+control_encoder = "models/crisp/prepare_controls.py"
+drug_descriptors = "models/crisp/prepare_descriptors.py"
 environment = "models/pixi.toml#scgpt with geomloss==0.2.6"
 lockfile = "models/pixi.lock"
+
+[input]
+space = "normalize_total_10000_log1p"
+drug_conditioning = "194-dimensional standardized LINCS-sci-Plex RDKit2D descriptors + dose_nM / 10000.0"
+control_conditioning = "frozen pan-cancer scGPT embeddings over untreated controls (6,134 / 8,694 matched genes)"
+
+[output]
+space = "normalize_total_10000_log1p"
+evaluation_transform = "identity"
+prediction = "PertAE stochastic single-cell populations matched to observed condition sizes across all 8,694 ordered genes"
 
 [training]
 seed = 42
