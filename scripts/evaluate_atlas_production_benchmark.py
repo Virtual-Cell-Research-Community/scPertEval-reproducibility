@@ -58,7 +58,6 @@ EXPANSION_CANDIDATES = {
         "latent-additive",
         "prepr-ct",
         "prnet",
-        "squidiff",
         "vci",
     },
 }

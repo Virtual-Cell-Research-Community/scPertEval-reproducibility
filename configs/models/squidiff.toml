@@ -1,6 +1,8 @@
 schema_version = 1
 id = "squidiff"
 title = "Squidiff"
+status = "excluded"
+exclusion_reason = "8,694-gene DDIM reverse diffusion diverged (pred_max = 834.4, pred_mean = 59.51 in log1p space; training MSE plateaued at 0.928) under Squidiff's fixed 1,024-unit MLP denoiser even with 0.9999 EMA weights and perturbed-only training pairs."
 capability = "population"
 modalities = ["chemical"]
 tasks = ["leave-one-context-out"]

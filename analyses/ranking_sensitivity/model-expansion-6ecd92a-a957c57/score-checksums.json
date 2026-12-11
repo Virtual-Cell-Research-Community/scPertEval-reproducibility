@@ -26,9 +26,9 @@
       "holdout-mcf7": "6dd7bf605d6419a74f797cd7ff0b989a0ae722b94237286b3d8521c5317352d8"
     },
     "cyclecdr": {
-      "holdout-a549": "11fa9f94f68dbe54b926dfe0e25a047bde2fd29dc8c0c3fbfe8394c30374126b",
-      "holdout-k562": "096ec0615202d9ebb8b24fada040ccc1cac1711f9aec548d10a2e02bc2da2898",
-      "holdout-mcf7": "9ba8be15dc79a97251b11619b2e8b9bba160e711d55e080b9ae26c16b84fcefa"
+      "holdout-a549": "2593b05289a334bfc91a5ff9331b44cfd352cc31594fc71633a1959181702a56",
+      "holdout-k562": "aca59494c6a0e03b441092d44f6e2f5331685197145e63f164def7c8050eebe7",
+      "holdout-mcf7": "e8e417210f160c2baddf02fecde73f6264dd36c7c0cbd220dc133702d8e73edb"
     },
     "fold-mean": {
       "holdout-a549": "f02f8e061bab080dc6bf042eec26a0d711250d14602b4c9c832baf9fc7735e2b",
@@ -36,9 +36,9 @@
       "holdout-mcf7": "adf3cd5f06f137d5331d914deca09b75bc3ef8d3aea457dea1e0b1544c6c3021"
     },
     "latent-additive": {
-      "holdout-a549": "431df5b55138cd70dc9ce745c79b2940e6b70778cb7798080dc6e3680b84dd1f",
-      "holdout-k562": "815f7992d2ef4802c60458512efeffa70a9f1268d109ab408566859d66b5bca9",
-      "holdout-mcf7": "f3520609a66b453223f5674dec2a40e60237b7db35bb381cd61b0bfa3137738c"
+      "holdout-a549": "b4fc82dd510dcb12031fdb39c2a2d7d5ae19856125233c24fef58efeca39a4cb",
+      "holdout-k562": "31be9cacd00fa59b10a6556feec723e731481b8df6373bdb7728e63ce652619c",
+      "holdout-mcf7": "a6c689c3d42c35f4242ede21809ee7cbe0fc9d083de3eaacc447af0f1579acf7"
     },
     "linear": {
       "holdout-a549": "3897fdac914c4d88888ed91758433e044ca05225aec7e39e7a45f79480f8b8ab",
@@ -69,11 +69,6 @@
       "holdout-a549": "f3246ec61ae92c3f0c666f835dd35227f0cabc78ec94e0431d2038358228e488",
       "holdout-k562": "f3e25bd5633c055c027d6f6a27944a0b868c746025848fedd376ba2d4ead7e00",
       "holdout-mcf7": "8801da46f84da8fa433d1f3d2d081d7df045184a0261e3867a90a0f5217e8834"
-    },
-    "squidiff": {
-      "holdout-a549": "16c8f48e55462437defe2704a49b23044b0fc8892dd7ac6449e5c00b1c6f4593",
-      "holdout-k562": "5ad34c22078333bd13cacb331fcf59c562eb8bf6000846e21e54901effbad0ec",
-      "holdout-mcf7": "cc8741ee9cf8ab23ec07778def549c32408efbae010a373f2b5f751fb7b393eb"
     },
     "state": {
       "holdout-a549": "d153ccd5d5c1e796e1e0b946898ec8fcb1568a1014f174a560f14b73eecca0db",
@@ -280,16 +275,16 @@
       "holdout-rpe1": "96b6662acbf011e3ec92ed4cb2c3cc8094ea744d99db251f7196339e2d56a1ba"
     },
     "gperturb": {
-      "holdout-hepg2": "a32e47c0016a01a858df5b51489757d131d0ad2e3001f2fbb06a948ad8e294eb",
-      "holdout-jurkat": "de01ded3711f13034d8d605a098c0b21777c3a568034c19937de6483deba7a08",
-      "holdout-k562-essential": "c10a8f5dbc46c4d9be9d9e070ed18cf9f44a3fc5fb4a438330c14e4def6b6cce",
-      "holdout-rpe1": "1d338c52e61a1f6b89f347fc6b232927924b6be56b79d798aba27d91f2e8712b"
+      "holdout-hepg2": "84b07f7b61f6f8939fff744a94e2371cfc4cfdf9060a9984b932affbb9b2f4b4",
+      "holdout-jurkat": "2f46680391bd3ec26d713bd452681a34a91f56b199e854c82d6d8abd764d70de",
+      "holdout-k562-essential": "e7760f2396ba25705128e7d28a8ec08a11630febd0be9d904e9ba2301ca0eaa7",
+      "holdout-rpe1": "85a1ca583c575232c264d86762b4fed0b6ade2b1d694e59f791f44c16dbf2b29"
     },
     "latent-additive": {
-      "holdout-hepg2": "6a6f741966e3819bedfbdc656e907c4c1657f719c5f4f79e110058be348e780f",
-      "holdout-jurkat": "f0077557792e6e5c5184ee58d180406f351bf06df343ea0f74647acc85b9088b",
-      "holdout-k562-essential": "cabc8090cb249adc36543179f57bd229575da300db7bbdcccab361b410e61eed",
-      "holdout-rpe1": "3ea18369c778dd797b4f95ea1cc9f11080cdf6dd640920bfa03e7d39186647f0"
+      "holdout-hepg2": "0612c2a3fadb1d65b7e4c835be637e9fbbb2f1dcb0394812f6a50a70d2b87104",
+      "holdout-jurkat": "7e3b74d09f5a2730d95ae41e86faef3a1ec13c99b3d197284c70ad2e2da20a75",
+      "holdout-k562-essential": "42a7714517000b402d0ac10ce2e28a2a713fc3f1b84223206259cb07ef917805",
+      "holdout-rpe1": "50958ef750c7ecdbc2ae11e165881ed326b81992929892ddb9f24d1e874e6fb1"
     },
     "linear": {
       "holdout-hepg2": "edd902d42dfea5ed4f73bc67389700d1d6c439f9b063f3d2b06bd7b421d5137e",

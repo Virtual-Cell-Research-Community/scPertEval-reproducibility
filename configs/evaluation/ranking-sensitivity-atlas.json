@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 225 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 18 chemical-context models) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "path": "results/ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 222 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 17 chemical-context models; squidiff excluded after 8,694-gene DDIM reverse-diffusion divergence audit) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 225-, 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -242,7 +242,6 @@
           "latent-additive",
           "prepr-ct",
           "prnet",
-          "squidiff",
           "vci"
         ]
       },

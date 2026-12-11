@@ -1,19 +1,18 @@
 task,model,winner_credit,n_protocols,winner_share,task_label
-chemical_context_transfer,biolord,1.0,104,0.009615384615384616,Chemical context transfer
+chemical_context_transfer,biolord,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,cellflow,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,cmonge-rdkit,2.0,104,0.019230769230769232,Chemical context transfer
 chemical_context_transfer,cpa,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,crisp,13.0,104,0.125,Chemical context transfer
-chemical_context_transfer,cyclecdr,1.0,104,0.009615384615384616,Chemical context transfer
+chemical_context_transfer,cyclecdr,2.0,104,0.019230769230769232,Chemical context transfer
 chemical_context_transfer,fold-mean,7.0,104,0.0673076923076923,Chemical context transfer
-chemical_context_transfer,latent-additive,0.0,104,0.0,Chemical context transfer
+chemical_context_transfer,latent-additive,2.0,104,0.019230769230769232,Chemical context transfer
 chemical_context_transfer,linear,4.0,104,0.038461538461538464,Chemical context transfer
 chemical_context_transfer,no-change,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,prepr-ct,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,prnet,3.0,104,0.028846153846153848,Chemical context transfer
-chemical_context_transfer,sams-vae-s,64.0,104,0.6153846153846154,Chemical context transfer
+chemical_context_transfer,sams-vae-s,63.0,104,0.6057692307692307,Chemical context transfer
 chemical_context_transfer,scdisinfact,1.0,104,0.009615384615384616,Chemical context transfer
-chemical_context_transfer,squidiff,1.0,104,0.009615384615384616,Chemical context transfer
 chemical_context_transfer,state,0.0,104,0.0,Chemical context transfer
 chemical_context_transfer,trvae,7.0,104,0.0673076923076923,Chemical context transfer
 chemical_context_transfer,vci,0.0,104,0.0,Chemical context transfer
