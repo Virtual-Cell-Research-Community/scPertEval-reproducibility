@@ -18,7 +18,7 @@ lockfile = "models/pixi.lock"
 [input]
 space = "normalize_total_10000_log1p"
 perturbation_conditioning = "one-hot target encoding over 480 shared genetic targets"
-context_conditioning = "additive basal expression component over cell QC covariates (log total_counts and n_genes_by_counts / total_counts) averaged across held-out cell-line controls"
+context_conditioning = "additive basal expression component over cell QC covariates (log total_counts and n_genes_by_counts / total_counts) and 4-way one-hot cell-line context averaged across held-out cell-line controls"
 
 [output]
 space = "normalize_total_10000_log1p"

@@ -13,6 +13,7 @@ import torch
 from models.cyclecdr.train_predict import EXPR_SCALE as CYCLECDR_EXPR_SCALE
 from models.cyclecdr.train_predict import evaluate_validation as cyclecdr_evaluate_validation
 from models.cyclecdr.train_predict import parse_drug_and_scaled_log_dose as cycle_parse_dose
+from models.gperturb.train_predict import cell_covariates as gperturb_cell_covariates
 from models.prepr_ct.train_predict import build_control_coexpression_graphs
 from models.scgenept.train_predict import GenePTEncoder, build_safe_genept_embedding_matrix
 from models.state.context_config import validation_context_pairs
@@ -316,3 +317,35 @@ def test_latent_additive_and_squidiff_bugfix_contracts() -> None:
     assert 'ckpt = handle.directory/"checkpoints/ema_0.9999.pt"' in sq_src
     assert "param.copy_(ema_param)" in sq_src
     assert "idx = rng.choice(treated, size=BATCH, replace=False)" in sq_src
+
+
+def test_gperturb_cell_covariates_includes_qc_and_onehot_context() -> None:
+    import pandas as pd
+
+    contexts = ["hepg2", "jurkat", "k562", "rpe1"]
+    obs = pd.DataFrame(
+        {
+            "total_counts": [1000.0, 2000.0, 4000.0, 500.0],
+            "n_genes_by_counts": [250.0, 600.0, 800.0, 200.0],
+            "context": ["k562", "hepg2", "rpe1", "jurkat"],
+        }
+    )
+    cov = gperturb_cell_covariates(obs, contexts)
+    assert cov.shape == (4, 6)
+    assert np.allclose(cov[:, 0].numpy(), np.log([1000.0, 2000.0, 4000.0, 500.0]))
+    assert np.allclose(cov[:, 1].numpy(), [0.25, 0.30, 0.20, 0.40])
+    expected_onehot = np.array(
+        [
+            [0.0, 0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 0.0],
+        ],
+        dtype=np.float32,
+    )
+    assert np.allclose(cov[:, 2:].numpy(), expected_onehot)
+
+    bad_obs = obs.copy()
+    bad_obs.loc[0, "context"] = "unknown_line"
+    with pytest.raises(ValueError, match="Unknown cell-line context"):
+        gperturb_cell_covariates(bad_obs, contexts)

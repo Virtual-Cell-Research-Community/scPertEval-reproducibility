@@ -26,13 +26,19 @@ SEED = 42
 EPOCHS = 300
 BATCH = 100
 
-def cell_covariates(obs):
-    """The published Norman covariates use log UMI count and detected genes per UMI."""
+def cell_covariates(obs, contexts):
+    """Cell-level basal covariates: log UMI count, detected genes per UMI, and one-hot cell-line context."""
     library = obs["total_counts"].to_numpy(dtype=np.float32)
     detected = obs["n_genes_by_counts"].to_numpy(dtype=np.float32)
     if np.any(library <= 0) or not np.isfinite(library + detected).all():
         raise ValueError("Invalid QC fields in permitted cells")
-    return torch.from_numpy(np.stack((np.log(library), detected / library), axis=1))
+    ordered_contexts = [str(c) for c in contexts]
+    ctx_idx = pd.Index(ordered_contexts).get_indexer(obs["context"].astype(str))
+    if (ctx_idx < 0).any():
+        raise ValueError("Unknown cell-line context in permitted cells")
+    qc = np.stack((np.log(library), detected / library), axis=1)
+    ctx_onehot = np.eye(len(ordered_contexts), dtype=np.float32)[ctx_idx]
+    return torch.from_numpy(np.concatenate((qc, ctx_onehot), axis=1))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -40,6 +46,7 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--runs-root", type=Path, required=True)
     parser.add_argument("--timing-only", action="store_true", help="Measure the first 128 updates without publishing a fold")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     if file_checksum(args.source) != SOURCE_HASH:
         raise ValueError("Installed GPerturb source mismatch")
@@ -55,12 +62,14 @@ def main():
         raise ValueError("Frozen expression hash mismatch")
     command = [sys.executable, *sys.argv]
     root = args.runs_root / "timing" if args.timing_only else args.runs_root
+    contexts = sorted(str(c) for c in split["contexts"])
     handle = begin_run(root, experiment=DATASET, model="gperturb", fold=spec["id"], seed=SEED,
         configuration=dict(source=REV, epochs=EPOCHS, batch=BATCH, learning_rate=0.001,
             hidden_node=1000, hidden_layers=4, kernel=[1, 0.1]*3, training_pool="full-development",
-            covariates=["log(total_counts)", "n_genes_by_counts/total_counts"], timing_only=args.timing_only),
+            covariates=["log(total_counts)", "n_genes_by_counts/total_counts", *[f"context=={c}" for c in contexts]],
+            timing_only=args.timing_only),
         inputs={"adapter": Path(__file__), "implementation": args.source, "manifest": meta, "split": split_path},
-        command=command, repo_root=ROOT)
+        command=command, repo_root=ROOT, force=args.force)
     if handle.skipped:
         print("Verified completed fold", flush=True)
         return
@@ -73,41 +82,45 @@ def main():
         truth.file.close()
     targets = sorted(split["perturbations"])
     labels = data.obs.model_perturbation.astype(str)
+    held = spec["test_context"]
+    if ((data.obs.context.astype(str) == held) & (labels != "control")).any():
+        raise AssertionError("Leakage check failed: held-out treated cells entered GPerturb development pool")
     index = {x:i for i,x in enumerate(targets)}
     index["control"] = len(targets)
     label_ids = torch.as_tensor(labels.map(index).to_numpy(dtype=np.int64))
     encoding = torch.vstack([torch.eye(len(targets)), torch.zeros(1, len(targets))]).cuda()
-    covariates = cell_covariates(data.obs).cuda()
-    if len(targets) != 480 or data.n_vars != 6640 or len(label_ids.unique()) != 481:
+    covariates = cell_covariates(data.obs, contexts).cuda()
+    if len(targets) != 480 or data.n_vars != 6640 or len(label_ids.unique()) != 481 or covariates.shape != (data.n_obs, 2 + len(contexts)):
         raise ValueError("Incomplete frozen genetic cohort")
     torch.manual_seed(SEED)
     gen = torch.Generator().manual_seed(SEED)
     model = upstream.GPerturb_Gaussian(conditioner_dim=len(targets), output_dim=data.n_vars,
-        base_dim=2, data_size=data.n_obs, hidden_node=1000, hidden_layer_1=4, hidden_layer_2=4,
+        base_dim=covariates.shape[1], data_size=data.n_obs, hidden_node=1000, hidden_layer_1=4, hidden_layer_2=4,
         tau=torch.tensor(1., device="cuda")).cuda()
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     steps_per_epoch = math.ceil(data.n_obs/BATCH)
     losses = []
     torch.cuda.reset_peak_memory_stats()
+    dense_x = data.X.toarray() if hasattr(data.X, "toarray") else np.asarray(data.X)
+    x_gpu = torch.as_tensor(dense_x, dtype=torch.float32, device="cuda")
+    del dense_x
+    label_ids_gpu = label_ids.cuda()
     trained_steps = 0
     torch.cuda.synchronize()
     fit_start = time.monotonic()
     for epoch in range(EPOCHS):
         total = 0.
         for idx in torch.randperm(data.n_obs, generator=gen).split(BATCH):
-            rows = idx.numpy()
-            x = data.X[rows]
-            if hasattr(x, "toarray"):
-                x = x.toarray()
-            loss = model.normal_loss(torch.as_tensor(x, device="cuda"), encoding[label_ids[idx]],
-                covariates[rows], nu_1=1., nu_2=0.1, nu_3=1., nu_4=0.1, nu_5=1., nu_6=0.1)
+            idx_gpu = idx.cuda()
+            loss = model.normal_loss(x_gpu[idx_gpu], encoding[label_ids_gpu[idx_gpu]],
+                covariates[idx_gpu], nu_1=1., nu_2=0.1, nu_3=1., nu_4=0.1, nu_5=1., nu_6=0.1)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             value = loss.item()
             if not np.isfinite(value):
                 raise ValueError("Nonfinite native training loss")
-            total += value * len(rows)
+            total += value * len(idx)
             trained_steps += 1
             if args.timing_only and trained_steps == 128:
                 break
@@ -121,7 +134,7 @@ def main():
     torch.save(model.state_dict(), ckpt)
     model.load_state_dict(torch.load(ckpt, weights_only=True))
     model.eval()
-    held = spec["test_context"]
+    del x_gpu
     controls = np.flatnonzero((labels == "control") & (data.obs.context == held))
     with torch.inference_mode():
         # Basal effects are additive and independent of the perturbation. Average over the
