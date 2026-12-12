@@ -322,7 +322,7 @@ def main() -> int:
             "latent_dim": args.latent_dim,
             "hidden_dim": args.hidden_dim,
             "validation_every_epochs": args.val_every,
-            "checkpoint_selection": "minimum-cell-weighted-validation-mse",
+            "checkpoint_selection": "minimum-validation-mse-mean-over-batches",
             "device": str(device),
         },
         additional_inputs={"perturbation_embeddings": embedding_path},

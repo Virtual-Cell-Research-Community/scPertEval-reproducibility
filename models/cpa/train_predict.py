@@ -79,9 +79,20 @@ def main() -> None:
     parser.add_argument("--context-key", default="context")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-epochs", type=int, default=100)
+    parser.add_argument("--min-epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--early-stop-patience", type=int, default=5)
     parser.add_argument("--check-val-every-n-epoch", type=int, default=5)
+    parser.add_argument(
+        "--selection-start-epoch",
+        type=int,
+        default=80,
+        help=(
+            "earliest epoch eligible for checkpoint selection; must lie at or past "
+            "n_epochs_pretrain_ae + n_epochs_adv_warmup so the deployed weights come from "
+            "a phase where CPA's adversarial objective is active"
+        ),
+    )
     parser.add_argument(
         "--prediction-population-size",
         type=int,
@@ -95,6 +106,18 @@ def main() -> None:
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
+
+    pretrain_total = int(TRAINER_PARAMS["n_epochs_pretrain_ae"]) + int(TRAINER_PARAMS["n_epochs_adv_warmup"])
+    if args.selection_start_epoch < pretrain_total:
+        raise ValueError(
+            f"--selection-start-epoch {args.selection_start_epoch} lies inside the AE-pretrain/"
+            f"adversarial warm-up window ({pretrain_total} epochs)"
+        )
+    if args.min_epochs <= args.selection_start_epoch or args.min_epochs > args.max_epochs:
+        raise ValueError(
+            f"--min-epochs {args.min_epochs} must exceed --selection-start-epoch "
+            f"{args.selection_start_epoch} and not exceed --max-epochs {args.max_epochs}"
+        )
 
     split = json.loads(args.split_manifest.read_text())
     if args.dataset != split["id"]:
@@ -120,9 +143,16 @@ def main() -> None:
             "model": MODEL_PARAMS,
             "trainer": TRAINER_PARAMS,
             "max_epochs": args.max_epochs,
+            "min_epochs": args.min_epochs,
             "batch_size": args.batch_size,
             "early_stop_patience": args.early_stop_patience,
             "check_val_every_n_epoch": args.check_val_every_n_epoch,
+            "selection_start_epoch": args.selection_start_epoch,
+            "checkpoint_selection": (
+                "best cpa_metric among validation checks at or past selection_start_epoch "
+                "(after AE-pretrain and adversarial warm-up); overrides cpa-tools' global "
+                "SaveBestState restore, which on this task froze pretrain-phase weights"
+            ),
             "prediction_population_size": args.prediction_population_size or "match-observed",
             "perturbation_key": args.perturbation_key,
             "context_key": args.context_key,
@@ -137,6 +167,40 @@ def main() -> None:
         return
 
     import cpa
+    from pytorch_lightning import Callback
+
+    class WindowedBestState(Callback):
+        """Capture the best cpa_metric state among epochs at or past the selection window.
+
+        cpa-tools' built-in SaveBestState restores the best epoch over ALL epochs; on this
+        task cpa_metric peaks during AE pretraining, so that restore deploys weights from
+        before the adversarial objective engages.
+        """
+
+        def __init__(self, start_epoch: int) -> None:
+            self.start_epoch = int(start_epoch)
+            self.best_score: float | None = None
+            self.best_epoch: int | None = None
+            self.state: dict | None = None
+
+        def on_validation_end(self, trainer, pl_module) -> None:
+            if trainer.sanity_checking or trainer.current_epoch < self.start_epoch:
+                return
+            value = trainer.callback_metrics.get("cpa_metric")
+            if value is None:
+                return
+            score = float(value.detach().cpu().item() if isinstance(value, torch.Tensor) else value)
+            if not np.isfinite(score):
+                return
+            if self.best_score is None or score > self.best_score:
+                self.best_score = score
+                self.best_epoch = int(trainer.current_epoch)
+                self.state = {
+                    key: tensor.detach().cpu().clone()
+                    for key, tensor in pl_module.module.state_dict().items()
+                }
+
+    window_tracker = WindowedBestState(args.selection_start_epoch)
 
     data = assign_cpa_splits(
         ad.read_h5ad(raw),
@@ -166,12 +230,39 @@ def main() -> None:
     checkpoint_dir = handle.directory / "checkpoints" / "model"
     model.train(
         max_epochs=args.max_epochs,
+        min_epochs=args.min_epochs,
         use_gpu=torch.cuda.is_available(),
         batch_size=args.batch_size,
         plan_kwargs=TRAINER_PARAMS,
         early_stopping_patience=args.early_stop_patience,
         check_val_every_n_epoch=args.check_val_every_n_epoch,
+        callbacks=[window_tracker],
         save_path=str(checkpoint_dir),
+    )
+
+    if window_tracker.state is None:
+        raise RuntimeError(
+            "CPA recorded no cpa_metric validation checkpoint at or past epoch "
+            f"{args.selection_start_epoch}; raise --min-epochs or lower --selection-start-epoch"
+        )
+    device = next(model.module.parameters()).device
+    model.module.load_state_dict(
+        {key: tensor.to(device) for key, tensor in window_tracker.state.items()}
+    )
+    model.module.eval()
+    # train() already saved the SaveBestState-restored weights; re-save so model.pt holds
+    # the windowed selection actually used for prediction.
+    model.save(str(checkpoint_dir), overwrite=True)
+    (checkpoint_dir / "selection.json").write_text(
+        json.dumps(
+            {
+                "selected_epoch": window_tracker.best_epoch,
+                "cpa_metric": window_tracker.best_score,
+                "selection_start_epoch": args.selection_start_epoch,
+            },
+            indent=2,
+        )
+        + "\n"
     )
 
     queries = build_counterfactual_queries(

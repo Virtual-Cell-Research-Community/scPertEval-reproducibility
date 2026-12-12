@@ -387,6 +387,9 @@ def _write_gene_panel_metadata(output: Path, result: ad.AnnData, config: dict) -
         "sha256": file_checksum(assignments_path),
         "n_rows": len(assignments),
     }
+    # The h5ad views written after this call are handed to model adapters; the ranked
+    # truth-side per-condition DE lists must exist only in the sidecar TSV above.
+    del result.uns["gene_panel_de_by_condition"]
     return {
         **metadata,
         "path": panel_path.name,
@@ -517,6 +520,7 @@ def main() -> int:
         seed=args.seed,
         retain_counts_layer=args.counts_output is not None,
     )
+    gene_panel = _write_gene_panel_metadata(args.output, result, config)
     counts_result = None
     if args.counts_output is not None:
         if "counts" not in result.layers:
@@ -530,7 +534,6 @@ def main() -> int:
         _atomic_write_h5ad(counts_result, args.counts_output)
     _verify_inputs_unchanged(inputs, input_records, input_states)
     counts = _write_context_metadata(args.output, result)
-    gene_panel = _write_gene_panel_metadata(args.output, result, config)
     manifest = {
         "schema_version": 1,
         "experiment": config["id"],

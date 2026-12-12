@@ -487,7 +487,7 @@ benchmark results and do not authorize the full launch.
 
 | Gate | Chemical | Genetic | Environment/reference | Status |
 | --- | --- | --- | --- | --- |
-| Frozen input views | 27,940 cells × 8,811 genes | 201,043 cells × 6,640 genes | manifests and checksums validated | ready |
+| Frozen input views | 25,861 cells × 8,694 genes (24 h-restricted; an earlier pre-restriction draft read 27,940 × 8,811) | 201,043 cells × 6,640 genes | manifests and checksums validated | ready |
 | STATE | passed | passed | pinned Pixi environment | ready |
 | CPA 0.8.8 | passed | passed | matched to pinned scArchon image | ready |
 | bioLORD | passed | passed | pinned official revision | ready |

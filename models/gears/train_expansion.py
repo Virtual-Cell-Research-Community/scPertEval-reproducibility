@@ -103,7 +103,7 @@ def main():
     source=args.upstream/("attnpert" if att else "Perturbation Analysis/gears")
     batch=128 if att else 32
     inputs={"adapter":Path(__file__),"features":args.features,"model_source":source/"model.py",
-            "loss_source":source/"utils.py"}
+            "loss_source":source/"utils.py","processed":args.processed}
     if att:
         inputs["gene2vec"]=args.features.with_suffix(".npy")
     if args.timing_only:

@@ -48,6 +48,7 @@ batch_size = 32
 check_val_every_n_epoch = 5
 early_stop_patience = 10
 checkpoint_selection = "maximum val_biolord_metric"
+canonical_paper_difference = "the published recipe trains on single cells with per-cell latents and decodes control cells; this adapter fits ~1,082 condition-mean profiles (one latent per condition) and decodes the control-row latent. This changes the statistical sample unit (~50x fewer samples, no within-condition noise) and was adopted for tractability at 1,000 recipe epochs on 160k development cells; disclosed per 2026-12-11 audit F-4."
 
 [resources]
 gpus = 1

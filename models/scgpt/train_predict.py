@@ -294,7 +294,7 @@ def main() -> None:
         }
 
     ctrl_adata = pert_data.adata[pert_data.adata.obs["condition"] == "ctrl"]
-    best_val_corr = 0.0
+    best_val_corr = float("-inf")
     best_model = None
     patience = 0
     metrics_rows = []
@@ -321,8 +321,9 @@ def main() -> None:
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(metrics_rows).to_csv(metrics_path, index=False)
 
-    # best_model can only stay None if validation Pearson never exceeds 0 in any epoch —
-    # the tutorial itself has no guard against this either.
+    # Starting from -inf guarantees the first validated epoch populates best_model, so this
+    # assignment can never see None (the tutorial's 0.0 floor could, if val Pearson never
+    # exceeded zero).
     model = best_model
 
     # Namespaced by dataset too — otherwise a smoke run and a full run at the same fold

@@ -348,10 +348,13 @@ def evaluate_validation_pairs(
     model.train()
     r2_all = float(np.mean(r2_all_list))
     r2_de50 = float(np.mean(r2_de_list))
+    # R^2 on a 50-gene DE panel is unbounded below; clamp each component to zero before
+    # averaging (upstream-evaluate / cycleCDR convention) so selection cannot be dominated
+    # by a degenerate DE term. Raw values stay in the metrics log.
     return {
         "val_r2_all": r2_all,
         "val_r2_de50": r2_de50,
-        "val_score": 0.5 * (r2_all + r2_de50),
+        "val_score": 0.5 * (max(r2_all, 0.0) + max(r2_de50, 0.0)),
     }
 
 

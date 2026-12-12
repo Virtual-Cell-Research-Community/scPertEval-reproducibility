@@ -12,7 +12,7 @@ Round 6 (together with post-audit adapter fixes for `cycleCDR`, `LatentAdditive`
    - **`LatentAdditive` (Tracks 2 & 3, `7/7` folds re-run and scored):** Filtering targets strictly to perturbed cells (`SingleCellPerturbationWithControls`) under PerturBench's NeurIPS 2025 `max_epochs = 500, min_epochs = 5, patience = 50` schedule lifted `LatentAdditive` out of last place on both tracks, achieving **median rank `11.0` (mean `9.27`, top-3 on `19 / 104` protocols) and `2 / 104` outright wins** on Track 3 and **median rank `11.0` (ahead of `no-change` `12.0` and `scdisinfact` `13.0`)** on Track 2.
    - **`Squidiff` (Track 3, `siyuh/Squidiff@abdfc27d8494`) — EXCLUDED AT FULL-PANEL STABILITY AUDIT:** Even after restoring `0.9999` EMA weights and restricting minibatches strictly to perturbed cells paired with same-context controls (`6,800` cells), `8,694`-gene DDIM reverse diffusion diverged (`pred_max = 834.4`, `pred_mean = 59.51` in `log1p` space; training MSE plateaued at `0.928`) under `Squidiff`'s fixed 1,024-unit MLP denoiser.
 
-Four additional OpenAlex-screened candidates were audited and cleanly stopped prior to piloting (receipts recorded in `analyses/ranking_sensitivity/round6-audits/prepilot-candidate-audits.json`):
+Four additional OpenAlex-screened candidates were audited and cleanly stopped prior to piloting (receipts were recorded in the round-6 working copy's `analyses/ranking_sensitivity/round6-audits/prepilot-candidate-audits.json`; that directory was not retained in the repository or on SDS — see the 2026-12-11 independent audit):
 
 - **CellFM (`biomed-AI/CellFM@e303d99f87b6`, `161` citations) — STOPPED AT PRE-PILOT RUNTIME & LICENSE AUDIT:** Official checkpoints (`CellFM_80M_weight.ckpt`, `base_weight.ckpt`) require Huawei MindSpore `2.2.10` (`get_gene_emb.py`) incompatible with the CUDA `12.8` workstation stack and carry a `CC-BY-NC-ND-4.0` No-Derivatives license.
 - **CellPLM (`OmicsML/CellPLM@b59ee7688b1b`, `155` citations) — STOPPED AT PRE-PILOT CODE AUDIT:** The public repository (`47` files) ships only `cell_embedding`, `cell_type_annotation`, and spatial imputation pipelines; the perturbation-prediction head and training pipeline were never released.
@@ -128,7 +128,7 @@ All 19 new production folds were executed with `seed = 42`, verified for exact c
   - `scripts/evaluate_atlas_production_benchmark.py`, `scripts/supervise_round6.py`
   - `tests/test_round6_adapters.py`
 - **Local Audit, Receipt & Combined Ranking Tables:**
-  - `analyses/ranking_sensitivity/round6-audits/{prepilot-candidate-audits.json,txpert-xcell-vocabulary-audit.json,txpert-xcell-target-mapping.csv}`
+  - `analyses/ranking_sensitivity/round6-audits/{prepilot-candidate-audits.json,txpert-xcell-vocabulary-audit.json,txpert-xcell-target-mapping.csv}` (round-6 working-copy receipts; not retained in the repository or on SDS)
   - `analyses/ranking_sensitivity/round6/{pilot-projections.json,production-queue.json,verified-folds.json,score-checksums.json,all-225-score-checksums.json,provenance.json,analysis-manifest.json,paired-score-intervals.csv,protocol-rankings.csv,protocol-winners.csv,winner-shares.csv,task-protocol-disagreement.csv,factor-sensitivity.csv,concrete-factor-contrasts.csv,aggregation-comparisons.csv,bump-plot-source.csv,bump-plot-candidates.csv}`
 - **Shared SDS Production & Results Roots (`/tmp/sds-hd/sd22b002/projects/scPertEval-reproducibility/`):**
   - Production runs (`19 / 19` folds): `runs-round6-20261209/`
