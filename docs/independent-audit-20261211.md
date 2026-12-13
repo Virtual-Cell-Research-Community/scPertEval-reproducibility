@@ -105,8 +105,11 @@ Headline-eligible protocols, mean aggregation:
 | Chemical context transfer | CPA | 6 → 5 | 5.92 → 5.48 | 25 → 25 | 0 → 0 |
 | Chemical context transfer | VCI | 10 → 11 | 10.18 → 11.57 | 0 → 0 | 0 → 0 |
 
-No protocol winner and no model's win count changed in any task (`winner-shares.csv`
-is byte-identical), and Track 1 is unaffected. CPA improves on both tracks once its
+No winner of a headline (mean-aggregated) protocol changed in any task, so the
+winner shares are unchanged (`winner-shares.csv` is byte-identical), and Track 1 is
+unaffected. Among the supplementary median-aggregated protocols, seven winners changed,
+all involving CPA (six chemical, one genetic); this moves the chemical-task
+mean-vs-median winner-change count from 43/104 to 44/104 (`factor-sensitivity.csv`). CPA improves on both tracks once its
 adversarial training is actually used. VCI on Track 3 ranks lower: with the unbounded DE
 term clamped at zero, selection there reduces to `R²_all` and picks early checkpoints
 (epochs 61–141). The fix makes selection well-defined; it does not make VCI better.
