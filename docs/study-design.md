@@ -339,7 +339,7 @@ conversion rule is recorded in each prediction manifest.
 ## Sensitivity panel
 
 The executable protocol universe is derived from PerturbationEvaluationAtlas
-commit `6ecd92a0ac8267852b57c8bb37e828d98f2c198d` (309 studies). The prespecified revision was `0be116b`.
+commit `d2b3bcb49e112fac59d6ec5450f61d7444184c3e` (312 studies; repinned from `6ecd92a0ac8267852b57c8bb37e828d98f2c198d`, 309 studies, with an identical 124-family task manifest). The prespecified revision was `0be116b`.
 An operational family is
 eligible when it occurs in at least two independent studies. Literature frequency
 selects families but does not weight them. Ranking-equivalent variants receive
@@ -350,7 +350,7 @@ population-distance implementations, curated composite panels, and
 effect-weighted perturbation aggregation. Limma-dependent evaluation is
 postponed. The prespecified universe, derived from Atlas `0be116b`, contained 101 families. After
 model ranks over it had been inspected, post-hoc updates (`docs/ranking-sensitivity-atlas-scope-change.md`)
-admitted the recurring retrieval-rank families, expanded and deduplicated the curated Atlas to `6ecd92a` (v4 ontology and unified metric registry),
+admitted the recurring retrieval-rank families, expanded and deduplicated the curated Atlas to `6ecd92a` (v4 ontology and unified metric registry; subsequently repinned to `d2b3bcb` with the same 124 in-scope families),
 canonicalized operationally equivalent protocol definitions prior to the `>= 2`-study recurrence cutoff,
 and scored the universe under scPertEval `a957c5760754b6290f5baf2683447419274acbdb`. The analysed universe contains 124 families (`124, 124, and 108` applicable per task), normalized by
 task in `configs/evaluation/atlas-task-protocol-manifest.csv`.

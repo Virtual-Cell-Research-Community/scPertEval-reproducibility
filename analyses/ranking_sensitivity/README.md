@@ -32,7 +32,7 @@ included universe, the complete scope audit, the separate DE-caller audit, and
 the human-readable summary. Reporting aggregation and DE caller are deliberately
 not part of atomic-family identity.
 
-The universe, derived from PerturbationEvaluationAtlas `6ecd92a` (`309` deduplicated studies), has 124 operationally distinct families (`124, 124, and 108` per
+The universe, derived from PerturbationEvaluationAtlas `d2b3bcb` (`312` deduplicated studies; repinned from `6ecd92a`, `309` studies, with an identical 124-family task manifest), has 124 operationally distinct families (`124, 124, and 108` per
 task). It includes 15 retrieval-rank families (`perturbation_discrimination` and
 `identity_matching`). Retrieval admission, operational canonicalization, and the
 re-derivation from the expanded Atlas were decided post hoc, after model ranks

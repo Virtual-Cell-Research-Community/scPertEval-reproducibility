@@ -92,7 +92,8 @@ its header timestamp). After the overlay, every model that was not rerun kept
 identical scores. The Track 2 experiment manifest's checksum differs between old and new
 receipts only because F-7 removed a duplicated key block; both versions parse to the
 same JSON. Results: `results/ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57/`
-on SDS, mirrored in `analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`
+on SDS (repinned analysis with identical rankings at
+`results/ranking-sensitivity-atlas-d2b3bcb-scperteval-a957c57/`), mirrored in `analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`
 (with `audit-rerun-ranking-comparison.csv` for every model).
 
 Headline-eligible protocols, mean aggregation:

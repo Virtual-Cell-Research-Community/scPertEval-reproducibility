@@ -9,7 +9,7 @@
   "protocol_universe": {
     "eligibility_config": "configs/evaluation/atlas-protocol-eligibility.json",
     "eligible_families": "configs/evaluation/atlas-protocol-eligibility.csv",
-    "eligible_families_sha256": "024a96f3ecb95a904cc199c80bfd5e3f153fc861c5a71dd6a4cc466f0f3900b2",
+    "eligible_families_sha256": "23e28a845e292b27bc5120823c545fd5d9bf884c2db7ffbd7437d3286c0a6ab7",
     "task_manifest": "configs/evaluation/atlas-task-protocol-manifest.csv",
     "task_manifest_sha256": "5e5de2ceb538836d0366e795cd798ebc40b85e3c0092238762cc4530b56464d0",
     "n_families": 124,
@@ -60,7 +60,7 @@
     "same_evaluation_units_for_both_protocols": true,
     "candidate_minimum_common_fraction": 0.75,
     "candidate_is_frozen": true,
-    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 6ecd92a, scPertEval a957c57) was recomputed after model ranks over earlier universes had been inspected.",
+    "freeze_after": "The 75% rule was frozen on 2026-11-21, before model ranks were inspected, and is unchanged. Truth-only coverage of the current universe (Atlas 6ecd92a, scPertEval a957c57; unchanged under Atlas repin d2b3bcb) was recomputed after model ranks over earlier universes had been inspected.",
     "allowed_undefined_reasons": [
       "constant_truth",
       "no_ground_truth_positives",
@@ -193,13 +193,21 @@
         "scored_against": "0b0fca9dc997fd531c686fedeb95aa66c68c4d24",
         "change": "Pin moved to the commit that rebuilt the Atlas data manifest from a clean checkout; every Atlas data table and every generated eligibility file is byte-identical, so no score changes."
       }
+    },
+    "atlas_repin_d2b3bcb": {
+      "decided_on": "2026-12-13",
+      "atlas_revision": "d2b3bcb49e112fac59d6ec5450f61d7444184c3e",
+      "scored_against": "6ecd92a0ac8267852b57c8bb37e828d98f2c198d",
+      "analysis_root": "results/ranking-sensitivity-atlas-d2b3bcb-scperteval-a957c57",
+      "change": "Pin moved from 6ecd92a (309 studies, 189 recurring families) to d2b3bcb (312 studies, 191 recurring families). Both newly recurring families are outside the approved scope (comparison_axis_out_of_scope 4 -> 6), leaving the 124 benchmarked families and configs/evaluation/atlas-task-protocol-manifest.csv byte-identical. Re-running the ranking analysis and paired intervals on the 222 bundles scored against 6ecd92a changes only independent_work_count for 13 families in canonical-scores.csv.gz and families_sha256 in the manifest; every ranking table and interval is byte-identical, so no rescoring is required."
     }
   },
   "scoring": {
+    "analysis_root": "results/ranking-sensitivity-atlas-d2b3bcb-scperteval-a957c57",
     "details_roots": [
       {
         "path": "results/ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 222 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 17 chemical-context models; squidiff excluded after 8,694-gene DDIM reverse-diffusion divergence audit) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; 16 bundles (cpa genetic- and chemical-context, vci genetic- and chemical-context, cellflow genetic-context holdout-rpe1/holdout-jurkat) rescored from the 2026-12-11 independent-audit reruns in runs-audit-reruns-20261212 and overlaid on the otherwise unchanged 222-bundle details, superseding results/ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57/details; predecessor 225-, 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 222 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 17 chemical-context models; squidiff excluded after 8,694-gene DDIM reverse-diffusion divergence audit) scored on PerturbationEvaluationAtlas 6ecd92a (identical 124-family task manifest under Atlas repin d2b3bcb) and scPertEval a957c57; 16 bundles (cpa genetic- and chemical-context, vci genetic- and chemical-context, cellflow genetic-context holdout-rpe1/holdout-jurkat) rescored from the 2026-12-11 independent-audit reruns in runs-audit-reruns-20261212 and overlaid on the otherwise unchanged 222-bundle details, superseding results/ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57/details; predecessor 225-, 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],

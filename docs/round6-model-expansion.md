@@ -21,7 +21,7 @@ Four additional OpenAlex-screened candidates were audited and cleanly stopped pr
 
 ## Verified Model–Track Summary (`23 / 14 / 17` Primary Panels)
 
-Ranks are from the current 222-bundle analysis (`analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`), which includes the 16 bundles rescored after the 2026-12-11 independent audit (`docs/independent-audit-20261211.md`). Those reruns moved CPA, VCI and cellflow, which shifts the ranks of neighbouring models slightly; no headline (mean-aggregated) protocol winner changed.
+Ranks are from the current 222-bundle analysis (`analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`, repinned to Atlas `d2b3bcb` with identical rankings), which includes the 16 bundles rescored after the 2026-12-11 independent audit (`docs/independent-audit-20261211.md`). Those reruns moved CPA, VCI and cellflow, which shifts the ranks of neighbouring models slightly; no headline (mean-aggregated) protocol winner changed.
 
 | Candidate | Track | Status | Folds | Median rank | Mean rank | Best–worst | Top-3 protocols | Outright wins |
 |---|---|---|---:|---:|---:|---:|---:|---:|

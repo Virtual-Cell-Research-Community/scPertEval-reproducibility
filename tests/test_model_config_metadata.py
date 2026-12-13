@@ -93,7 +93,7 @@ def test_every_ranked_and_expansion_model_has_figure_label_and_color() -> None:
 
     expansion_dir = ROOT / "analyses" / "ranking_sensitivity" / "model-expansion-6ecd92a-a957c57"
     provenance = json.loads((expansion_dir / "provenance.json").read_text())
-    assert provenance["atlas_revision"] == "6ecd92a"
+    assert provenance["atlas_revision"] == "d2b3bcb"
     assert provenance["n_detail_bundles"] == 222
     for filename, expected_sha in provenance["source_data_sha256"].items():
         actual_sha = hashlib.sha256((expansion_dir / filename).read_bytes()).hexdigest()

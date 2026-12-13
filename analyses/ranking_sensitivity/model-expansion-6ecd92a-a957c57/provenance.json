@@ -1,6 +1,8 @@
 {
-  "atlas_revision": "6ecd92a",
+  "analysis_root": "results/ranking-sensitivity-atlas-d2b3bcb-scperteval-a957c57",
+  "atlas_revision": "d2b3bcb",
   "coverage_threshold": 0.75,
+  "details_root": "results/ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57/details",
   "factor_semantics": {
     "cross_perturbation": "direct comparison versus retrieval rank (prediction or observation queries) with the same distance and all other choices fixed",
     "evaluation_family": "profile, population, or DE representation; compatible space and score may change",
@@ -11,7 +13,7 @@
   "inputs": {
     "availability_sha256": "84030b1fbad877893f47b87f3eb45f9c08122b28c67558263753873a4adc8c58",
     "examples_sha256": "ef152a9d06181a8d874562250b94444d25918d58586092eb7ad5632d4994a13a",
-    "families_sha256": "024a96f3ecb95a904cc199c80bfd5e3f153fc861c5a71dd6a4cc466f0f3900b2",
+    "families_sha256": "23e28a845e292b27bc5120823c545fd5d9bf884c2db7ffbd7437d3286c0a6ab7",
     "pair_coverage_sha256": "292447736146d1e79d38b16302ee51e483f462841d3c8a908bdb2ea897715681",
     "task_manifest_sha256": "5e5de2ceb538836d0366e795cd798ebc40b85e3c0092238762cc4530b56464d0"
   },
@@ -34,7 +36,8 @@
     "statistic": "mean within fold, equal mean across folds"
   },
   "primary_aggregation": "mean within fold, then equal mean across folds",
-  "reproducibility_revision": "11c1faf",
+  "repin_reason": "Atlas repin 6ecd92a -> d2b3bcb (312 works, 191 recurring families; both new recurring families out of scope, leaving the 124 benchmarked families and task-protocol manifest byte-identical; rankings and intervals byte-identical)",
+  "reproducibility_revision": "058ca0c",
   "rerun_reason": "independent audit 2026-12-11: F-2 CPA windowed checkpoint selection, F-3 VCI clamped R2 selection, F-5 regeneration of unrecoverable cellflow Track 2 rpe1/jurkat predictions",
   "rerun_runs_root": "runs-audit-reruns-20261212",
   "rescored_bundles": [
@@ -57,6 +60,7 @@
   ],
   "schema_version": 1,
   "score_checksums_sha256": "a347917161389cdbb7a567aee0edb45104d3e59e625bdc0a4711c9d98e6c8c73",
+  "scored_against_atlas_revision": "6ecd92a",
   "scperteval_revision": "a957c5760754b6290f5baf2683447419274acbdb",
   "source_data_sha256": {
     "bump-plot-source.csv": "179e97ef66e2ea66b9b1bc97fb7fd0266feecc15616db3895c3e769352563bd9",
@@ -66,7 +70,7 @@
     "task-protocol-disagreement.csv": "48e5ed1f924ec8ac63dcdfe26d07fe67e6b04969c2feecbba540284d385dd04f",
     "winner-shares.csv": "5ce9be56f3b9884ac2e8f01a8c1bd042c18b7701b8682a2bef1b5e9b617ac4ab"
   },
-  "supersedes": "ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57",
+  "supersedes": "ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57",
   "tasks_pooled": false,
   "vote_weighting": "equal",
   "winner_tie_credit": "fractional"

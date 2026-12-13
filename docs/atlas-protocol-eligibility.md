@@ -1,7 +1,7 @@
 # Atlas protocol eligibility audit
 
 This audit freezes the ranking-sensitivity protocol universe against PerturbationEvaluationAtlas
-commit `6ecd92a0ac8267852b57c8bb37e828d98f2c198d` and `data/protocols.csv` SHA-256 `a0923f5294bdb99fbe36baf0837d7a622c37c0fd2f1a55234778da9ec9e2c079`.
+commit `d2b3bcb49e112fac59d6ec5450f61d7444184c3e` and `data/protocols.csv` SHA-256 `fc389ffce510b9448d6b596148315730bab2c31671e041cf84bb7c3dcad8af87`.
 
 Eligibility means that an operationally distinct family occurs in at least
 2 independent works. Reporting aggregation and DE caller are
@@ -10,9 +10,9 @@ target policies all execute as `no_target_operation`; their raw Atlas values rem
 
 ## Result
 
-- Literature-eligible operational families before scope exclusions: 189
+- Literature-eligible operational families before scope exclusions: 191
 - Families in the approved ranking-sensitivity scope: 124
-- Families excluded by the approved scope: 65
+- Families excluded by the approved scope: 67
 
 ### Included by representation
 
@@ -39,7 +39,7 @@ target policies all execute as `no_target_operation`; their raw Atlas values rem
 
 - `across_conditions_per_feature_out_of_scope`: 2
 - `centering_out_of_scope`: 2
-- `comparison_axis_out_of_scope`: 4
+- `comparison_axis_out_of_scope`: 6
 - `cross_perturbation_effect_size_out_of_scope`: 1
 - `de_method_postponed`: 1
 - `feature_set_out_of_scope`: 15
@@ -79,7 +79,7 @@ universe under the frozen DE-method policy.
 - `effect_size_only`: 56 works globally, 40 supporting included families; scPertEval `existing`
 - `limma`: 6 works globally, 1 supporting included families; scPertEval `not_implemented`
 - `other`: 9 works globally, 4 supporting included families; scPertEval `not_actionable`
-- `rank_sum`: 78 works globally, 60 supporting included families; scPertEval `existing`
+- `rank_sum`: 80 works globally, 62 supporting included families; scPertEval `existing`
 - `t_test`: 55 works globally, 48 supporting included families; scPertEval `existing`
 - `t_test_overestim_var`: 5 works globally, 4 supporting included families; scPertEval `existing`
 - `unspecified`: 68 works globally, 50 supporting included families; scPertEval `use_family_canonical_backend`
