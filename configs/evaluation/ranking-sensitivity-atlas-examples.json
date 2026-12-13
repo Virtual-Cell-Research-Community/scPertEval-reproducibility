@@ -8,17 +8,17 @@
       "rationale": "Perturbation-generalization example contrasting all genes with the top 50 significance-ranked DEGs."
     },
     {
-      "comparison_id": "genetic_context_transfer|atlas-aba5a0c5e9da|atlas-c71f67d8c406",
-      "rationale": "Genetic context-transfer example contrasting control-centered effects with uncentered expression."
+      "comparison_id": "genetic_context_transfer|atlas-1423c118f4a3|atlas-5e822f3f234d",
+      "rationale": "Genetic context-transfer example contrasting uncentered expression with control-centered effects on the top 50 effect-ranked DEGs."
     },
     {
-      "comparison_id": "chemical_context_transfer|atlas-91bc534a0bfd|atlas-a742ad649071",
-      "rationale": "Chemical context-transfer example contrasting pseudobulk Pearson with population MMD on all genes."
+      "comparison_id": "chemical_context_transfer|atlas-b580a737f1c3|atlas-bfeebdd59aa0",
+      "rationale": "Chemical context-transfer example contrasting single-cell energy distance with pseudobulk MAE on the top 100 significance-ranked DEGs."
     },
     {
       "comparison_id": "chemical_context_transfer|aggregation|atlas-a73f96af6466",
       "rationale": "Chemical context-transfer example contrasting mean and median perturbation aggregation."
     }
   ],
-  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes. 2026-12-03: after the sci-Plex 3 24h filter and Atlas 5ebed37/scPertEval be21d38 rerun, top-50 DEG R2 (atlas-9d5a81b78415) no longer reversed winners between mean and median on chemical context transfer; replaced by all-genes weighted pseudobulk MSE (atlas-e54e61617f0d, renamed atlas-a73f96af6466 under Atlas v4 6ecd92a)."
+  "revision_note": "2026-11-22: the PCA-50 MMD family of the earlier chemical example left the universe derived from Atlas 0b0fca9; it was replaced by the same Pearson-versus-population-MMD contrast on all genes. 2026-12-03: after the sci-Plex 3 24h filter and Atlas 5ebed37/scPertEval be21d38 rerun, top-50 DEG R2 (atlas-9d5a81b78415) no longer reversed winners between mean and median on chemical context transfer; replaced by all-genes weighted pseudobulk MSE (atlas-e54e61617f0d, renamed atlas-a73f96af6466 under Atlas v4 6ecd92a). 2026-12-13: after the post-audit model reruns and Atlas d2b3bcb freeze, the genetic centering example (atlas-aba5a0c5e9da|atlas-c71f67d8c406) and chemical representation-plus-metric example (atlas-91bc534a0bfd|atlas-a742ad649071) both exhibited minor #1-to-#2 rank shifts; replaced by pseudobulk Pearson on top-50 effect-ranked DEGs (atlas-1423c118f4a3|atlas-5e822f3f234d) and single-cell energy distance versus pseudobulk MAE on top-100 significance-ranked DEGs (atlas-b580a737f1c3|atlas-bfeebdd59aa0)."
 }

@@ -351,6 +351,9 @@ def protocol_description(family: pd.Series) -> str:
     """Two-line description of a protocol: metric and representation, then the features."""
 
     metric = METRIC_LABELS.get(family["metric_family"], family["metric_family"])
+    if family.get("weighting") == "weighted":
+        prefix = "DE-weighted " if family.get("weight_source") == "de_statistic" else "Weighted "
+        metric = f"{prefix}{metric}"
     population = POPULATION_LABELS.get(family["population"], family["population"]).lower()
     centering = ", control-centered" if family["centering"] == "control-centered" else ""
     ranking = f"/{family['feature_ranking_basis']}" if family["feature_ranking_basis"] else ""
@@ -365,7 +368,8 @@ def bump_plots(source: Path, *, dark: bool = False, eligibility: Path = ELIGIBIL
     for tag, (_, example) in zip("ABCD", rows.groupby("selection_order", sort=True), strict=False):
         first = example.iloc[0]
         if first["factor"] == "aggregation":
-            base = protocol_description(families.loc[first["protocol_a"]]).replace("\n", ", ")
+            top_line, _, feat_line = protocol_description(families.loc[first["protocol_a"]]).partition("\n")
+            base = f"{top_line},\n{feat_line}" if len(top_line) + len(feat_line) > 30 else f"{top_line}, {feat_line}"
             names = (f"Mean over units\n({base})", f"Median over units\n({base})")
         else:
             names = (

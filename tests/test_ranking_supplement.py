@@ -8,6 +8,7 @@ from analyses.manuscript_figures.ranking_supplement import (
     contrast_data,
     feature_label,
     level_label,
+    protocol_description,
     winner_share_data,
 )
 from analyses.vocabulary import BENCHMARK_TASKS
@@ -82,3 +83,24 @@ def test_winner_shares_omit_models_that_never_win_and_list_baselines_last():
     rows = winner_share_data(shares)
 
     assert list(rows["model_label"].cat.categories) == ["TabICLv2", "Fold mean"]
+
+
+def test_protocol_description_marks_feature_weighting():
+    unweighted = pd.Series(
+        {
+            "metric_family": "mse",
+            "weighting": "unweighted",
+            "weight_source": "",
+            "population": "pseudobulk",
+            "centering": "uncentered",
+            "feature_set": "all",
+            "feature_ranking_basis": "",
+            "canonical_feature_k": "all",
+        }
+    )
+    weighted = unweighted.copy()
+    weighted["weighting"] = "weighted"
+    weighted["weight_source"] = "de_statistic"
+
+    assert protocol_description(unweighted) == "MSE, pseudobulk\nAll genes"
+    assert protocol_description(weighted) == "DE-weighted MSE, pseudobulk\nAll genes"
