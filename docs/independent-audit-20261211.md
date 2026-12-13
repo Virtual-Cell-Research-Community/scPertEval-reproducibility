@@ -18,10 +18,10 @@ verifiability; MINOR = config/doc/reproducibility hygiene.
 | id | finding | disposition |
 |---|---|---|
 | F-1 | Track 3 gene panel is outcome-informed (HVG + per-condition DE across all three cell lines, disclosed in the experiment config), and the ranked truth-side DE lists were embedded in the model-facing `raw.h5ad` (`uns['gene_panel_de_by_condition']`). Grep-verified that no adapter reads them. | **Fixed forward**: `models/data/prepare_context.py` now strips the payload before the model-facing views are written (sidecar TSV only); guarded by `tests/test_audit3_truth_de_isolation.py`. Existing frozen views are unchanged (regeneration would change pinned checksums); the outcome-informed panel itself remains a disclosed design simplification. |
-| F-2 | CPA (Track 2) scored an effectively pre-adversarial model: early stopping fired at epochs 29–34 and cpa-tools' global `SaveBestState` restored epoch 4–9 weights, inside the 30-epoch AE pretrain — the adversarial objective never engaged (delta-centroid r 0.027/−0.045/0.031/0.059). | **Adapter fixed, rerun pending**: `models/cpa/train_predict.py` now trains with `min_epochs` and selects the best `cpa_metric` among epochs ≥ `selection_start_epoch` (default 80, after pretrain + adversarial warm-up), overriding the global restore; `configs/models/cpa.toml` documents both the policy and the scored runs' provenance. Scored Track 2 bundles predate the fix. |
-| F-3 | VCI checkpoint selection used `mean(R2_all, R2_de50)` with the DE component unbounded below (−1,400…−1,900 on two chemical folds), making selection degenerate; separately, VCI's native "population" output is a per-condition point mass (within-condition variance ≤ 5.9e-9). | **Adapter fixed, rerun pending**: both VCI adapters clamp each R² component at zero before averaging (upstream-evaluate / cycleCDR convention); raw components stay logged. The point-mass population is upstream `predict` semantics (decoder mean) and is documented here as an interpretation caveat for distributional protocols. |
+| F-2 | CPA (Track 2) scored an effectively pre-adversarial model: early stopping fired at epochs 29–34 and cpa-tools' global `SaveBestState` restored epoch 4–9 weights, inside the 30-epoch AE pretrain — the adversarial objective never engaged (delta-centroid r 0.027/−0.045/0.031/0.059). | **Fixed, rerun and rescored**: `models/cpa/train_predict.py` now trains with `min_epochs` and selects the best `cpa_metric` among epochs ≥ `selection_start_epoch` (default 80, after pretrain + adversarial warm-up), overriding the global restore. Tracks 2 and 3 were rerun (selected epochs 94–99 and 84) and rescored; see *Reruns and rescoring* below. |
+| F-3 | VCI checkpoint selection used `mean(R2_all, R2_de50)` with the DE component unbounded below (−1,400…−1,900 on two chemical folds), making selection degenerate; separately, VCI's native "population" output is a per-condition point mass (within-condition variance ≤ 5.9e-9). | **Fixed, rerun and rescored**: both VCI adapters clamp each R² component at zero before averaging (upstream-evaluate / cycleCDR convention); raw components stay logged. Tracks 2 and 3 were rerun and rescored (see below). The point-mass population is upstream `predict` semantics (decoder mean) and is documented here as an interpretation caveat for distributional protocols. |
 | F-4 | bioLORD (Track 1) trains on ~1,082 condition-mean profiles instead of the recipe's single cells — a disclosed adaptation that changes the statistical sample unit. | **Disclosure strengthened** (`configs/models/biolord.toml` `canonical_paper_difference`). A per-cell retrain at recipe settings (1,000 epochs, batch 32, ~160k cells) is computationally prohibitive without deviating from the recipe elsewhere; rerun optional. |
-| F-5 | Two scored artifacts are unrecoverable: cellflow Track 2 `holdout-rpe1` / `holdout-jurkat` prediction files were deleted after scoring (identity attested by recorded manifest/completion checksums matching the scoring receipts; `holdout-hepg2` re-hashed and matches). | **Documented; retention tooling added** (`scripts/verify_scored_artifact_retention.py`). Regeneration would require retraining and would not reproduce the scored bytes; the two bundles remain checksum-attested only. |
+| F-5 | Two scored artifacts are unrecoverable: cellflow Track 2 `holdout-rpe1` / `holdout-jurkat` prediction files were deleted after scoring (identity attested by recorded manifest/completion checksums matching the scoring receipts; `holdout-hepg2` re-hashed and matches). | **Regenerated and rescored; retention tooling added** (`scripts/verify_scored_artifact_retention.py`). Both folds were retrained from the same configuration (full 500k iterations) and rescored; the new predictions differ in bytes from the deleted ones, so the original bundles stay checksum-attested only. The rescored bundles barely move cellflow's Track 2 rank (mean 8.10 → 8.27), consistent with the deleted predictions having been reproducible. |
 
 ## Empirical model pathologies (valid runs, correctly ranked — interpretation notes)
 
@@ -76,11 +76,37 @@ verifiability; MINOR = config/doc/reproducibility hygiene.
 - **F-11**: cellflow (T2) and tabicl ran against the pre-val-rotation split manifest —
   proven immaterial (identical test sets; both fit the merged train+val pool).
 
-## Rerun queue implied by this audit
+## Reruns and rescoring (2026-12-12 / 2026-12-13)
 
-Superseding runs are required for the fixes to take effect in scores: **cpa Track 2**
-(4 folds) and **vci Track 3** (3 folds) under the fixed selection policies; optionally
-**cpa Track 3** (3 folds) and **vci Track 2** (4 folds) for policy consistency, and
-**biolord Track 1** (5 folds) if a per-cell variant is ever budgeted. Rescoring and a
-refreshed ranking-sensitivity analysis must follow the usual audit-fix wave pattern
-(`runs-round6-audit-fixes-20261211` precedent).
+Sixteen folds were rerun on beauty from commit `11c1faf` (seed 42): CPA Track 2 (4) and
+Track 3 (3) with windowed checkpoint selection, VCI Track 2 (4) and Track 3 (3) with
+clamped R² selection, and cellflow Track 2 `holdout-rpe1` / `holdout-jurkat`. All exited
+cleanly with complete receipts and were archived sha-verified to
+`runs-audit-reruns-20261212/` on SDS. bioLORD Track 1 (F-4) was not rerun.
+
+The 16 bundles were scored with the unchanged evaluator (`evaluator_sha256`
+`cfde351b…`, scPertEval `a957c57`) and overlaid on the otherwise unchanged 222-bundle
+details. Before the overlay, the analysis and interval code were rerun on the frozen
+details and reproduced every frozen output byte-for-byte (one gzip file differs only in
+its header timestamp). After the overlay, every model that was not rerun kept
+identical scores. The Track 2 experiment manifest's checksum differs between old and new
+receipts only because F-7 removed a duplicated key block; both versions parse to the
+same JSON. Results: `results/ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57/`
+on SDS, mirrored in `analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`
+(with `audit-rerun-ranking-comparison.csv` for every model).
+
+Headline-eligible protocols, mean aggregation:
+
+| Track | Model | Median rank | Mean rank | Top-3 | Wins |
+|---|---|---|---|---|---|
+| Genetic context transfer | CPA | 11 → 9 | 10.10 → 9.05 | 2 → 2 | 2 → 2 |
+| Genetic context transfer | VCI | 7 → 6 | 6.96 → 6.56 | 1 → 2 | 0 → 0 |
+| Genetic context transfer | cellflow | 8 → 8 | 8.10 → 8.27 | 1 → 0 | 0 → 0 |
+| Chemical context transfer | CPA | 6 → 5 | 5.92 → 5.48 | 25 → 25 | 0 → 0 |
+| Chemical context transfer | VCI | 10 → 11 | 10.18 → 11.57 | 0 → 0 | 0 → 0 |
+
+No protocol winner and no model's win count changed in any task (`winner-shares.csv`
+is byte-identical), and Track 1 is unaffected. CPA improves on both tracks once its
+adversarial training is actually used. VCI on Track 3 ranks lower: with the unbounded DE
+term clamped at zero, selection there reduces to `R²_all` and picks early checkpoints
+(epochs 61–141). The fix makes selection well-defined; it does not make VCI better.

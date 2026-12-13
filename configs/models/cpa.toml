@@ -37,7 +37,7 @@ check_val_every_n_epoch = 5
 selection_start_epoch = 80
 batch_size = 64
 hyperparameter_policy = "scArchon-established configuration; Gaussian reconstruction for documented log1p input"
-checkpoint_selection = "best cpa_metric among validation checks at or past selection_start_epoch (after the 30-epoch AE pretrain and 50-epoch adversarial warm-up); overrides cpa-tools' global SaveBestState restore. The scored Track 2 runs predate this policy: there, early stopping fired at epochs 29-34 and SaveBestState restored epoch 4-9 pretrain-phase weights, so CPA's adversarial objective never engaged (2026-12-11 audit F-2)."
+checkpoint_selection = "best cpa_metric among validation checks at or past selection_start_epoch (after the 30-epoch AE pretrain and 50-epoch adversarial warm-up); overrides cpa-tools' global SaveBestState restore. Runs scored before 2026-12-12 predated this policy (early stopping at epochs 29-34; SaveBestState restored epoch 4-9 pretrain-phase weights, so the adversarial objective never engaged; 2026-12-11 audit F-2). The scored Track 2 and Track 3 bundles are now the reruns in runs-audit-reruns-20261212 (commit 11c1faf), which selected epochs 94-99 (Track 2) and 84 (Track 3)."
 
 [resources]
 gpus = 1

@@ -198,8 +198,8 @@
   "scoring": {
     "details_roots": [
       {
-        "path": "results/ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57/details",
-        "protocols": "124 executable protocol families across all 222 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 17 chemical-context models; squidiff excluded after 8,694-gene DDIM reverse-diffusion divergence audit) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; predecessor 225-, 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
+        "path": "results/ranking-sensitivity-audit-reruns-atlas-6ecd92a-scperteval-a957c57/details",
+        "protocols": "124 executable protocol families across all 222 model-fold bundles (23 perturbation-generalization, 14 genetic-context, and 17 chemical-context models; squidiff excluded after 8,694-gene DDIM reverse-diffusion divergence audit) scored on PerturbationEvaluationAtlas 6ecd92a and scPertEval a957c57; 16 bundles (cpa genetic- and chemical-context, vci genetic- and chemical-context, cellflow genetic-context holdout-rpe1/holdout-jurkat) rescored from the 2026-12-11 independent-audit reruns in runs-audit-reruns-20261212 and overlaid on the otherwise unchanged 222-bundle details, superseding results/ranking-sensitivity-round6-audit-fixes-atlas-6ecd92a-scperteval-a957c57/details; predecessor 225-, 206-, 203-, 186-, and 149-bundle panels preserved at results/ranking-sensitivity-round6-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-round5-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-22-12-15-atlas-6ecd92a-scperteval-a957c57/details, results/ranking-sensitivity-model-expansion-atlas-6ecd92a-scperteval-a957c57/details, and results/ranking-sensitivity-expanded-atlas-6ecd92a-scperteval-a957c57/details",
         "execution_host": "beauty + beast"
       }
     ],
@@ -208,6 +208,15 @@
       "fit_on": "train plus validation perturbations (development_pool = train-plus-validation)",
       "training_commit": "5085b33",
       "replaces": "runs/replogle-weissman-2022-k562-essential/cellflow (train perturbations only), scored separately for comparison"
+    },
+    "audit_rerun_runs_root": {
+      "path": "runs-audit-reruns-20261212",
+      "training_commit": "11c1faf",
+      "reruns": {
+        "genetic_context_transfer": ["cellflow (holdout-rpe1, holdout-jurkat)", "cpa", "vci"],
+        "chemical_context_transfer": ["cpa", "vci"]
+      },
+      "replaces": "scored cpa and vci bundles (pre-fix checkpoint selection, audit F-2/F-3) and the deleted cellflow genetic-context holdout-rpe1/holdout-jurkat predictions (audit F-5); docs/independent-audit-20261211.md"
     },
     "model_expansion_runs_root": {
       "path": "runs-model-expansion/runs",

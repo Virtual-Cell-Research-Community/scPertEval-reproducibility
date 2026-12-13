@@ -16,9 +16,9 @@
       "holdout-mcf7": "46ad39d2b82feb92473ba2ce0ac2615edb16014f22c5111272ca0987576aaf8a"
     },
     "cpa": {
-      "holdout-a549": "2d9d3ea44a9b9bb99744e2d89454896a00a827537418560729c688aab97ca987",
-      "holdout-k562": "37ee7a3c7ef34e55edb85cdbeebb88cae260f92211005e2723f8c239105b4fdb",
-      "holdout-mcf7": "bf89a7854774e75d7eb789fbf0426942a5cc8569150dbba483479bee3b939ad3"
+      "holdout-a549": "f831d73631270c443d538cdf0671ced6746e229b617719af53430e104cce7366",
+      "holdout-k562": "254d72aeb382433224405e6ae213306de34ae40a748315fffb6af3b5be989cb4",
+      "holdout-mcf7": "5153d700d80ba555878e5a76b7e62761767ee6e6afcfca270bf5f3839c987d97"
     },
     "crisp": {
       "holdout-a549": "1776646916467b9d070da32818c0f48484a0feb6094b410ba70a9a1ac8778be5",
@@ -81,9 +81,9 @@
       "holdout-mcf7": "821717154e77c5c14992cd7cee28cef96999733cdce5eff2cdcb548764cfd662"
     },
     "vci": {
-      "holdout-a549": "a44a1ec36dee3b12d2bc663943f4daf01264beef5ac7b3cccb7cff566ce6003a",
-      "holdout-k562": "b9f6c7293b9958a8c46ba1cc35a28438d53910afa1906022afda117eb8916119",
-      "holdout-mcf7": "f2b7d6168ef8da73502394b47019e6f4f2b41b7774dd6964f0f8c5d15c0f20ad"
+      "holdout-a549": "b153a8b4a9312ae1f5e4419111f8a078b1942d52ac2dd3a2a31f9ce67c9a1231",
+      "holdout-k562": "f13c3cbd0c735c1d9b00ff873c9299d8e05fe845d238f7bb41ec83d07197c3aa",
+      "holdout-mcf7": "7b1249f823fb4b3bd313ea257d5277a8229585a6e6fd8fc790748280104a75b6"
     }
   },
   "essential_perturbation_generalization": {
@@ -258,15 +258,15 @@
     },
     "cellflow": {
       "holdout-hepg2": "d4786d26228b00a51dcba99cad6ad49f1a12f64fa648e90ec5c1a5345699cf72",
-      "holdout-jurkat": "5a73c20b314d8ab34d6a36320bf873020568c9531dd972862be6e7685ea0f665",
+      "holdout-jurkat": "c1d2c59deb42441a71e07b38575eed56bea1507fb84e6b2d2bf33afe87492a25",
       "holdout-k562-essential": "2108ca2b81da9425860c5d73aa379a870d8d2351e7edef6f79df8409af48fd74",
-      "holdout-rpe1": "f4f3a016b025ce829575b229be5ca1419601d5a61952c4b6795359e6234dfe68"
+      "holdout-rpe1": "f297bcf00eeed65073a33c88c9ed33195996cd17d46040e0e6cef60a7b6b28ac"
     },
     "cpa": {
-      "holdout-hepg2": "7b2dc018b961c7da6c0a42c7cce2e63e55301599a896ea35fe6c89f9de848876",
-      "holdout-jurkat": "8cc040e2270bc305948ca6961dd61ffb53851cfab692351a420fbe23e1834cbc",
-      "holdout-k562-essential": "a86119157bdb7953e02b2bd674c13d786d8b12e1d4ac47a95e0acc3b2d02b73f",
-      "holdout-rpe1": "d97b1d8c4b1206cecb1b1db8a2c29f663644487e026312d4a2ceed9bb8990644"
+      "holdout-hepg2": "05ebb3dbbd1e31fe22f6f6b995a5f1b3a4a7ef6394b62c47d7cb64417c8ed854",
+      "holdout-jurkat": "b468ed692c86624605ada8a243d4661868344d3f6a93e6eb2082fef30d9c388b",
+      "holdout-k562-essential": "3df3e7833b8dffb3e6e798b5499a2dc7ebe3971c65d767f1e1b423db5fcc28ed",
+      "holdout-rpe1": "e0edaf284b07e6d4c82b3e4cf4a0c54bee8cd94a6e27e8b2b3e246ffcbccc64b"
     },
     "fold-mean": {
       "holdout-hepg2": "53c2ab466f54bfd739f79dad4844acfeff85e283b39963553ab391f68cd2c8d1",
@@ -329,10 +329,10 @@
       "holdout-rpe1": "3c4e97e301c36f4d26bc28d18cca154a18d193398efddb93c426c5bf22edc83a"
     },
     "vci": {
-      "holdout-hepg2": "41a9bca7db0663c3da125d7a0926b2e33068a996dce7dacf6a83ff6452fc7a3c",
-      "holdout-jurkat": "e915691a0ab9425e0a7b6f518d8fa26c424c7df2eb12ca4e9a3d104f5ece2176",
-      "holdout-k562-essential": "e93b2f3b80c4c5b3f79f722d4adab266750c291ecf6246399710996473be6ae0",
-      "holdout-rpe1": "aaf411ce9a6ea68dd777feec03c48a4c2b76dd288f47b0fd49f64aa89dab5f6a"
+      "holdout-hepg2": "8068b6cd22c5937c19b02558900b330859b089da378d0154dd62313184ea371f",
+      "holdout-jurkat": "2b58169f5f1b2a88561f2fccea81983e852ff36e46b7d1098d41e1cf72445139",
+      "holdout-k562-essential": "46d5311c559baa117ab4c4021edb0e027e094c0e019ab237de2768d6b0a73403",
+      "holdout-rpe1": "6c64ba053e84dad61eafc844e932cb33c43d3e73a457019589ec609afe8cc61d"
     }
   }
 }

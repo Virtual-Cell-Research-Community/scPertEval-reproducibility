@@ -1,4 +1,4 @@
 task,n_protocol_pairs,n_winner_disagreements,winner_disagreement_rate,mean_pairwise_reversal_fraction,median_pairwise_reversal_fraction,task_label
-chemical_context_transfer,5356,3275,0.6114637789395071,0.400536232043228,0.40441176470588236,Chemical context transfer
+chemical_context_transfer,5356,3275,0.6114637789395071,0.3894066028203664,0.3897058823529412,Chemical context transfer
 essential_perturbation_generalization,7626,5103,0.6691581431943352,0.2685901881331704,0.28063241106719367,Perturbation generalization
-genetic_context_transfer,7626,5087,0.6670600576973512,0.25770282693964836,0.24175824175824176,Genetic context transfer
+genetic_context_transfer,7626,5087,0.6670600576973512,0.25581944936783646,0.24175824175824176,Genetic context transfer
