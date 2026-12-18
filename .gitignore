@@ -9,6 +9,16 @@ logs/
 runs/
 runs-*/
 
+# Rendered figure outputs, staging snapshots, and bulk pairwise ranking dumps
+figures/_archive/
+figures/protocol-behavior-v2/
+figures/protocol-behavior-v2-staging/
+figures/ranking-sensitivity-atlas/
+figures/ranking-sensitivity-atlas-plotnine-v1/
+figures/**/*.pdf
+figures/**/*.png
+figures/**/*.svg
+
 # Workstation-local prepared-data cache symlinks (dataset IDs contain hyphens)
 models/data/*-*
 

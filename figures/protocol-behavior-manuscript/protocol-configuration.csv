@@ -1,0 +1,23 @@
+protocol,metric,centering,representation,positive,negative,space,weight
+pearson,Pearson,–,Pseudobulk,Interp. TD,Pert. mean,All,–
+pearson_ctrl,Pearson,Ctrl,Pseudobulk,Interp. TD,Pert. mean,All,–
+pearson_pert,Pearson,Pert.,Pseudobulk,Interp. TD,Ctrl mean,All,–
+pearson_pert_degs_padj=0.05,Pearson,Pert.,Pseudobulk,Interp. TD,Ctrl mean,DEGs,–
+pearson_pert_top_k=50,Pearson,Pert.,Pseudobulk,Interp. TD,Ctrl mean,Top-50,–
+mse,MSE,–,Pseudobulk,Interp. TD,Pert. mean,All,–
+mse_degs_padj=0.05,MSE,–,Pseudobulk,Interp. TD,Pert. mean,DEGs,–
+mse_top_k=50,MSE,–,Pseudobulk,Interp. TD,Pert. mean,Top-50,–
+wmse_exp1,WMSE,–,Pseudobulk,Interp. TD,Pert. mean,All,1
+wmse_exp2,WMSE,–,Pseudobulk,Interp. TD,Pert. mean,All,2
+wmse_exp4,WMSE,–,Pseudobulk,Interp. TD,Pert. mean,All,4
+transpose_rank,Transposed rank,–,Pseudobulk,Interp. TD,Global mean,All,–
+rank,Rank,–,Pseudobulk,Interp. TD,Global mean,All,–
+de_overlap_k=50,DE overlap@50,–,DE,TD,Pert. cells,All,–
+de_auprc,DE AUPRC,–,DE,TD,Pert. cells,All,–
+de_auroc,DE AUROC,–,DE,TD,Pert. cells,All,–
+unbiased_mmd_median_top_k=50,MMD,–,Single-cell,TD,Pert. cells,Top-50,–
+unbiased_mmd_median_pca_k=50,MMD,–,Single-cell,TD,Pert. cells,PCA-50,–
+energy_distance_top_k=50,Energy distance,–,Single-cell,TD,Pert. cells,Top-50,–
+energy_distance_pca_k=50,Energy distance,–,Single-cell,TD,Pert. cells,PCA-50,–
+sinkhorn_w2_top_k=50,$W_2$ (Sinkhorn),–,Single-cell,TD,Pert. cells,Top-50,–
+sinkhorn_w2_pca_k=50,$W_2$ (Sinkhorn),–,Single-cell,TD,Pert. cells,PCA-50,–

@@ -1,0 +1,24 @@
+{
+  "workflow_numbers": {
+    "works": 312,
+    "model_papers": 243,
+    "benchmarks": 63,
+    "competitions": 6,
+    "protocol_records": 2405,
+    "distinct_protocols": 1199,
+    "min_protocols_per_study": 1,
+    "max_protocols_per_study": 81,
+    "census_tasks": 6,
+    "min_works": 43,
+    "max_works": 169,
+    "min_pairs": 903,
+    "max_pairs": 14196,
+    "total_pairs": 27096
+  },
+  "inputs_sha256": {
+    "corpus-summary.csv": "d4961f7ad2b880cb67949b1cf1bf4ec54ba963d63cc20ea5c15989a697c2bdf6",
+    "task-summary.csv": "4e6be7632842d79c1d9fd70648a2d286564e17b1bfe4f129e3c241e57933d123",
+    "taxonomy-choice-agreement.csv": "eae6c32b0d1fff2b317919d736e71dbd9665273f2c915e0cdcfbd6c2af77f34f",
+    "marginal-choice-prevalence.csv": "b994f7d199fc243215e1c9306d15afa711274553b570fee8a4395247f39346fa"
+  }
+}

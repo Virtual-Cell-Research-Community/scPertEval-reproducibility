@@ -33,11 +33,13 @@ protocol-level rankings. [Model expansion results](docs/model-expansion-results.
 - `analyses/ranking_sensitivity/` — figures built from retained benchmark
   predictions and tidy evaluation results.
 - `analyses/manuscript_figures/` — composite publication figures and tables
-  rendered solely from exported source-data CSVs (`figures/*/source-data/`).
-- `figures/` — rendered manuscript figures, manifests, and figure-specific
-  `source-data/*.csv` exports (`figures/protocol-diversity/source-data/`,
-  `figures/ranking-sensitivity-atlas/source-data/`, and
-  `figures/protocol-behavior-manuscript/`).
+  rendered solely from exported source-data CSVs.
+- `figures/` — figure manifests and tracked `source-data` exports for the
+  literature survey (`figures/protocol-diversity/source-data/`) and v2
+  protocol-behavior analyses (`figures/protocol-behavior/` and
+  `figures/protocol-behavior-manuscript/`), complementing the ranking-sensitivity
+  summary tables in `analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57/`.
+  Rendered image outputs and bulk pairwise ranking dumps are ignored.
 - `configs/` — versioned dataset, model, and experiment declarations.
 - `data/` — download and raw-to-analysis workflow documentation; generated data
   are ignored.

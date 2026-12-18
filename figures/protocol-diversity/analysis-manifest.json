@@ -1,0 +1,22 @@
+{
+  "atlas_revision": "d2b3bcb49e112fac59d6ec5450f61d7444184c3e",
+  "atlas_source_commit": "3dbb681b3ee8739cc660c3863eb10b9d6bd84107",
+  "atlas_source_dirty": true,
+  "atlas_input_sha256": {
+    "data/papers.csv": "0e0c6d693f6cce75283d4ffbe1e1fc0dd0500930ca719d4725b52b134149f6fb",
+    "data/protocols.csv": "fc389ffce510b9448d6b596148315730bab2c31671e041cf84bb7c3dcad8af87",
+    "data/protocol_contexts.csv": "99ff3e750bef9895a1c06f1bfe328644b9e1e8349885c33ceda26af8989708a7",
+    "data/manifest.json": "f7afc388bb9846d1cbc273a3373212bea8168ab3c64aea4a61e783173b122fb3",
+    "public/data/datasets.json": "50aa3560e58d46c5f3efca9bfb4f6a7d75c077a73fd3a743dda097d174e00137"
+  },
+  "tasks_shown": [
+    "Genetic single, Few-shot",
+    "Genetic combination, Few-shot",
+    "Chemical single, Few-shot",
+    "Genetic single, Zero-shot",
+    "Chemical single, Zero-shot",
+    "Biological single, Zero-shot"
+  ],
+  "min_task_papers": 30,
+  "min_table_dataset_papers": 10
+}

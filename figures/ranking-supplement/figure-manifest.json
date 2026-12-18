@@ -1,0 +1,15 @@
+{
+  "figures": [
+    "winner-shares",
+    "level-contrasts",
+    "bump-examples"
+  ],
+  "min_pooled_contrasts": 15,
+  "min_task_contrasts": 3,
+  "inputs_sha256": {
+    "winner-shares.csv": "5ce9be56f3b9884ac2e8f01a8c1bd042c18b7701b8682a2bef1b5e9b617ac4ab",
+    "concrete-factor-contrasts.csv": "117001da5ceb2d9bcb5ae83ec88fa6b833390583f61ccd319c1c3144908651d8",
+    "bump-plot-source.csv": "5e770d061a3f6e365a7a6332a8e627acba85fbb8056f1cbc76ac0fef066b778e",
+    "atlas-protocol-eligibility.csv": "23e28a845e292b27bc5120823c545fd5d9bf884c2db7ffbd7437d3286c0a6ab7"
+  }
+}

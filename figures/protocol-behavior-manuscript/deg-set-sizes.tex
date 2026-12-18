@@ -1,0 +1,20 @@
+\begin{tabular}{lrrrrrrrr}
+\toprule
+ & \multicolumn{1}{c}{Perturbation} & \multicolumn{4}{c}{Genetic context} & \multicolumn{3}{c}{Chemical context} \\
+\cmidrule(lr){2-2} \cmidrule(lr){3-6} \cmidrule(lr){7-9}
+Criterion & K562 & K562 & RPE1 & HepG2 & Jurkat & A549 & K562 & MCF7 \\
+\midrule
+$t$-test, $|t| > 2$ & 1,032 & 584 & 1,025 & 716 & 667 & 2,591 & 2,533 & 2,762 \\
+$t$-test, $|t| > 4$ & 86 & 30 & 123 & 46 & 42 & 947 & 896 & 920 \\
+$t$-test, $|t| > 8$ & 6 & 2 & 8 & 3 & 3 & 188 & 124 & 140 \\
+$t$-test, $p_{\mathrm{adj}} < 0.1$ & 276 & 65 & 410 & 124 & 112 & 2,288 & 2,221 & 2,439 \\
+$t$-test, $p_{\mathrm{adj}} < 0.05$ & 177 & 40 & 286 & 74 & 68 & 1,938 & 1,917 & 2,052 \\
+$t$-test, $p_{\mathrm{adj}} < 0.01$ & 82 & 18 & 144 & 32 & 33 & 1,394 & 1,369 & 1,440 \\
+MWU, $|\delta| > 0.15$ & 226 & 137 & 378 & 358 & 168 & 124 & 62 & 116 \\
+MWU, $|\delta| > 0.33$ & 6 & 2 & 13 & 5 & 5 & 8 & 1 & 11 \\
+MWU, $|\delta| > 0.47$ & 1 & 1 & 3 & 1 & 1 & 1 & 0 & 1 \\
+MWU, $p_{\mathrm{adj}} < 0.1$ & 130 & 22 & 398 & 58 & 64 & 413 & 305 & 393 \\
+MWU, $p_{\mathrm{adj}} < 0.05$ & 82 & 14 & 262 & 30 & 37 & 304 & 197 & 280 \\
+MWU, $p_{\mathrm{adj}} < 0.01$ & 35 & 7 & 120 & 10 & 17 & 217 & 137 & 204 \\
+\bottomrule
+\end{tabular}

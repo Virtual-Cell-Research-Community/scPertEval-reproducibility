@@ -13,7 +13,7 @@ Evaluation practice differs widely across the literature.
 | A | Workflow: literature corpus → taxonomy annotation → within-task census | `corpus-summary.csv`, `task-summary.csv` |
 | B | Schematic comparison of two works reporting multiple evaluation protocols | — |
 | C | Pairs of works within each task that disagree on each evaluation choice or on the full protocol | `taxonomy-choice-agreement.csv` |
-| D | Marginal prevalence across the 2,378 reported protocols (2.5 split into operator & reference) | `marginal-choice-prevalence.csv` |
+| D | Marginal prevalence across the 2,405 reported protocols (2.5 split into operator & reference) | `marginal-choice-prevalence.csv` |
 
 Regenerate the census source data first (`analyses/protocol_diversity`), then,
 from the repository root:
@@ -39,7 +39,7 @@ Evaluation choices change which model performs best.
 
 ```bash
 uv run python -m analyses.manuscript_figures.ranking_sensitivity \
-  --ranking /path/to/figures/ranking-sensitivity-atlas/source-data
+  --ranking analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57
 ```
 
 Writes `figures/ranking-sensitivity/ranking-sensitivity-{light,dark}.{png,pdf,svg}`
@@ -55,7 +55,7 @@ and `figure-manifest.json`. The light PDF is the manuscript asset (`fig-ranking-
 
 ```bash
 uv run python -m analyses.manuscript_figures.ranking_supplement \
-  --ranking /path/to/figures/ranking-sensitivity-atlas/source-data
+  --ranking analyses/ranking_sensitivity/model-expansion-6ecd92a-a957c57
 ```
 
 Writes `figures/ranking-supplement/ranking-{name}-{light,dark}.{png,pdf,svg}` and
@@ -80,7 +80,7 @@ written to `protocol-configuration.csv`.
 
 ```bash
 uv run python -m analyses.manuscript_figures.protocol_behavior \
-  --source /path/to/production-v2/figures
+  --source figures/protocol-behavior
 ```
 
 Writes `figures/protocol-behavior-manuscript/{name}-{light,dark}.{png,pdf}`,

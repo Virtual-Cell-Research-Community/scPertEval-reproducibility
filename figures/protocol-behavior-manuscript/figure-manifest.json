@@ -1,0 +1,12 @@
+{
+  "inputs_sha256": {
+    "deg_concordance.csv": "8a576374e75978016c759364ede65926d1deaf3d2241a483350799f71d502a6e",
+    "deg_concordance_overestim.csv": "2b431dc4ef4441ea6a2107ed65f3eb12b480259058f6afc69e92334ebca89df3",
+    "deg_jaccard_overestim_with_counts.csv": "62470e2d61873667a3b6b0051cffbe4c649f7149485c3cd4be9217aaabeabfbc",
+    "deg_jaccard_with_counts.csv": "0e76d9916f785ebba6965d3c978fbd4b1f8465bb315b4f2cf1b5f559419150d1",
+    "drf_table_mean.csv": "345790e9d5e640d754741a75a92af532acb63019775eb51714b6768b692a5da6",
+    "drf_table_median.csv": "4701f6bb465015b8c3ce2fa01c0a2b0fa5677dd360323450c430f1842aa456ef",
+    "metric_timing_table.csv": "ebc7a521840fe727ea6aa61a2e8fec334e52c3097d9542846abf0bf53e53dc27",
+    "v1_v2_equivalence.csv": "415355775dde09aed60d7a7419ddafb01452df4a5838b5ef5d69f2bff9c07079"
+  }
+}

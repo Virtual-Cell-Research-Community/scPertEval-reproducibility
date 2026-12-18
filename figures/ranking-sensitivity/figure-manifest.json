@@ -1,0 +1,40 @@
+{
+  "workflow_numbers": {
+    "works": 312,
+    "model_papers": 243,
+    "benchmarks": 63,
+    "competitions": 6,
+    "protocol_records": 2405,
+    "distinct_protocols": 1199,
+    "min_protocols_per_study": 1,
+    "max_protocols_per_study": 81,
+    "census_tasks": 6,
+    "min_works": 43,
+    "max_works": 169,
+    "min_pairs": 903,
+    "max_pairs": 14196,
+    "total_pairs": 27096,
+    "recurring_protocols": 191,
+    "implemented_protocols": 124,
+    "protocols_per_task": [
+      104,
+      124
+    ],
+    "models_per_task": [
+      14,
+      17,
+      23
+    ],
+    "benchmark_tasks": 3
+  },
+  "inputs_sha256": {
+    "corpus-summary.csv": "d4961f7ad2b880cb67949b1cf1bf4ec54ba963d63cc20ea5c15989a697c2bdf6",
+    "task-summary.csv": "4e6be7632842d79c1d9fd70648a2d286564e17b1bfe4f129e3c241e57933d123",
+    "winner-shares.csv": "5ce9be56f3b9884ac2e8f01a8c1bd042c18b7701b8682a2bef1b5e9b617ac4ab",
+    "task-protocol-disagreement.csv": "48e5ed1f924ec8ac63dcdfe26d07fe67e6b04969c2feecbba540284d385dd04f",
+    "factor-sensitivity.csv": "f9cc769ab595734dd5b0e7ad9b6ed4f9b1d594bf2247fde8cc68abff8fb68976",
+    "concrete-factor-contrasts.csv": "117001da5ceb2d9bcb5ae83ec88fa6b833390583f61ccd319c1c3144908651d8",
+    "bump-plot-source.csv": "5e770d061a3f6e365a7a6332a8e627acba85fbb8056f1cbc76ac0fef066b778e",
+    "atlas-protocol-scope-audit.csv": "a666a245eaedd6c709ef26dae24ab09bd112abdefa60eaa5a09e487131c40716"
+  }
+}

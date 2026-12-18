@@ -1,0 +1,17 @@
+group,publication_role,papers,pair_sharing
+"Genetic single, Few-shot",benchmark_paper,41,0.08170731707317073
+"Genetic single, Few-shot",competition,4,0.0
+"Genetic single, Few-shot",model_paper,124,0.0936270653029111
+"Genetic combination, Few-shot",benchmark_paper,27,0.13675213675213677
+"Genetic combination, Few-shot",competition,1,
+"Genetic combination, Few-shot",model_paper,89,0.10291113381001021
+"Chemical single, Few-shot",benchmark_paper,16,0.11666666666666667
+"Chemical single, Few-shot",model_paper,60,0.10225988700564972
+"Genetic single, Zero-shot",benchmark_paper,11,0.01818181818181818
+"Genetic single, Zero-shot",competition,1,
+"Genetic single, Zero-shot",model_paper,40,0.1064102564102564
+"Chemical single, Zero-shot",benchmark_paper,10,0.13333333333333333
+"Chemical single, Zero-shot",competition,1,
+"Chemical single, Zero-shot",model_paper,35,0.15126050420168066
+"Biological single, Zero-shot",benchmark_paper,10,0.17777777777777778
+"Biological single, Zero-shot",model_paper,33,0.13446969696969696

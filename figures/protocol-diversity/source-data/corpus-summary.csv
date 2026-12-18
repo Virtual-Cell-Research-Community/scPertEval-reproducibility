@@ -1,0 +1,10 @@
+quantity,value
+works,312
+works_benchmark_paper,63
+works_competition,6
+works_model_paper,243
+protocol_records,2405
+protocol_context_records,10775
+distinct_protocols,1199
+min_protocols_per_work,1
+max_protocols_per_work,81
